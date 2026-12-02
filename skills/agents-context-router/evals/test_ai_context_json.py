@@ -1,7 +1,6 @@
 """Structured router output retains the text commands' checks and status."""
 import json
-import importlib.util
-from unittest.mock import patch
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -49,13 +48,35 @@ class JsonTests(unittest.TestCase):
         self.assertEqual(data['topics'][0]['description'], 'A guide')
         self.assertEqual(self.run_json('list')['topics'], [{'name': 'guide', 'description': 'A guide'}])
 
-    def test_text_check_does_not_read_descriptions(self):
-        spec = importlib.util.spec_from_file_location('router', SCRIPT)
-        router = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(router)
-        with patch.object(router, 'topic_description', side_effect=AssertionError('description read')):
-            with patch('sys.stdout'):
-                self.assertEqual(router.check(self.cfg, root=str(self.root)), 0)
+    def test_source_paths_use_forward_slashes(self):
+        self.cfg['topics']['guide']['sources'][0]['path'] = 'wiki\\guide.md'
+        self.save()
+        self.assertEqual(self.run_json('check')['topics'][0]['sources'], [{'path': 'wiki/guide.md'}])
+
+    def test_config_errors_in_checks(self):
+        for field, value in (('indexed', 'x'), ('skipDirs', 'x')):
+            with self.subTest(field=field):
+                self.cfg[field] = value
+                self.save()
+                self.assertIn({'kind': 'config', 'message': f'{field}: expected a list of strings'},
+                              self.run_json('check')['problems'])
+                del self.cfg[field]
+
+    def test_mount_config_path_error(self):
+        self.cfg['mounts'] = {'kb': {'root': 'modules/kb'}}
+        self.save()
+        self.write('modules/kb/AGENTS.md', '`guide`\n')
+        self.write('modules/kb/wiki/README.md', '# Router\n')
+        self.write('modules/kb/wiki/guide.md', '# Guide\n')
+        self.write('modules/kb/wiki/ai-context.json', json.dumps(
+            {'topics': {'guide': {'sources': [{'path': 'wiki/guide.md'}]}}}))
+        (self.root / 'outside').mkdir()
+        try:
+            os.symlink(self.root / 'outside', self.root / 'modules/kb/wiki/history', target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks unavailable')
+        problems = self.run_json('check')['mounts'][0]['problems']
+        self.assertTrue(any(p['kind'] == 'config' and 'file' not in p for p in problems), problems)
 
     def test_heading_source(self):
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Guide'

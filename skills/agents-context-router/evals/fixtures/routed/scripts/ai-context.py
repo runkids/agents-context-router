@@ -11,7 +11,8 @@ mount and root for mounted topics; list adds notices [{mount, message}].
 bytes is null when unreadable; a mount that cannot load has null rootInstructions
 (and null root when its root cannot be resolved).
 Problems have kind and message, plus topic, file, line (link problems only) or
-mount where they apply. Kinds: budget, source, root, unlisted, orphan, link, mount.
+mount where they apply. Kinds: budget, source, root, unlisted, orphan, link, mount,
+config.
 ok is false when the outer root or any mount has a problem; check keeps each
 mount's problems in its mounts entry, not in top-level problems. Inside a
 mount, file is relative to that mount's root, and the mount's root is relative
@@ -645,10 +646,9 @@ def history_indexed(path, rel, wiki, router_text, cfg, root=None):
 
 
 class Problem(str):
-    def __new__(cls, message, file, line=None):
+    def __new__(cls, message, file=None, line=None, kind=None):
         result = super().__new__(cls, message)
-        result.file = file
-        result.line = line
+        result.file, result.line, result.kind = file, line, kind
         return result
 
 
@@ -660,10 +660,10 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                            for path in excluded_roots)
     indexed = cfg.get('indexed', [])
     if not isinstance(indexed, list) or any(not isinstance(p, str) for p in indexed):
-        return ['indexed: expected a list of strings']
+        return [Problem('indexed: expected a list of strings', kind='config')]
     skip_dirs = skip_patterns(cfg)
     if skip_dirs is None:
-        return ['skipDirs: expected a list of strings']
+        return [Problem('skipDirs: expected a list of strings', kind='config')]
     wiki = cfg.get('wikiDir', 'wiki')
     okf = cfg.get('okfReservedPages', False)
     history = cfg.get('historyDir', f'{wiki}/history')
@@ -675,7 +675,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
             for field, value in [('wikiDir', wiki), ('historyDir', history)]:
                 configured_path(value, owner, field, allow_root=True)
         except ValueError as error:
-            return [str(error)]
+            return [Problem(str(error), kind='config')]
         exemptions = inventory_exemptions((root_file, router), owner)
         routed = {inventory_name(path, owner) for path in routed}
         wiki, history, root_file = (inventory_name(path, owner) for path in (wiki, history, root_file))
@@ -1359,9 +1359,9 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     excluded_roots = tuple(path if isinstance(path, PhysicalPath) else PhysicalPath(path)
                            for path in excluded_roots)
     def records(kind, messages):
-        return [dict({'kind': kind, 'message': str(message)},
-                     **({'file': message.file} if isinstance(message, Problem) else {}),
-                     **({'line': message.line} if isinstance(message, Problem) and message.line is not None else {}))
+        return [dict({'kind': getattr(message, 'kind', None) or kind, 'message': str(message)},
+                     **{key: getattr(message, key) for key in ('file', 'line')
+                        if getattr(message, key, None) is not None})
                 for message in messages]
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots, scope=scope))
     budgets = cfg.get('budgets', {})
@@ -1390,7 +1390,8 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         item = {'name': qualified, 'bytes': None, 'cap': cap}
         if detail:
             item['description'] = topic_description(t, owner)
-            item['sources'] = [{key: source[key] for key in ('path', 'heading') if key in source}
+            item['sources'] = [dict({'path': source['path'].replace('\\', '/')},
+                                    **({'heading': source['heading']} if 'heading' in source else {}))
                                for source in t['sources']]
         topics.append(item)
         if f'`{name}`' not in root_text:
