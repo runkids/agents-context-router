@@ -149,7 +149,7 @@ python3 scripts/ai-context.py check --json
 - `check` は `rootInstructions`（`path`、`bytes`、`cap`）と `mounts` を追加します。各 topic は `name`、`description`、`bytes`、`cap`、`sources`（`path`、セクション指定なら `heading` も）を持ちます。
 - `mounts` の各要素は、そのマウント先の `mount`、`root`、`rootInstructions`、`topics`、`problems` を持ちます。`root` は外側のルートからの相対パスで、その中の `file` はマウント先ルートからの相対パスです。
 - `list` の topic は `name` と `description` を持ち、マウントされた topic には `mount` と `root` も付きます。`notices` はルートが存在しないマウントの `mount` と `message` です。
-- 各 problem は `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount`）と `message` を持ち、該当する場合は `topic`、`file`、`mount` も付きます。`line` は `link` の problem だけにあります。
+- 各 problem は `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount`、`config`）と `message` を持ち、該当する場合は `topic`、`file`、`mount` も付きます。`line` は `link` の problem だけにあります。
 - ファイルや topic を読み込めない場合、`bytes` は `null` です。読み込めないマウントは `rootInstructions: null` になり、ルートを解決できなければ `root: null` にもなります。
 
 `list` は利用できるトピックを表示します。トピック名を指定すると、対応するセクションだけを元ファイルのパス付きで表示します。`check` はルーターと設定された上限を検証します。
