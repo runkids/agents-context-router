@@ -1428,10 +1428,6 @@ def show_check(result, summary=True):
     return int(bool(result['problems']))
 
 
-def check(cfg, root=None, excluded_roots=(), namespace='', summary=True):
-    return show_check(collect_check(cfg, root, excluded_roots, namespace), summary)
-
-
 def check_results(cfg, entries, detail):
     excluded = [entry.root for entry in entries if entry.root is not None]
     yield collect_check(cfg, excluded_roots=excluded, detail=detail)
