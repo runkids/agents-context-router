@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/runkids/agents-context-router/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### Features
+
+* add --json output to check and list ([#30](https://github.com/runkids/agents-context-router/issues/30)) ([9621afa](https://github.com/runkids/agents-context-router/commit/9621afa3d9ba6a3bf01246b8d8fc8be101ed6ace))
+
 ## [0.6.0](https://github.com/runkids/agents-context-router/compare/v0.5.0...v0.6.0) (2026-11-25)
 
 
