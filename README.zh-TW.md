@@ -112,6 +112,18 @@ muse plugins approve agents-context-router
 /plugins install https://github.com/runkids/agents-context-router
 ```
 
+### OpenCode
+
+在 `opencode.json`（全域或專案內）加入 plugin，然後重新啟動 OpenCode：
+
+```json
+{
+  "plugins": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
+}
+```
+
+OpenCode 1.x 請使用 `plugin` 而不是 `plugins`。這個 plugin 只會向 OpenCode 原生的 `skill` 工具註冊 skill，不會新增工具、指令或提示詞。若要載入本機 checkout，請改填 repo 資料夾的絕對路徑。
+
 ### 其他支援 skill 的 Agent
 
 使用 [Vercel Skills CLI](https://github.com/vercel-labs/skills) 安裝：
