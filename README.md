@@ -112,6 +112,18 @@ muse plugins approve agents-context-router
 /plugins install https://github.com/runkids/agents-context-router
 ```
 
+### OpenCode
+
+Add the plugin to `opencode.json` (global or in the project) and restart OpenCode:
+
+```json
+{
+  "plugins": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
+}
+```
+
+On OpenCode 1.x, use the key `plugin` instead of `plugins`. The plugin only registers the skill with OpenCode's native `skill` tool; it adds no tools, commands or prompt text. To load a checkout, list the absolute path of the repository folder instead.
+
 ### Other skill-compatible agents
 
 Install it as a skill with [Vercel's Skills CLI](https://github.com/vercel-labs/skills):

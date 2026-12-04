@@ -51,7 +51,7 @@ Review the proposed version before merging the Release PR.
    the approved revision, then publish the draft manually on GitHub.
 
 Tags are usable for pinned Git installs as soon as step 3 completes. No workflow
-publishes the draft or pushes an npm package. Pi can install directly from Git.
+publishes the draft or pushes an npm package. Pi and OpenCode install directly from Git.
 
 Repository setup requires **Settings → Actions → General → Workflow permissions →
 Allow GitHub Actions to create and approve pull requests**. The workflows declare
@@ -84,6 +84,11 @@ config and documentation.
 Pi uses `package.json` and its `pi.skills` entry; no extension or startup hook is
 required. To test a checkout, run `pi -e /path/to/agents-context-router` and confirm
 `agents-context-router` appears in the available skills.
+
+OpenCode uses `package.json` `exports` and `.opencode/plugins/agents-context-router.js`,
+which registers the same `skills/` directory. To test a checkout, list its absolute path
+under `plugins` in an `opencode.json` and confirm `agents-context-router` appears in the
+available skills. `tests/test_opencode_plugin.py` drives the plugin through `node`.
 
 Antigravity uses the root `plugin.json` and the same `skills/` directory.
 Validate a checkout with `agy plugin validate /path/to/agents-context-router --strict`.
