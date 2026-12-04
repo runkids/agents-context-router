@@ -83,6 +83,16 @@ skillshare sync plugins
 
 Skillshare keeps complete native plugins in one place and shows each agent's install status. See the [plugin command guide](https://skillshare.runkids.cc/docs/reference/commands/plugin/).
 
+### DeepSeek Harness
+
+DeepSeek Harness (`dsh`) loads the skill as a bundle, with no extension code. Add it to the profile you use (`web` here), then restart that profile:
+
+```bash
+dsh plugin --profile web add github:runkids/agents-context-router
+```
+
+`dsh --profile web --dump-config` shows an `agents-context-router` layer once the bundle is registered.
+
 ### Pi
 
 Pi loads the skill directly from `package.json` without an extension or startup hook.

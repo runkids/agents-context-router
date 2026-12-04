@@ -83,6 +83,16 @@ skillshare sync plugins
 
 Skillshare로 여러 네이티브 플러그인을 한곳에서 관리하고 에이전트별 설치 상태를 확인하세요. [플러그인 명령 가이드](https://skillshare.runkids.cc/docs/reference/commands/plugin/)를 참고하세요.
 
+### DeepSeek Harness
+
+DeepSeek Harness(`dsh`)는 extension 코드 없이 bundle로 skill을 불러옵니다. 사용하는 profile(여기서는 `web`)에 추가한 다음 해당 profile을 다시 시작하세요.
+
+```bash
+dsh plugin --profile web add github:runkids/agents-context-router
+```
+
+bundle이 등록되면 `dsh --profile web --dump-config`에 `agents-context-router` 레이어가 표시됩니다.
+
 ### Pi
 
 Pi는 `package.json`에서 skill을 직접 불러옵니다. extension이나 시작 hook은 필요하지 않습니다.

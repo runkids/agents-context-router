@@ -81,6 +81,11 @@ config and documentation.
 
 ## Native package checks
 
+DeepSeek Harness uses the `dsh.bundle` entry in `package.json` and `cordis.patch.yml`,
+which points dsh's own filesystem skill provider at the same `skills/` directory. To test
+a checkout, run `dsh plugin --profile web add /path/to/agents-context-router` and confirm
+`dsh --profile web --dump-config` shows the `agents-context-router` layer.
+
 Pi uses `package.json` and its `pi.skills` entry; no extension or startup hook is
 required. To test a checkout, run `pi -e /path/to/agents-context-router` and confirm
 `agents-context-router` appears in the available skills.

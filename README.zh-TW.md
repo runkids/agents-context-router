@@ -83,6 +83,16 @@ skillshare sync plugins
 
 Skillshare 可集中管理完整的原生 plugin，並查看各 Agent 的安裝狀態。請參閱 [plugin 指令指南](https://skillshare.runkids.cc/docs/reference/commands/plugin/)。
 
+### DeepSeek Harness
+
+DeepSeek Harness（`dsh`）會以 bundle 的形式載入 skill，不需要 extension 程式碼。將它加入你使用的 profile（此處為 `web`），然後重新啟動該 profile：
+
+```bash
+dsh plugin --profile web add github:runkids/agents-context-router
+```
+
+bundle 註冊後，`dsh --profile web --dump-config` 會顯示 `agents-context-router` 層。
+
 ### Pi
 
 Pi 會透過 `package.json` 直接載入 skill，不需要 extension 或啟動 hook。
