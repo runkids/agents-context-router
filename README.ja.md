@@ -93,6 +93,22 @@ pi install git:github.com/runkids/agents-context-router
 
 公開済みのバージョンを固定するには、Git ソースの末尾に `@vX.Y.Z` を付け、`vX.Y.Z` を実在するタグに置き換えてください。更新時も固定したタグが維持されます。
 
+### Oh My Pi
+
+Oh My Pi は `.omp-plugin/marketplace.json` のカタログを読み、同じ `skills/` ディレクトリを読み込みます。
+
+```bash
+omp plugin marketplace add runkids/agents-context-router
+omp plugin install agents-context-router@agents-context-router
+```
+
+更新するには、先に marketplace を更新してからプラグインをアップグレードし、`omp` を再起動します。
+
+```bash
+omp plugin marketplace update agents-context-router
+omp plugin upgrade agents-context-router@agents-context-router
+```
+
 ### Hermes / Kimi Code / Muse
 
 このリポジトリには、ほかのエージェント向けのネイティブ manifest も入っています。
