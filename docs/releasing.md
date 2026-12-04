@@ -87,8 +87,9 @@ required. To test a checkout, run `pi -e /path/to/agents-context-router` and con
 
 Oh My Pi uses `.omp-plugin/marketplace.json` and the same `skills/` directory. To test
 a checkout, run `omp plugin marketplace add /path/to/agents-context-router`, then
-`omp plugin install agents-context-router@agents-context-router`, and confirm
-`omp plugin list` shows the plugin at the package version.
+`omp plugin install agents-context-router@agents-context-router`. Confirm
+`omp plugin list` shows the plugin at the package version and
+`agents-context-router` appears in the available skills.
 
 Antigravity uses the root `plugin.json` and the same `skills/` directory.
 Validate a checkout with `agy plugin validate /path/to/agents-context-router --strict`.
