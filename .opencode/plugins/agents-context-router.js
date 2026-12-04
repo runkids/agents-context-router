@@ -12,7 +12,8 @@ function parseSkill(text) {
   const fields = {};
   for (const line of match ? match[1].split(/\r?\n/) : []) {
     const pair = line.match(/^([A-Za-z][\w-]*):\s*(.+)$/);
-    if (pair) fields[pair[1]] = pair[2].trim().replace(/^(["'])(.*)\1$/, '$2');
+    // A block scalar (`>` or `|`) spans several lines; leave it unset instead of keeping its marker.
+    if (pair && !/^[>|][+-]?$/.test(pair[2].trim())) fields[pair[1]] = pair[2].trim().replace(/^(["'])(.*)\1$/, '$2');
   }
   return { fields, content: match ? match[2] : text };
 }

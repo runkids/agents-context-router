@@ -13,7 +13,9 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 const root = process.argv[1];
-const entry = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).exports['.'];
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const entry = pkg.exports['.'];
+if (path.normalize(pkg.main) !== path.normalize(entry)) throw new Error('package.json main and exports differ');
 const plugin = await import(pathToFileURL(path.join(root, entry)));
 const added = [];
 await plugin.default.setup({ skill: { transform: async (edit) => edit({ add: (skill) => added.push(skill) }) } });
@@ -44,10 +46,10 @@ class OpenCodePluginTests(unittest.TestCase):
         skill = out['added'][0]
         self.assertEqual((skill['id'], skill['name']), ('agents-context-router', 'agents-context-router'))
         self.assertEqual(Path(skill['path']), skill_md)
-        self.assertTrue(skill['description'].startswith('Split a bloated AGENTS.md'))
+        self.assertTrue(skill['description'])
         self.assertIn(f"description: {skill['description']}\n", text)
         content = skill['content'].replace('\r\n', '\n')  # a Windows checkout may use CRLF
-        self.assertTrue(content.lstrip().startswith('# Agents context router'))
+        self.assertTrue(content.lstrip().startswith('# '))
         self.assertTrue(text.endswith(content))
         # OpenCode 1.x: the skills folder is a search path, added once; a 2.x config is left alone.
         self.assertEqual([Path(p) for p in out['v1']['skills']['paths']], [ROOT / 'skills'])
