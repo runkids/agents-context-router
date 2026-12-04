@@ -85,14 +85,14 @@ Pi uses `package.json` and its `pi.skills` entry; no extension or startup hook i
 required. To test a checkout, run `pi -e /path/to/agents-context-router` and confirm
 `agents-context-router` appears in the available skills.
 
+Antigravity uses the root `plugin.json` and the same `skills/` directory.
+Validate a checkout with `agy plugin validate /path/to/agents-context-router --strict`.
+After installing, use `agy plugin list --json` to confirm the plugin and skill.
+
 OpenCode uses `package.json` `exports` and `.opencode/plugins/agents-context-router.js`,
 which registers the same `skills/` directory. To test a checkout, list its absolute path
 under `plugins` in an `opencode.json` and confirm `agents-context-router` appears in the
 available skills. `tests/test_opencode_plugin.py` drives the plugin through `node`.
-
-Antigravity uses the root `plugin.json` and the same `skills/` directory.
-Validate a checkout with `agy plugin validate /path/to/agents-context-router --strict`.
-After installing, use `agy plugin list --json` to confirm the plugin and skill.
 
 The shared layout is based on the [Agent Skills specification](https://agentskills.io/specification),
 [Pi packages](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md)
