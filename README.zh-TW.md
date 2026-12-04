@@ -140,7 +140,17 @@ Skill 會先測量目前的 context，再整理文件、設定路由並檢查結
 python3 scripts/ai-context.py list
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
+python3 scripts/ai-context.py list --json
+python3 scripts/ai-context.py check --json
 ```
+
+`list --json` 和 `check --json` 輸出一個 JSON 物件，包含 `schemaVersion`（目前為 1）、`version`、`ok`、`topics` 和 `problems`；只要外層根目錄或任一掛載根有問題，`ok` 就是 false；`check` 將每個掛載根的問題放在其 `mounts` 項目中，而不是頂層 `problems`。使用方應拒絕不認得的 schema version：新增欄位時仍為 1，不相容的變更會提升版本號。設定無法載入或驗證時不輸出 JSON，訊息寫到 stderr，結束狀態為 1。
+
+- `check` 另外包含 `rootInstructions`（`path`、`bytes`、`cap`）和 `mounts`。每個 topic 有 `name`、`description`、`bytes`、`cap` 和 `sources`（`path`，指定章節時還有 `heading`）。
+- `mounts` 的每一項包含該掛載根的 `mount`、`root`、`rootInstructions`、`topics` 和 `problems`。`root` 相對於外層根目錄，其中的 `file` 相對於掛載根目錄。
+- `list` 的 topic 有 `name` 和 `description`，掛載的 topic 還有 `mount` 和 `root`。`notices` 列出根目錄不存在的掛載的 `mount` 和 `message`。
+- 每個 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，適用時還有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
+- 檔案或 topic 無法讀取時，`bytes` 為 `null`。無法載入的掛載 `rootInstructions` 為 `null`，根目錄無法解析時 `root` 也為 `null`。
 
 `list` 顯示可用的 topic。指定 topic 名稱後，腳本只會輸出對應內容，並標示來源路徑。`check` 會驗證路由和設定的上限。
 
@@ -209,6 +219,8 @@ wiki/README.md            給人看的 topic 與歷史索引
 若要讓頁面中繼資料不進入輸出和位元組預算，可在來源上設定 `"stripFrontmatter": true`，或在設定檔頂層設定一次，作為所有來源的預設值（來源上的值優先）。整頁來源會從輸出中移除開頭已閉合的 frontmatter，指定標題的來源則像 `"frontmatter": true` 一樣略過它。省略或設為 `false` 時不做任何改變；未閉合的 frontmatter 保持原樣。`check` 依移除後的輸出計算位元組數。
 
 如果主題頁面用「文字即根目錄路徑」的連結列出路徑（例如 `[docs/run.md](../docs/run.md)`），可在設定檔頂層設定 `"compactPathLinks": true`，讓每個連結只輸出一次，寫成 `` `docs/run.md` ``。只有解析器認定為連結的一般相對路徑會改變；其他連結、程式碼和頁面本身維持不變。`check` 仍會驗證所有連結，並以精簡後的輸出計算位元組預算。預設值為 `false`。掛載主題輸出的精簡路徑相對於外層根目錄，但各掛載的預算仍依其自身的原生路徑計算。
+
+主題可以省略 `description`，此時 `list` 會顯示第一個來源頁面 frontmatter 中的單行 `description:`。它讀取無引號、單引號或使用 JSON 跳脫的雙引號值，其他寫法顯示為空。請先升級讀取該設定的每個路由器副本，包括掛載它的外層路由器。
 
 ## 參與貢獻
 

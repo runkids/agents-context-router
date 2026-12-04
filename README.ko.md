@@ -140,7 +140,17 @@ npx skills add runkids/agents-context-router
 python3 scripts/ai-context.py list
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
+python3 scripts/ai-context.py list --json
+python3 scripts/ai-context.py check --json
 ```
+
+`list --json`과 `check --json`은 JSON 객체 하나를 출력하며 `schemaVersion`(현재 1), `version`, `ok`, `topics`, `problems`를 담습니다. 바깥 루트나 어느 마운트에든 문제가 하나라도 있으면 `ok`는 false입니다. `check`에서 각 마운트의 문제는 최상위 `problems`가 아니라 해당 `mounts` 항목에 들어갑니다. 모르는 schema version은 거부하세요. 필드가 추가될 때는 version 1이 유지되고, 호환되지 않는 변경이 있으면 번호가 올라갑니다. 설정을 불러오거나 검증할 수 없으면 JSON을 출력하지 않고, 메시지는 stderr로 나가며 종료 상태는 1입니다.
+
+- `check`는 `rootInstructions`(`path`, `bytes`, `cap`)와 `mounts`를 추가합니다. 각 topic에는 `name`, `description`, `bytes`, `cap`, `sources`(`path`, 섹션 source라면 `heading`도)가 있습니다.
+- `mounts`의 각 항목에는 해당 마운트 루트의 `mount`, `root`, `rootInstructions`, `topics`, `problems`가 있습니다. `root`는 바깥 루트 기준 상대 경로이고, 그 안의 `file`은 마운트 루트 기준 상대 경로입니다.
+- `list`의 topic에는 `name`과 `description`이 있고, 마운트된 topic에는 `mount`와 `root`도 있습니다. `notices`에는 루트가 없는 마운트의 `mount`와 `message`가 담깁니다.
+- 각 problem에는 `kind`(`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount`, `config`)와 `message`가 있고, 해당할 때 `topic`, `file`, `mount`가 붙습니다. `line`은 `link` problem에만 있습니다.
+- 파일이나 topic을 읽을 수 없으면 `bytes`는 `null`입니다. 불러올 수 없는 마운트는 `rootInstructions: null`이고, 루트를 해석할 수 없으면 `root: null`도 됩니다.
 
 `list`는 사용 가능한 topic을 보여 줍니다. topic 이름을 지정하면 해당 부분만 원본 경로와 함께 출력합니다. `check`는 router와 설정된 한도를 검증합니다.
 
@@ -209,6 +219,8 @@ wiki/README.md            사람이 읽는 topic 및 기록 목록
 페이지 메타데이터를 출력과 바이트 예산에서 빼려면 소스에 `"stripFrontmatter": true`를 설정하거나, 설정 파일 최상위에 한 번 지정해 모든 소스의 기본값으로 쓰세요(소스 값이 우선). 전체 페이지 소스에서는 문서 시작의 닫힌 frontmatter를 출력에서 제거하고, 제목 소스에서는 `"frontmatter": true`처럼 이를 건너뜁니다. 생략하거나 `false`이면 아무것도 바뀌지 않으며, 닫히지 않은 frontmatter는 그대로 남습니다. `check`는 제거된 출력으로 바이트를 계산합니다.
 
 토픽 페이지가 루트 기준 경로를 텍스트로 쓴 링크(`[docs/run.md](../docs/run.md)` 등)로 경로를 나열한다면, 설정 파일 최상위에 `"compactPathLinks": true`를 두어 각 링크를 `` `docs/run.md` ``처럼 한 번만 출력할 수 있습니다. 파서가 링크로 읽는 단순 상대 경로만 바뀌고, 다른 링크와 코드, 페이지 자체는 그대로입니다. `check`는 모든 링크를 계속 검증하고 줄어든 출력으로 바이트 예산을 셉니다. 기본값은 `false`입니다. 마운트된 토픽의 출력되는 축약 경로는 바깥쪽 루트를 기준으로 하지만, 마운트의 예산은 각 마운트 고유의 경로로 계산합니다.
+
+토픽의 `description`은 생략할 수 있으며, 그러면 `list`는 첫 번째 소스 페이지 frontmatter의 한 줄짜리 `description:`을 보여 줍니다. 따옴표 없는 값, 작은따옴표 값, JSON 이스케이프를 쓰는 큰따옴표 값을 읽고, 그 밖의 형식은 빈 설명으로 표시합니다. 이 설정을 읽는 모든 라우터 사본(이를 마운트하는 바깥쪽 라우터 포함)을 먼저 업그레이드하세요.
 
 ## 기여
 

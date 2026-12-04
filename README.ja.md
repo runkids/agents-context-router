@@ -140,7 +140,17 @@ npx skills add runkids/agents-context-router
 python3 scripts/ai-context.py list
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
+python3 scripts/ai-context.py list --json
+python3 scripts/ai-context.py check --json
 ```
+
+`list --json` と `check --json` は 1 つの JSON オブジェクトを出力し、`schemaVersion`（現在は 1）、`version`、`ok`、`topics`、`problems` を含みます。外側のルートかいずれかのマウントに問題が 1 つでもあれば `ok` は false です。`check` では、各マウントの問題はトップレベルの `problems` ではなく、その `mounts` の要素に入ります。知らない schema version は拒否してください。フィールドの追加では version 1 のまま、互換性のない変更では番号が上がります。設定を読み込みまたは検証できない場合、JSON は出力されず、メッセージが stderr に出て終了ステータスは 1 です。
+
+- `check` は `rootInstructions`（`path`、`bytes`、`cap`）と `mounts` を追加します。各 topic は `name`、`description`、`bytes`、`cap`、`sources`（`path`、セクション指定なら `heading` も）を持ちます。
+- `mounts` の各要素は、そのマウント先の `mount`、`root`、`rootInstructions`、`topics`、`problems` を持ちます。`root` は外側のルートからの相対パスで、その中の `file` はマウント先ルートからの相対パスです。
+- `list` の topic は `name` と `description` を持ち、マウントされた topic には `mount` と `root` も付きます。`notices` はルートが存在しないマウントの `mount` と `message` です。
+- 各 problem は `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount`、`config`）と `message` を持ち、該当する場合は `topic`、`file`、`mount` も付きます。`line` は `link` の problem だけにあります。
+- ファイルや topic を読み込めない場合、`bytes` は `null` です。読み込めないマウントは `rootInstructions: null` になり、ルートを解決できなければ `root: null` にもなります。
 
 `list` は利用できるトピックを表示します。トピック名を指定すると、対応するセクションだけを元ファイルのパス付きで表示します。`check` はルーターと設定された上限を検証します。
 
@@ -209,6 +219,8 @@ wiki/README.md            人向けのトピック・履歴一覧
 ページのメタデータを出力とバイト予算から外すには、ソースに `"stripFrontmatter": true` を設定するか、設定ファイルのトップレベルに一度だけ書いて全ソースの既定値にします（ソース側の値が優先）。ページ全体のソースでは先頭の閉じたフロントマターを出力から除き、見出しソースでは `"frontmatter": true` と同じようにそれを飛ばします。省略または `false` なら何も変わらず、閉じていないフロントマターはそのまま残ります。`check` は除去後の出力でバイト数を数えます。
 
 トピックのページがルートからのパスをテキストにしたリンク（`[docs/run.md](../docs/run.md)` など）でパスを並べている場合、設定ファイルのトップレベルに `"compactPathLinks": true` を書くと、各リンクを `` `docs/run.md` `` として一度だけ出力します。パーサーがリンクと判断した素の相対パスだけが変わり、他のリンク、コード、ページ自体はそのままです。`check` はすべてのリンクを引き続き検証し、短くなった出力でバイト数を数えます。既定値は `false` です。マウントされたトピックの出力される短縮パスは外側のルートからの相対パスですが、マウントの予算は各マウント自身のネイティブなパスで数えます。
+
+トピックの `description` は省略でき、その場合 `list` は最初のソースページのフロントマターにある一行の `description:` を表示します。読むのは引用符なし、単一引用符、または JSON のエスケープを使う二重引用符の値で、それ以外は空で表示されます。この設定を読むすべてのルーターのコピー（マウントする外側のルーターを含む）を先に更新してください。
 
 ## コントリビュート
 

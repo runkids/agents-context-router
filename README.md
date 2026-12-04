@@ -140,7 +140,17 @@ After the refactor, the generated script works in that repository:
 python3 scripts/ai-context.py list
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
+python3 scripts/ai-context.py list --json
+python3 scripts/ai-context.py check --json
 ```
+
+`list --json` and `check --json` print one JSON object with `schemaVersion` (currently 1), `version`, `ok`, `topics` and `problems`; `ok` is false when the outer root or any mount has a problem, and `check` keeps each mount's problems in its own `mounts` entry, not in top-level `problems`. Refuse schema versions you do not know: new fields keep version 1, and a breaking change bumps it. A config that cannot load or validate prints no JSON; the message goes to stderr and the exit status is 1.
+
+- `check` adds `rootInstructions` (`path`, `bytes`, `cap`) and `mounts`. Each topic has `name`, `description`, `bytes`, `cap` and `sources` (`path`, plus `heading` for a section source).
+- Each `mounts` entry has `mount`, `root`, `rootInstructions`, `topics` and `problems` for that mounted root. Its `root` is relative to the outer root; a `file` inside it is relative to the mount's root.
+- `list` topics have `name` and `description`, plus `mount` and `root` for mounted topics. `notices` holds `mount` and `message` for a mount whose root is missing.
+- Each problem has `kind` (`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount` or `config`) and `message`, plus `topic`, `file` or `mount` where they apply; only `link` problems have `line`.
+- `bytes` is `null` when a file or topic cannot be read. A mount that cannot load has `rootInstructions: null`, and `root: null` if its root cannot be resolved.
 
 `list` shows available topics. A topic command prints only its mapped sections, marked with their source paths. `check` validates the router and its configured limits. Relative Markdown links are always checked in complete routed sources, wiki pages (including history and routing exceptions), and pages matched by optional `indexed` patterns. Destinations resolve from the containing page and must be files inside the repository; heading fragments are not validated.
 
@@ -224,6 +234,8 @@ Set `"frontmatter": true` on a heading-selected source to ignore closed opening 
 To keep page metadata out of printed context and byte budgets, set `"stripFrontmatter": true` on a source, or once at the top level of the config as the default for every source (a source value wins). A closed opening envelope is then dropped from whole-page output, and heading sources skip it as `"frontmatter": true` does. Omitted/false changes nothing; an unclosed envelope stays in place. `check` budgets the stripped output.
 
 If topic pages list paths as links whose text is the path from the root, such as `[docs/run.md](../docs/run.md)`, set `"compactPathLinks": true` at the top level of the config to print each one once, as `` `docs/run.md` ``. Only plain relative paths the parser reads as links change; other links, code and the pages themselves stay as they are. `check` still validates every link and budgets the compact output. Default false. For mounted topics, the printed compact paths are relative to the outer root, while each mount's budget counts its own native paths.
+
+A topic may leave out `description`; `list` then shows the one-line frontmatter `description:` of its first source page. It reads a plain, single-quoted or JSON-escaped double-quoted value and lists anything else blank. Upgrade every router copy that reads the config first, including an outer router that mounts it.
 
 ## Contributing
 
