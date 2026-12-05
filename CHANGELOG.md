@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/runkids/agents-context-router/compare/v0.7.0...v0.8.0) (2026-12-05)
+
+
+### Features
+
+* add a native Oh My Pi plugin catalog ([#34](https://github.com/runkids/agents-context-router/issues/34)) ([2ceb6ce](https://github.com/runkids/agents-context-router/commit/2ceb6cefced2a241e7491aa79d7f735ac3e619c8)), closes [#33](https://github.com/runkids/agents-context-router/issues/33)
+
 ## [0.7.0](https://github.com/runkids/agents-context-router/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
