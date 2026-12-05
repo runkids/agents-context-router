@@ -17,6 +17,7 @@
         { "type": "json", "path": ".kimi-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": ".muse-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": ".muse-plugin/marketplace.json", "jsonpath": "$.plugins[0].version" },
+        { "type": "json", "path": ".omp-plugin/marketplace.json", "jsonpath": "$.plugins[0].version" },
         { "type": "generic", "path": ".hermes-plugin/plugin.yaml" },
         { "type": "generic", "path": "skills/agents-context-router/SKILL.md" },
         { "type": "generic", "path": "skills/agents-context-router/scripts/ai-context.py" },
