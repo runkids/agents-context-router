@@ -93,6 +93,22 @@ pi install git:github.com/runkids/agents-context-router
 
 To pin a published release, append `@vX.Y.Z` to the Git source, replacing `vX.Y.Z` with an existing tag. Pinned tags stay pinned during updates.
 
+### Oh My Pi
+
+Oh My Pi reads the catalog in `.omp-plugin/marketplace.json` and loads the same `skills/` directory:
+
+```bash
+omp plugin marketplace add runkids/agents-context-router
+omp plugin install agents-context-router@agents-context-router
+```
+
+To update, refresh the marketplace first, then upgrade the plugin and restart `omp`:
+
+```bash
+omp plugin marketplace update agents-context-router
+omp plugin upgrade agents-context-router@agents-context-router
+```
+
 ### Hermes, Kimi Code and Muse
 
 Native manifests for more agents live in this repository:

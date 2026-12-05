@@ -1,0 +1,18 @@
+{
+  "name": "agents-context-router",
+  "owner": {
+    "name": "runkids",
+    "url": "https://github.com/runkids"
+  },
+  "metadata": {
+    "description": "Route coding agents to only the repository context each task needs."
+  },
+  "plugins": [
+    {
+      "name": "agents-context-router",
+      "version": "0.7.0",
+      "source": "./",
+      "description": "Route coding agents to only the repository context each task needs."
+    }
+  ]
+}
