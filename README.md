@@ -118,11 +118,11 @@ Add the plugin to `opencode.json` (global or in the project) and restart OpenCod
 
 ```json
 {
-  "plugins": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
+  "plugin": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
 }
 ```
 
-On OpenCode 1.x, use the key `plugin` instead of `plugins`. The plugin only registers the skill with OpenCode's native `skill` tool; it adds no tools, commands or prompt text. To load a checkout, list the absolute path of the repository folder instead.
+OpenCode 2.x also accepts the key `plugins`. The plugin only registers the skill with OpenCode's native `skill` tool; it adds no tools, commands or prompt text. To load a checkout, list the absolute path of the repository folder instead.
 
 ### Other skill-compatible agents
 

@@ -118,11 +118,11 @@ muse plugins approve agents-context-router
 
 ```json
 {
-  "plugins": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
+  "plugin": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
 }
 ```
 
-OpenCode 1.x では `plugins` の代わりに `plugin` キーを使います。このプラグインは OpenCode ネイティブの `skill` ツールにスキルを登録するだけで、ツール、コマンド、プロンプト文は追加しません。チェックアウトを読み込む場合は、代わりにリポジトリフォルダの絶対パスを指定してください。
+OpenCode 2.x では `plugins` キーも使えます。このプラグインは OpenCode ネイティブの `skill` ツールにスキルを登録するだけで、ツール、コマンド、プロンプト文は追加しません。チェックアウトを読み込む場合は、代わりにリポジトリフォルダの絶対パスを指定してください。
 
 ### その他のスキル対応エージェント
 

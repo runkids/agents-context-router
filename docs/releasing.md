@@ -91,7 +91,7 @@ After installing, use `agy plugin list --json` to confirm the plugin and skill.
 
 OpenCode uses `package.json` `exports` and `.opencode/plugins/agents-context-router.js`,
 which registers the same `skills/` directory. To test a checkout, list its absolute path
-under `plugins` in an `opencode.json` and confirm `agents-context-router` appears in the
+under `plugin` in an `opencode.json` and confirm `agents-context-router` appears in the
 available skills. `tests/test_opencode_plugin.py` drives the plugin through `node`.
 
 The shared layout is based on the [Agent Skills specification](https://agentskills.io/specification),

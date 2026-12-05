@@ -118,11 +118,11 @@ muse plugins approve agents-context-router
 
 ```json
 {
-  "plugins": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
+  "plugin": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
 }
 ```
 
-OpenCode 1.x 請使用 `plugin` 而不是 `plugins`。這個 plugin 只會向 OpenCode 原生的 `skill` 工具註冊 skill，不會新增工具、指令或提示詞。若要載入本機 checkout，請改填 repo 資料夾的絕對路徑。
+OpenCode 2.x 也接受 `plugins` 鍵。這個 plugin 只會向 OpenCode 原生的 `skill` 工具註冊 skill，不會新增工具、指令或提示詞。若要載入本機 checkout，請改填 repo 資料夾的絕對路徑。
 
 ### 其他支援 skill 的 Agent
 

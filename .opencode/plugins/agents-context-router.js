@@ -44,7 +44,7 @@ export const AgentsContextRouterPlugin = async () => ({
 // OpenCode 2.x: register each skill. An error thrown here would disable the plugin and
 // can stop OpenCode loading its other plugins, so failures are logged instead.
 async function setup(ctx) {
-  if (typeof ctx?.skill?.transform !== 'function') return; // OpenCode 1.x also calls setup.
+  if (typeof ctx?.skill?.transform !== 'function') return; // No 2.x skill API on this host.
   try {
     const skills = readSkills();
     if (!skills.length) throw new Error(`no SKILL.md under ${skillsDir}`);

@@ -6,7 +6,8 @@
   "type": "module",
   "main": ".opencode/plugins/agents-context-router.js",
   "exports": {
-    ".": "./.opencode/plugins/agents-context-router.js"
+    ".": "./.opencode/plugins/agents-context-router.js",
+    "./package.json": "./package.json"
   },
   "repository": "https://github.com/runkids/agents-context-router",
   "keywords": [

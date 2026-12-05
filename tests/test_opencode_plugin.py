@@ -12,10 +12,13 @@ SCRIPT = """
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 const root = process.argv[1];
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const entry = pkg.exports['.'];
 if (path.normalize(pkg.main) !== path.normalize(entry)) throw new Error('package.json main and exports differ');
+// Other installers (the dsh bundle) resolve the package's package.json; exports must keep it reachable.
+createRequire(path.join(root, 'package.json')).resolve(`${pkg.name}/package.json`);
 const plugin = await import(pathToFileURL(path.join(root, entry)));
 const added = [];
 await plugin.default.setup({ skill: { transform: async (edit) => edit({ add: (skill) => added.push(skill) }) } });
