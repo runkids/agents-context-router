@@ -85,13 +85,13 @@ Skillshare keeps complete native plugins in one place and shows each agent's ins
 
 ### DeepSeek Harness
 
-DeepSeek Harness (`dsh`) loads the skill as a bundle, with no extension code. Add it to the profile you use (`web` here), then restart that profile:
+DeepSeek Harness (`dsh`) can register the skill directory as a bundle, with no extension code. Add it to the profile you use (`web` here), then restart that profile:
 
 ```bash
 dsh plugin --profile web add github:runkids/agents-context-router
 ```
 
-`dsh --profile web --dump-config` shows an `agents-context-router` layer once the bundle is registered.
+`dsh --profile web --dump-config` shows an `agents-context-router` layer once the bundle is registered. This was checked on the pre-release `@deepseek-ai/dsh` 0.2.2-rc.5, whose bundle format may still change; a live session listing the skill has not been verified yet.
 
 ### Pi
 

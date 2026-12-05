@@ -85,13 +85,13 @@ Skillshare로 여러 네이티브 플러그인을 한곳에서 관리하고 에�
 
 ### DeepSeek Harness
 
-DeepSeek Harness(`dsh`)는 extension 코드 없이 bundle로 skill을 불러옵니다. 사용하는 profile(여기서는 `web`)에 추가한 다음 해당 profile을 다시 시작하세요.
+DeepSeek Harness(`dsh`)는 extension 코드 없이 bundle로 skill 디렉터리를 등록할 수 있습니다. 사용하는 profile(여기서는 `web`)에 추가한 다음 해당 profile을 다시 시작하세요.
 
 ```bash
 dsh plugin --profile web add github:runkids/agents-context-router
 ```
 
-bundle이 등록되면 `dsh --profile web --dump-config`에 `agents-context-router` 레이어가 표시됩니다.
+bundle이 등록되면 `dsh --profile web --dump-config`에 `agents-context-router` 레이어가 표시됩니다. 프리릴리스 버전인 `@deepseek-ai/dsh` 0.2.2-rc.5에서 확인했으며 bundle 형식은 바뀔 수 있습니다. 실제 세션에서 skill이 목록에 나타나는지는 아직 확인하지 않았습니다.
 
 ### Pi
 

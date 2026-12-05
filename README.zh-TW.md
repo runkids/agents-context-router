@@ -85,13 +85,13 @@ Skillshare 可集中管理完整的原生 plugin，並查看各 Agent 的安裝�
 
 ### DeepSeek Harness
 
-DeepSeek Harness（`dsh`）會以 bundle 的形式載入 skill，不需要 extension 程式碼。將它加入你使用的 profile（此處為 `web`），然後重新啟動該 profile：
+DeepSeek Harness（`dsh`）可以用 bundle 的形式註冊 skill 目錄，不需要 extension 程式碼。將它加入你使用的 profile（此處為 `web`），然後重新啟動該 profile：
 
 ```bash
 dsh plugin --profile web add github:runkids/agents-context-router
 ```
 
-bundle 註冊後，`dsh --profile web --dump-config` 會顯示 `agents-context-router` 層。
+bundle 註冊後，`dsh --profile web --dump-config` 會顯示 `agents-context-router` 層。此行為在預發布版 `@deepseek-ai/dsh` 0.2.2-rc.5 上確認，bundle 格式仍可能變動；尚未在實際工作階段中確認 skill 出現在清單中。
 
 ### Pi
 
