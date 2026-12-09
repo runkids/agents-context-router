@@ -49,7 +49,7 @@ For a shared installation, set AI_CONTEXT_ROOT and optionally AI_CONTEXT_CONFIG
 (default: <root>/wiki/ai-context.json). Explicit relative overrides resolve from
 the invocation cwd independently; relative paths inside the config resolve from ROOT.
 Empty or unset overrides use the defaults.
-AI_CONTEXT_LOG=<file> appends one JSON line per printed topic (time, root, topic, bytes).
+AI_CONTEXT_LOG=<file> appends one JSON line per requested topic (time, root, topic, bytes).
 The file's directory must already exist; a relative path resolves from the invocation cwd.
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
