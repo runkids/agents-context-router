@@ -182,12 +182,13 @@ python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
 
-`list --json` 和 `check --json` 输出一个 JSON 对象，包含 `schemaVersion`（当前为 1）、`version`、`ok`、`topics` 和 `problems`；只要外层根目录或任一挂载根有问题，`ok` 就是 false；`check` 将每个挂载根的问题放在其 `mounts` 项中，而不是顶层 `problems`。使用方应拒绝不认识的 schema version：新增字段时仍为 1，不兼容的变更会提升版本号。配置无法加载或验证时不输出 JSON，消息写到 stderr，退出状态为 1。
+`list --json` 和 `check --json` 输出一个 JSON 对象，包含 `schemaVersion`（当前为 1）、`version`、`ok`、`topics` 和 `problems`；只要外层根目录或任一挂载根有问题（使用 `--strict` 时有警告也算），`ok` 就是 false；`check` 将每个挂载根的问题放在其 `mounts` 项中，而不是顶层 `problems`。使用方应拒绝不认识的 schema version：新增字段时仍为 1，不兼容的变更会提升版本号。配置无法加载或验证时不输出 JSON，消息写到 stderr，退出状态为 1。
 
-- `check` 额外包含 `rootInstructions`（`path`、`bytes`、`cap`）和 `mounts`。每个 topic 有 `name`、`description`、`bytes`、`cap` 和 `sources`（`path`，指定章节时还有 `heading`）。
-- `mounts` 的每一项包含该挂载根的 `mount`、`root`、`rootInstructions`、`topics` 和 `problems`。`root` 相对于外层根目录，其中的 `file` 相对于挂载根目录。
+- `check` 额外包含 `warnings`、`rootInstructions`（`path`、`bytes`、`cap`）和 `mounts`。每个 topic 有 `name`、`description`、`bytes`、`cap` 和 `sources`（`path`，指定章节时还有 `heading`）。
+- `mounts` 的每一项包含该挂载根的 `mount`、`root`、`rootInstructions`、`topics`、`problems` 和 `warnings`。`root` 相对于外层根目录，其中的 `file` 相对于挂载根目录。
 - `list` 的 topic 有 `name` 和 `description`，挂载的 topic 还有 `mount` 和 `root`。`notices` 列出根目录不存在的挂载的 `mount` 和 `message`。
 - 每个 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，适用时还有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
+- 每个 warning 结构相同，`kind` 为 `age`、`path` 或 `repeat`。
 - 文件或 topic 无法读取时，`bytes` 为 `null`。无法加载的挂载 `rootInstructions` 为 `null`，根目录无法解析时 `root` 也为 `null`。
 
 `list` 显示可用 topic。指定 topic 名称后，脚本只会输出映射的内容，并标注来源路径。`check` 会验证路由配置和所设上限。
@@ -208,6 +209,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 有意保留的未路由文件例外应放在 `"unrouted"` 中，使用精确路径或 fnmatch glob，并为每项提供理由。例如，`"projects/*/AGENTS.md": "Agents load these scoped instructions by cwd."` 会豁免这些文件。匹配区分大小写，键中的反斜杠会规范化为 `/`。`*`、`?` 和方括号字符类遵循 Python fnmatch 语义：`*` 可以跨越 `/`，因此该示例也会匹配 `projects/team/api/AGENTS.md`；`**` 没有特殊的递归含义。无论文件是否存在，键既匹配自身，也作为模式参与匹配：`wiki/file[1].md` 会同时豁免自身和 `wiki/file1.md`。使用 `wiki/file[[]1].md` 可豁免带有字面方括号的文件名，而不会同时豁免 `wiki/file1.md`。未匹配到的未路由文件仍会导致 `check` 失败。
 
 对于 OKF 格式的 wiki，可在配置顶层设置 `"okfReservedPages": true`，让 `check` 不再把保留页面 `index.md` 和 `log.md`（名称精确匹配，位于 wiki 下任意层级）报告为孤立页面。这些页面中的链接仍会检查。默认值为 `false`。
+
+如需不会让 `check` 失败的警告，可在根目录配置顶层添加 `"warnings"` 对象：`"warnings": {"sourceMaxAgeDays": 90, "backtickedPaths": true, "repeatedLines": true}`。缺少某个键时，对应警告关闭。`sourceMaxAgeDays` 对超过指定天数未修改的路由源文件发出警告；clone 或 CI checkout 会重置修改时间，因此它更适合长期使用的工作副本。`backtickedPaths` 对内核或路由章节中用反引号包裹、从根目录解析后指向根目录内但不存在的路径（如 `` `docs/run.md` ``）发出警告；只有不含空白、glob 字符、`<`、`#` 或 `:`，不是绝对路径或以 `~` 开头，并且以 `.md` 或 `/` 结尾、或含 `/` 且带扩展名的片段才算路径。`repeatedLines` 对在内核和路由源中两个或以上文件里出现、长度至少 30 个字符的行发出警告，比较时忽略大小写、空白和列表标记；重复按物理文件计算，因此同一文件被路由进两个主题（整份或按标题），或经符号链接、硬链接引用，都不算重复。跳过 `#` 标题、以 `|` 开头的行和代码围栏，因此重复的 Setext 标题或不带 `|` 的表格行仍可能被报告。`check` 在该根目录的 `FAIL` 行之后以 `WARN` 行输出这些警告，退出状态仍为 0，最后的摘要形如 `ok, 2 warning(s)` 或 `1 problem(s), 2 warning(s)`；`check --strict` 在存在任何警告时以 1 退出，没有问题时摘要只是 `2 warning(s)`。有挂载根时，最后一行附上警告总数，如 `1 root(s) failed, 2 warning(s)`。每个挂载根使用自己配置中的 `warnings`。
 
 对于不含指令的大型目录树，例如生成的输出或证据转储，可用 `"skipDirs": ["projects/*/artifacts"]`（默认 `[]`）让 `check` 不再遍历它们。每项是相对仓库的目录精确路径或区分大小写的 fnmatch glob，匹配方式与 `"unrouted"` 的键相同（`*` 可跨越 `/`）。`check` 不会进入匹配的目录，因此除非页面列为 topic 的来源或选作 router 索引，这些页面不会参与孤立页面、indexed 和链接检查。每个根目录的 wiki 都会被遍历，但挂载目录树从外层扫描中排除，并接受独立检查。
 
