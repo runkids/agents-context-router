@@ -1404,7 +1404,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources):
     for identity, path, lines in pages:
         if settings.get('backtickedPaths'):
             for _, span in link_destinations(lines, code=True):
-                if not (re.fullmatch(r'[^\s*?\[<#:~/\\][^\s*?\[<#:]*', span)
+                if not (re.fullmatch(r'[^\s*?\[<#:~/\\\x00][^\s*?\[<#:\x00]*', span)
                         and (span.endswith(('.md', '/')) or ('/' in span and os.path.splitext(span)[1]))):
                     continue
                 try:
