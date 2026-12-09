@@ -38,6 +38,12 @@ class LoadLogTests(mounts.MountFixture):
             self.assertEqual(row['root'], str(self.root))
             self.assertRegex(row['time'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
         self.assertEqual(rows[0]['bytes'], len(self.cli('guide').stdout.rstrip('\n').encode()))
+        relative = run_router(mounts.SCRIPT, 'guide', overrides={
+            'AI_CONTEXT_ROOT': str(self.root),
+            'AI_CONTEXT_CONFIG': str(self.root / 'wiki/ai-context.json'),
+            'AI_CONTEXT_LOG': 'rel.jsonl'}, cwd=self.parent)
+        self.assertEqual(relative.returncode, 0)
+        self.assertEqual(self.records(self.parent / 'rel.jsonl')[0]['topic'], 'guide')
         self.assertEqual(rows[1]['bytes'], len(self.cli('kb/guide').stdout.rstrip('\n').encode()))
 
     def test_dedupe_records_zero(self):
@@ -61,6 +67,9 @@ class LoadLogTests(mounts.MountFixture):
         self.assertEqual((result.returncode, result.stdout), (0, plain.stdout))
         self.assertEqual(len(result.stderr.splitlines()), 1)
         self.assertIn('AI_CONTEXT_LOG', result.stderr)
+        result = self.run_logged(self.parent / 'missing' / 'loads.jsonl', 'guide')
+        self.assertEqual((result.returncode, result.stdout), (0, plain.stdout))
+        self.assertEqual(len(result.stderr.splitlines()), 1)
 
 
 if __name__ == '__main__':

@@ -1,8 +1,8 @@
 # AI Context Router
 
-This page is the in-repo manual for keeping the agent docs routed and true. Load it with `python3 scripts/ai-context.py ai-context`.
+This page is the in-repo manual for keeping the agent docs routed and true. It works without any skill installed. Load it with `python3 scripts/ai-context.py ai-context`.
 
-Run `python3 scripts/ai-context.py --version` to identify the copied router's source release; no config is required. Updating the skill does not update this copy. Compare local customizations before replacing the script, and retain the repo's config and docs.
+Run `python3 scripts/ai-context.py --version` to identify the copied router's source release; no config is required. Updating the skill does not update this copy. Compare local customizations before replacing the script; keep the repo's config and docs.
 
 ## Layers
 
@@ -15,14 +15,14 @@ The active config owns this root's local topics. The tables in `AGENTS.md` and `
 
 ## Shared installation (optional)
 
-By default, copy the script to `scripts/ai-context.py`: the root is its parent's parent, and the config is `<root>/wiki/ai-context.json`. A symlink to that copy outside a `scripts/` directory, for example on PATH, uses the target's parent's parent when its own has no `wiki/ai-context.json` and `AI_CONTEXT_CONFIG` is unset. A shared script needs no local `scripts/` directory:
+By default, copy the script to `scripts/ai-context.py`: the root is its parent's parent, and the config is `<root>/wiki/ai-context.json`. A symlink to that copy outside a `scripts/` directory, e.g. on PATH, uses the target's parent's parent when its own has no `wiki/ai-context.json` and `AI_CONTEXT_CONFIG` is unset. A shared script needs no local `scripts/` directory:
 
 ```sh
 AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-Use the same environment and script path for `list`, topic commands and CI/hooks; update commands in the kernel, this manual and the wiki index accordingly. When using an external config, replace their default config references with the selected path, including source-of-truth statements and topic-edit steps. `AI_CONTEXT_ROOT` alone uses that root's default config. `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. Both selections are canonicalized; relative overrides resolve independently from invocation cwd, without tilde or shell-variable expansion. Relative config paths resolve from the selected root. `AI_CONTEXT_LOG=<file>` opts in to an append-only record, one JSON line (`time`, `root`, `topic`, `bytes`; 0 for a `--dedupe` repeat) per printed topic; `list`, `check` and failed runs write nothing, and an unwritable file only prints one stderr line.
+Use the same environment and script path for `list`, topic commands and CI/hooks; update commands in the kernel, this manual and the wiki index accordingly. When using an external config, replace their default config references with the selected path, including source-of-truth statements and topic-edit steps. `AI_CONTEXT_ROOT` alone uses that root's default config. `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. Both selections are canonicalized; relative overrides resolve independently from invocation cwd, without tilde or shell-variable expansion. Relative paths inside the config resolve from the selected root, even with an external config. `AI_CONTEXT_LOG=<file>` opts in to a topic-load log (see the script header).
 
 ## Mount an existing contained router
 
@@ -53,7 +53,7 @@ The router reads data only: it neither acquires a module nor runs a script from 
 
 - A mount declaration has required nonempty string `root`, optional nonempty string `config`, and no other fields. `config` defaults to `wiki/ai-context.json`; for another location use, for example, `"config": "context/router.json"`.
 - Mount names are single nonempty segments: no slash, backslash, whitespace, control characters, `.` or `..`. A name reserves its entire `name/` prefix even when unavailable. A local `kb` can coexist with mount `kb`, but local `kb/guide` collides. Inner topic names may contain `/`; `kb/ops/guide` selects inner `ops/guide`.
-- Relative mount roots resolve from the selected outer root, not cwd or the outer config's directory. Mount config and document paths resolve from the mounted root. Backslashes normalize to `/`; the router expands neither `~` nor environment variables.
+- Relative mount roots resolve from the selected outer root, not cwd or the outer config's directory. Relative mount config paths and document paths resolve from the mounted root. Backslashes normalize to `/`; the router expands neither `~` nor environment variables.
 - A mounted root must be a strict physical descendant of the outer root. Root-equal paths, prefix siblings and escaping symlinks fail. Config, instructions, sources, checked relative links and inventory scans stay physically inside their own root. Contained absolute paths and symlink aliases are accepted; config and content files must be regular files. Relative links retain each source's lexical directory, even for aliases to one physical file.
 - Mounted configs may omit `mounts` or set it to `{}`. Nonempty inner mounts are rejected; declarations are never followed recursively. A mount root cannot contain the outer wiki or history directory, selected config or root instructions, and one mount root cannot be a strict ancestor of another. Two names for the same contained physical root are allowed and checked independently.
 
@@ -63,7 +63,7 @@ The router reads data only: it neither acquires a module nor runs a script from 
 
 `check` visits the outer root and every available mount using each root's own `rootInstructions`, budgets, `wikiDir`, `historyDir`, `routerFile`, `indexed`, `skipDirs` and `unrouted`. Outer discovery tables never need to copy inner topics: the inner kernel names unqualified `guide`, and the caller selects `kb/guide`. Parent or sibling references, exceptions and budgets cannot satisfy an inner requirement. Change a mounted topic in its own config and local tables.
 
-Topic byte caps measure the root's native render, including its native source comments, rather than the longer mounted display paths or combined invocation. Kernel counts retain unstripped UTF-8 text, including trailing whitespace.
+Topic byte caps measure the root's native render, including native source comments, not the longer mounted display paths or combined invocation. Kernel counts retain unstripped UTF-8 text, including trailing whitespace.
 
 Outer automatic orphan/indexed/wiki-link inventories exclude contained mounted physical trees and file/directory aliases, including modules under the outer wiki. A safely resolved root retains that ownership even when its config is invalid. Explicit outer sources and the explicit outer router file still get full ordinary checks. An outer relative link may enter a mount, but an inner relative link cannot escape to the outer project. External, absolute and fragment-only Markdown destinations retain their existing exclusions. Referenced indexed candidates still fail if outside the owner or not regular files.
 
@@ -92,11 +92,11 @@ Leave volatile state (progress counts, this week's owners, today's blocker) in t
 
 ## Evidence and review
 
-For consequential claims (safety, compatibility, limits or verification), keep a nearby source path/heading, test or decision reference, its revision/date when relevant, and status: observed, intended, inferred or unresolved. Distinguish a recorded test result from a current guarantee.
+For consequential claims (safety, compatibility, limits or verification), keep a nearby source path/heading, test or decision reference, its revision/date when relevant, and status: observed, intended, inferred or unresolved. Distinguish a recorded test result from a current guarantee. Reuse existing evidence; no new metadata system is needed.
 
 When a topic is incomplete, stale or contradictory, follow its source comments and inspect the relevant raw file, code, tests or decision. Load only what resolves the gap. Record unresolved conflicts rather than silently treating implementation as policy.
 
-After a change, render the affected topics and review their claims against those sources. Check moved material for lost hard limits and missing task triggers. Review unchanged pages only when a changed claim depends on them.
+After a change, render the affected topics and review their claims against those sources. Check moved material for lost hard limits and missing task triggers. Review unchanged pages only when a changed claim depends on them; this is not a whole-wiki audit.
 
 ## Adding or changing a topic
 
@@ -131,7 +131,7 @@ An indexed page must be a topic source, including a heading-selected source, or 
 
 Optional `"skipDirs"` (a list of strings, default `[]`) keeps `check` out of bulky trees that hold no instructions, such as generated output or evidence dumps: exact repo-relative directory paths or case-sensitive fnmatch globs, matched like `"unrouted"` keys. Pages inside a skipped directory are checked only when a topic routes them or the path is the explicit router file. The owner's wiki is always walked except for mounted trees, which get their own checks as described above.
 
-`check` runs in CI to catch structural drift. `list --json` and `check --json` give tools the same results and status as JSON; the script header lists the fields. Passing does not prove factual accuracy, policy compliance, freshness or complete task coverage; review is still needed.
+`check` runs in CI to catch structural drift. `list --json` and `check --json` give tools the same results and status as JSON; the script header lists the fields. Passing does not establish factual accuracy, policy compliance, freshness or complete task coverage; the targeted review above is still needed.
 
 ## Combining topics
 

@@ -50,6 +50,8 @@ For a shared installation, set AI_CONTEXT_ROOT and optionally AI_CONTEXT_CONFIG
 the invocation cwd independently; relative paths inside the config resolve from ROOT.
 Empty or unset overrides use the defaults.
 AI_CONTEXT_LOG=<file> appends one JSON line per printed topic (time, root, topic, bytes).
+The file's directory must already exist; a relative path resolves from the invocation cwd.
+A failed write can leave a partial line, so readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
 """
 import fnmatch, json, os, posixpath, re, stat, sys, time, unicodedata
@@ -1466,7 +1468,7 @@ def list_items(cfg, entries, namespaces):
 
 def log_loads(loads):
     path = os.environ.get('AI_CONTEXT_LOG')
-    if not path or not loads:
+    if not path:
         return
     now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
     lines = ''.join(json.dumps({'time': now, 'root': ROOT, 'topic': topic, 'bytes': size}) + '\n'
