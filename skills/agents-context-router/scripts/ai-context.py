@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Print only the doc sections a task needs.
 
-usage: ai-context.py list [--json] | [--dedupe] <topic> [<topic>...] | check [--json] | --version
+usage: ai-context.py list [--json] | [--dedupe] <topic> [<topic>...] | check [--json] [--strict] | --version
 
 JSON output (schemaVersion 1) has schemaVersion, version, ok, topics, problems.
-check adds rootInstructions {path, bytes, cap} and mounts [{mount, root,
-rootInstructions, topics, problems}]; its topics have name, description, bytes,
+check adds warnings, rootInstructions {path, bytes, cap} and mounts [{mount, root,
+rootInstructions, topics, problems, warnings}]; its topics have name, description, bytes,
 cap and sources [{path, heading?}]. list topics have name and description, plus
 mount and root for mounted topics; list adds notices [{mount, message}].
 bytes is null when unreadable; a mount that cannot load has null rootInstructions
 (and null root when its root cannot be resolved).
 Problems have kind and message, plus topic, file, line (link problems only) or
 mount where they apply. Kinds: budget, source, root, unlisted, orphan, link, mount,
-config.
-ok is false when the outer root or any mount has a problem; check keeps each
+config. Warnings have the same shape, with kinds age, path and repeat.
+ok is false when the outer root or any mount has a problem, or a warning in strict mode; check keeps each
 mount's problems in its mounts entry, not in top-level problems. Inside a
 mount, file is relative to that mount's root, and the mount's root is relative
 to the outer root.
@@ -309,6 +309,16 @@ def mount_entries(cfg, root=None):
 
 
 def validate_defaults(cfg):
+    warnings = cfg.get('warnings', {})
+    if not isinstance(warnings, dict):
+        raise ValueError('warnings: expected an object')
+    if 'sourceMaxAgeDays' in warnings:
+        days = warnings['sourceMaxAgeDays']
+        if isinstance(days, bool) or not isinstance(days, (int, float)) or not days >= 0:
+            raise ValueError('warnings.sourceMaxAgeDays: expected a nonnegative number')
+    for field in ('backtickedPaths', 'repeatedLines'):
+        if not isinstance(warnings.get(field, False), bool):
+            raise ValueError(f'warnings.{field}: expected a boolean')
     for field in ('stripFrontmatter', 'compactPathLinks', 'okfReservedPages'):
         if not isinstance(cfg.get(field, False), bool):
             raise ValueError(f'{field}: expected a boolean')
@@ -488,8 +498,8 @@ def source_lines(src, root, scope):
     return read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
 
 
-def section(src, root=None, scope=None, strip_default=False):
-    """Return one source. A source's stripFrontmatter (else the config default) drops
+def section_lines(src, root=None, scope=None, strip_default=False):
+    """Return one source as lines. A source's stripFrontmatter (else the config default) drops
     a closed leading frontmatter envelope from the output and from heading discovery."""
     root = ROOT if root is None else root
     scope = scope or PhysicalPath(root)
@@ -503,14 +513,19 @@ def section(src, root=None, scope=None, strip_default=False):
     frontmatter = frontmatter or strip
     lines = source_lines(src, root, scope)
     if 'heading' not in src:
-        return '\n'.join(lines[frontmatter_end(lines) if strip else 0:]).strip()
+        return lines[frontmatter_end(lines) if strip else 0:]
     hs = list(headings(lines, frontmatter=frontmatter))
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
         raise ValueError(f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x')
     start, level = hits[0]
     end = next((i for i, lv, _ in hs if i > start and lv <= level), len(lines))
-    return '\n'.join(lines[start:end]).strip()
+    return lines[start:end]
+
+
+def section(src, root=None, scope=None, strip_default=False):
+    """Return one source as stripped text."""
+    return '\n'.join(section_lines(src, root, scope, strip_default)).strip()
 
 
 # A plain relative path: no spaces, escapes, entities, percent-encoding or code
@@ -1156,7 +1171,7 @@ def markdown_text(lines):
     return '\n'.join(result), definitions, block_regions(result, eligible)
 
 
-def link_destinations(lines, spans=False):
+def link_destinations(lines, spans=False, code=False):
     """Resolve inline syntax once, in source order, inside eligible blocks."""
     text, collected, regions = markdown_text(lines)
     normalize = lambda value: re.sub(r'[ \t\r\n]+', ' ', value.strip(' \t\r\n')).casefold()
@@ -1182,6 +1197,8 @@ def link_destinations(lines, spans=False):
                 run = BACKTICKS.match(text, pos, end)
                 close = closers.get(pos)
                 stop = close + run.end() - pos if close is not None else run.end()
+                if code and close is not None:
+                    yield line, text[run.end():close]
             elif char == '<':
                 token = AUTOLINK.match(text, pos, end) or INLINE_HTML.match(text, pos, end)
                 if token:
@@ -1210,7 +1227,7 @@ def link_destinations(lines, spans=False):
                                 reference = key
                                 if label:
                                     stop = label[1]
-                    if target is not None or reference is not None:
+                    if not code and (target is not None or reference is not None):
                         if not image:
                             generation += 1  # Earlier link openers become inactive; images remain active.
                         if reference is not None:
@@ -1224,7 +1241,7 @@ def link_destinations(lines, spans=False):
             line += text.count('\n', pos, stop)
             pos = stop
     for name, value in definitions.items():
-        if not spans and name in used:
+        if not code and not spans and name in used:
             yield value
 
 
@@ -1356,6 +1373,56 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None):
     return bad
 
 
+def warning_records(cfg, owner, scope, root_file, root_text, sources):
+    settings = cfg.get('warnings', {})
+    if not settings:
+        return []
+    limit = settings.get('sourceMaxAgeDays')
+    pages, aged = [(None, root_file, root_text.split('\n'))], set()
+    warnings = []
+    for source in sources:
+        path = source['path'].replace('\\', '/')
+        try:
+            lines = section_lines(source, owner, scope, cfg.get('stripFrontmatter', False))
+            info = os.stat(os.path.join(owner, path))
+        except (ValueError, OSError):
+            continue  # render already reports the source as FAIL source
+        identity = (info.st_dev, info.st_ino)
+        if identity not in aged:
+            aged.add(identity)
+            age = time.time() - info.st_mtime
+            if limit is not None and age > limit * 86400:
+                warnings.append({'kind': 'age', 'file': path,
+                                 'message': f'{path}: last modified {int(age / 86400)} days ago (limit {limit})'})
+        pages.append((identity, path, lines))
+    found, repeats = set(), {}
+    for identity, path, lines in pages:
+        if settings.get('backtickedPaths'):
+            for _, span in link_destinations(lines, code=True):
+                if not (re.fullmatch(r'[^\s*?\[<#:~/\\][^\s*?\[<#:]*', span)
+                        and (span.endswith(('.md', '/')) or ('/' in span and os.path.splitext(span)[1]))):
+                    continue
+                try:
+                    target = os.path.realpath(os.path.join(owner, span))
+                except (OSError, ValueError):
+                    continue
+                if (inside_root(target, scope, allow_root=True) and not os.path.exists(target)
+                        and (identity, span) not in found):
+                    found.add((identity, span))
+                    warnings.append({'kind': 'path', 'file': path,
+                                     'message': f"{path}: backticked path '{span}' does not exist"})
+        if settings.get('repeatedLines'):
+            for line in markdown_text(lines)[0].split('\n'):
+                value = ' '.join(line.split())
+                if len(value) < 30 or BLOCK_HEADING.match(line.lstrip()) or value.startswith('|'):
+                    continue
+                repeats.setdefault(value.casefold(), (value, {}))[1].setdefault(identity, path)
+    for value, files in repeats.values():
+        if len(files) > 1:
+            warnings.append({'kind': 'repeat', 'message': f"repeated line in {', '.join(files.values())}: {value}"})
+    return warnings
+
+
 def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False):
     owner = ROOT if root is None else root
     scope = PhysicalPath(owner)
@@ -1386,7 +1453,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'budget', 'file': root_file, 'message': f'{root_file} {root_size} B > {root_cap}'})
     except (ValueError, OSError) as error:
         bad.append({'kind': 'root', 'file': root_file, 'message': f'{root_file}: {error}'})
-    reference_text, topics = [root_text], []
+    reference_text, topics, sources = [root_text], [], []
     for name, t in cfg['topics'].items():
         qualified = namespace + name
         cap = t.get('maxBytes', budgets.get('defaultTopicMaxBytes', 16384))
@@ -1399,6 +1466,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         topics.append(item)
         if f'`{name}`' not in root_text:
             bad.append({'kind': 'unlisted', 'topic': qualified, 'message': f'{name}: not listed in {root_file} (agents will not know it exists)'})
+        sources.extend(t['sources'])
         try:
             rendered = render(cfg, name, root=root, scope=scope)
             size = len(rendered.encode())
@@ -1412,10 +1480,11 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
                                   excluded_roots=excluded_roots, scope=scope)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
-            'topics': topics, 'problems': bad}
+            'topics': topics, 'problems': bad,
+            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources)}
 
 
-def show_check(result, summary=True):
+def show_check(result, summary=True, strict=False):
     namespace = result['mount'] + '/' if result['mount'] is not None else ''
     root = result['rootInstructions']
     if root is not None and root['bytes'] is not None:
@@ -1426,9 +1495,14 @@ def show_check(result, summary=True):
     for problem in result['problems']:
         message = problem['message']
         print(f'FAIL mount {diagnostic(result["mount"])}: {diagnostic(message)}' if result['mount'] is not None else f'FAIL {message}')
+    for warning in result['warnings']:
+        message = warning['message']
+        print(f'WARN mount {diagnostic(result["mount"])}: {diagnostic(message)}' if result['mount'] is not None else f'WARN {message}')
     if summary:
-        print('ok' if not result['problems'] else f"{len(result['problems'])} problem(s)")
-    return int(bool(result['problems']))
+        count = len(result['warnings'])
+        base = f"{len(result['problems'])} problem(s)" if result['problems'] else ('' if strict and count else 'ok')
+        print((base + (', ' if base else '') + f'{count} warning(s)') if count else base)
+    return int(bool(result['problems'] or (strict and result['warnings'])))
 
 
 def check_results(cfg, entries, detail):
@@ -1440,7 +1514,7 @@ def check_results(cfg, entries, detail):
             mounted = load_mount(entry)
         except (OSError, ValueError) as error:
             yield {'mount': entry.name, 'root': origin, 'rootInstructions': None, 'topics': [],
-                   'problems': [{'kind': 'mount', 'message': str(error)}]}
+                   'problems': [{'kind': 'mount', 'message': str(error)}], 'warnings': []}
             continue
         yield dict({'mount': entry.name, 'root': origin},
                    **collect_check(mounted, root=entry.root, namespace=entry.name + '/', detail=detail))
@@ -1484,6 +1558,9 @@ def main(argv):
     sys.stdout.reconfigure(encoding='utf-8')  # section markers and CJK pages break cp1252/cp950 consoles on Windows
     sys.stderr.reconfigure(encoding='utf-8')  # error messages can carry non-ASCII paths
     args = argv[1:] or ['list']
+    strict = args[:1] == ['check'] and '--strict' in args
+    if strict:
+        args = [arg for arg in args if arg != '--strict']
     as_json = args in (['list', '--json'], ['check', '--json'])
     if as_json:
         args = args[:1]
@@ -1519,19 +1596,22 @@ def main(argv):
     if args == ['check']:
         results = []
         failed = 0
+        warning_count = 0
         for result in check_results(cfg, entries, as_json):
+            warning_count += len(result['warnings'])
             if as_json:
                 results.append(result)
-                failed += bool(result['problems'])
+                failed += bool(result['problems'] or (strict and result['warnings']))
             else:
-                failed += show_check(result, summary=not entries)
+                failed += show_check(result, summary=not entries, strict=strict)
         if as_json:
             main_result = results[0].copy()
             main_result.pop('mount')
             print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not failed,
                                   **main_result, mounts=results[1:]), indent=2))
         elif entries:
-            print(f'{failed} root(s) failed' if failed else 'ok')
+            summary = f'{failed} root(s) failed' if failed else 'ok'
+            print(summary + (f', {warning_count} warning(s)' if warning_count else ''))
         return int(bool(failed))
     # A local topic literally named --dedupe keeps priority over the option.
     dedupe = args[0] == '--dedupe' and '--dedupe' not in cfg['topics']
