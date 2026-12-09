@@ -3,9 +3,16 @@
   "version": "0.7.0",
   "description": "Route coding agents to only the repository context each task needs.",
   "license": "MIT",
+  "type": "module",
+  "main": ".opencode/plugins/agents-context-router.js",
+  "exports": {
+    ".": "./.opencode/plugins/agents-context-router.js",
+    "./package.json": "./package.json"
+  },
   "repository": "https://github.com/runkids/agents-context-router",
   "keywords": [
     "pi-package",
+    "opencode-plugin",
     "agents",
     "context",
     "documentation",

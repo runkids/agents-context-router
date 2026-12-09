@@ -128,6 +128,18 @@ muse plugins approve agents-context-router
 /plugins install https://github.com/runkids/agents-context-router
 ```
 
+### OpenCode
+
+`opencode.json`(전역 또는 프로젝트)에 플러그인을 추가하고 OpenCode를 다시 시작하세요.
+
+```json
+{
+  "plugin": ["agents-context-router@git+https://github.com/runkids/agents-context-router.git"]
+}
+```
+
+OpenCode 2.x에서는 `plugins` 키도 사용할 수 있습니다. 이 플러그인은 OpenCode의 네이티브 `skill` 도구에 skill을 등록하기만 하며, 도구나 명령, 프롬프트 텍스트는 추가하지 않습니다. 체크아웃을 불러오려면 대신 저장소 폴더의 절대 경로를 적으세요.
+
 ### 기타 스킬 호환 에이전트
 
 [Vercel Skills CLI](https://github.com/vercel-labs/skills)로 스킬을 설치할 수 있습니다.
