@@ -1378,7 +1378,12 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources):
     if not settings:
         return []
     limit = settings.get('sourceMaxAgeDays')
-    pages, aged = [(None, root_file, root_text.split('\n'))], set()
+    try:
+        kernel = os.stat(os.path.join(owner, root_file))
+        kernel_identity = (kernel.st_dev, kernel.st_ino)
+    except OSError:
+        kernel_identity = None
+    pages, aged = [(kernel_identity, root_file, root_text.split('\n'))], set()
     warnings = []
     for source in sources:
         path = source['path'].replace('\\', '/')
@@ -1388,10 +1393,10 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources):
         except (ValueError, OSError):
             continue  # render already reports the source as FAIL source
         identity = (info.st_dev, info.st_ino)
-        if identity not in aged:
+        if limit is not None and identity not in aged:
             aged.add(identity)
             age = time.time() - info.st_mtime
-            if limit is not None and age > limit * 86400:
+            if age > limit * 86400:
                 warnings.append({'kind': 'age', 'file': path,
                                  'message': f'{path}: last modified {int(age / 86400)} days ago (limit {limit})'})
         pages.append((identity, path, lines))

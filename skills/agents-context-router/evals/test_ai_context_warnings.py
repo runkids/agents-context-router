@@ -184,6 +184,19 @@ class WarningTests(unittest.TestCase):
         else:
             self.skipTest('case-sensitive filesystem')
 
+    def test_kernel_routed_as_source_is_not_a_repeat(self):
+        self.cfg['warnings'] = {'backtickedPaths': True, 'repeatedLines': True, 'sourceMaxAgeDays': 90}
+        self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md', 'heading': 'Kernel'},
+                                                  {'path': 'AGENTS.md'}]
+        self.save()
+        self.write('AGENTS.md', '# Kernel\n- ' + RULE + ' Always, for every change.\n`docs/moved.md`\n')
+        old = time.time() - 100 * 86400
+        os.utime(self.root / 'AGENTS.md', (old, old))
+        warnings = self.data()['warnings']
+        self.assertEqual([w['kind'] for w in warnings].count('repeat'), 0)
+        self.assertEqual([w['kind'] for w in warnings].count('path'), 1)
+        self.assertEqual([w['kind'] for w in warnings].count('age'), 1)
+
     def test_strict_flag_order(self):
         self.cfg['warnings'] = {'backtickedPaths': True}
         self.save()
