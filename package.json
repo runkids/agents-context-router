@@ -22,5 +22,10 @@
     "skills": [
       "./skills"
     ]
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   }
 }

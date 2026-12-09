@@ -1,0 +1,12 @@
+# DeepSeek Harness bundle. No code: it adds one instance of dsh's own filesystem
+# skill provider, pointed at this package's skills/ directory. The path is
+# resolved from the installed package through the loader's baseUrl.
+- insert:
+    - id: agents-context-router-skills
+      name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        providerName: agents-context-router
+        includeDefaultRoots: false
+        watch: false
+        customSkillDirs:
+          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('agents-context-router/package.json'), '..', 'skills')"
