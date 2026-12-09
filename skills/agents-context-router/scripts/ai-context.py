@@ -1418,7 +1418,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources):
                                      'message': f"{path}: backticked path '{span}' does not exist"})
         if settings.get('repeatedLines'):
             for line in markdown_text(lines)[0].split('\n'):
-                value = ' '.join(line.split())
+                value = re.sub(r'^\d+[.)]\s+', '', ' '.join(line.split()))
                 if len(value) < 30 or BLOCK_HEADING.match(line.lstrip()) or value.startswith('|'):
                     continue
                 repeats.setdefault(value.casefold(), (value, {}))[1].setdefault(identity, path)

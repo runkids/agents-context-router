@@ -119,6 +119,10 @@ class WarningTests(unittest.TestCase):
         self.assertEqual(len(warnings), 1)
         self.assertEqual(warnings[0]['kind'], 'repeat')
         self.assertIn('AGENTS.md, wiki/guide.md', warnings[0]['message'])
+        self.write('AGENTS.md', '`guide` `second`\n' + RULE + '\n')
+        self.write('wiki/guide.md', '# Guide\nSome prose.\n2. ' + RULE + '\n')
+        warnings = self.data()['warnings']
+        self.assertEqual([w['kind'] for w in warnings], ['repeat'])
         self.write('AGENTS.md', '`guide` `second`\n')
         self.write('wiki/guide.md', '# A heading that is repeated many times\n'
                    '# A heading that is repeated many times\n'
