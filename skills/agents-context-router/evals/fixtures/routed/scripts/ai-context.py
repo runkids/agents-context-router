@@ -51,7 +51,7 @@ the invocation cwd independently; relative paths inside the config resolve from 
 Empty or unset overrides use the defaults.
 AI_CONTEXT_LOG=<file> appends one JSON line per printed topic (time, root, topic, bytes).
 The file's directory must already exist; a relative path resolves from the invocation cwd.
-A failed write can leave a partial line, so readers should skip lines that do not parse.
+A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
 """
 import fnmatch, json, os, posixpath, re, stat, sys, time, unicodedata
@@ -1466,13 +1466,13 @@ def list_items(cfg, entries, namespaces):
                              'mount': entry.name, 'root': origin}
 
 
-def log_loads(loads):
+def log_loads(rendered):
     path = os.environ.get('AI_CONTEXT_LOG')
     if not path:
         return
     now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-    lines = ''.join(json.dumps({'time': now, 'root': ROOT, 'topic': topic, 'bytes': size}) + '\n'
-                    for topic, size in loads)
+    lines = ''.join(json.dumps({'time': now, 'root': ROOT, 'topic': topic, 'bytes': len(body.encode())}) + '\n'
+                    for topic, body in rendered)
     try:
         with open(path, 'a', encoding='utf-8', newline='') as log:
             log.write(lines)
@@ -1558,19 +1558,17 @@ def main(argv):
         except (OSError, ValueError) as error:
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)
             return 1
-    bodies, loads, seen = [], [], set() if dedupe else None
+    rendered, seen = [], set() if dedupe else None
     for requested, owner_cfg, topic, owner_root in selected:
         try:
             body = render(owner_cfg, topic, root=owner_root,
                           display_root=ROOT if owner_root is not None else None, seen=seen)
-            loads.append((requested, len(body.encode())))
-            if body or not dedupe:
-                bodies.append(body)
+            rendered.append((requested, body))
         except (OSError, ValueError) as error:
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)
             return 1
-    log_loads(loads)
-    print('\n\n'.join(bodies))
+    log_loads(rendered)
+    print('\n\n'.join(body for _, body in rendered if body or not dedupe))
     return 0
 
 
