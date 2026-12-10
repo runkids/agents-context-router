@@ -1,3 +1,7 @@
+---
+description: Which files to check together and which commands to run when reviewing a change to agents-context-router.
+---
+
 # Change review
 
 Use the project skill `agents-context-router-code-review` before committing or
