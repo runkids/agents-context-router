@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0](https://github.com/runkids/agents-context-router/compare/v0.7.0...v0.8.0) (2026-12-10)
+
+
+### Features
+
+* add a DeepSeek Harness bundle for the skill ([#38](https://github.com/runkids/agents-context-router/issues/38)) ([f342571](https://github.com/runkids/agents-context-router/commit/f3425715f77ea6ab5bae2b14e0b4aad2a567a354)), closes [#37](https://github.com/runkids/agents-context-router/issues/37)
+* add a native Oh My Pi plugin catalog ([#34](https://github.com/runkids/agents-context-router/issues/34)) ([2ceb6ce](https://github.com/runkids/agents-context-router/commit/2ceb6cefced2a241e7491aa79d7f735ac3e619c8)), closes [#33](https://github.com/runkids/agents-context-router/issues/33)
+* add an OpenCode plugin that registers the skill ([#36](https://github.com/runkids/agents-context-router/issues/36)) ([36393fd](https://github.com/runkids/agents-context-router/commit/36393fd4c254a842ec0c08a1738b341f09c28386)), closes [#35](https://github.com/runkids/agents-context-router/issues/35)
+* add an opt-in AI_CONTEXT_LOG record of topic loads ([#43](https://github.com/runkids/agents-context-router/issues/43)) ([534d839](https://github.com/runkids/agents-context-router/commit/534d8392cf8f46d8fba0b85ecc2cc56c032b0fd3)), closes [#42](https://github.com/runkids/agents-context-router/issues/42)
+
 ## [0.7.0](https://github.com/runkids/agents-context-router/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 

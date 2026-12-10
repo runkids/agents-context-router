@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "agents-context-router",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "source": "./",
       "description": "Route coding agents to only the repository context each task needs."
     }
