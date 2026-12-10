@@ -55,28 +55,49 @@ class WarningTests(unittest.TestCase):
         self.write('modules/kb/wiki/README.md', '# Router\n')
         self.write('modules/kb/wiki/ai-context.json', json.dumps(self.mounted))
 
-    def test_strict_and_summary(self):
-        self.assertEqual(self.data()['warnings'], [])
-        self.assertEqual(self.run_check('--strict').returncode, 0)
+    def old_guide(self):
         self.save(sourceMaxAgeDays=90)
         self.make_old(self.root / 'wiki/guide.md')
-        result = self.run_check()
-        self.assertEqual((result.stdout.splitlines()[-1], result.returncode), ('ok, 1 warning(s)', 0))
-        strict = self.run_check('--strict')
-        self.assertEqual((strict.stdout.splitlines()[-1], strict.returncode), ('1 warning(s)', 1))
+
+    def last_line(self, *args):
+        result = self.run_check(*args)
+        return result.stdout.splitlines()[-1], result.returncode
+
+    def test_no_warnings_strict_passes(self):
+        self.assertEqual(self.data()['warnings'], [])
+        self.assertEqual(self.run_check('--strict').returncode, 0)
+
+    def test_warning_alone_passes_with_summary(self):
+        self.old_guide()
+        self.assertEqual(self.last_line(), ('ok, 1 warning(s)', 0))
+
+    def test_strict_fails_on_a_warning(self):
+        self.old_guide()
+        self.assertEqual(self.last_line('--strict'), ('1 warning(s)', 1))
+
+    def test_strict_json_is_not_ok_on_a_warning(self):
+        self.old_guide()
         strict = self.run_check('--strict', '--json')
         self.assertEqual((strict.returncode, json.loads(strict.stdout)['ok']), (1, False))
+
+    def test_summary_counts_problems_and_warnings(self):
         self.cfg['topics']['guide']['sources'].append({'path': 'wiki/missing.md'})
-        self.save(sourceMaxAgeDays=90)
+        self.old_guide()
         self.assertIn('problem(s), 1 warning(s)', self.run_check().stdout)
-        self.cfg['topics']['guide']['sources'].pop()
+
+    def test_mount_summary_totals_warnings(self):
         self.add_mount()
         self.save(sourceMaxAgeDays=90, backtickedPaths=True)
+        self.make_old(self.root / 'wiki/guide.md')
         self.write('AGENTS.md', '`guide`\n`missing/outer.md`\n')
         self.assertEqual(len(self.data()['warnings']), 2)
-        result = self.run_check()
-        self.assertEqual((result.stdout.splitlines()[-1], result.returncode), ('ok, 3 warning(s)', 0))
-        self.assertTrue(self.run_check('--strict').stdout.endswith('2 root(s) failed, 3 warning(s)\n'))
+        self.assertEqual(self.last_line(), ('ok, 3 warning(s)', 0))
+
+    def test_strict_mount_summary_counts_failed_roots(self):
+        self.add_mount()
+        self.save(backtickedPaths=True)
+        self.write('AGENTS.md', '`guide`\n`missing/outer.md`\n')
+        self.assertEqual(self.last_line('--strict'), ('2 root(s) failed, 2 warning(s)', 1))
 
     def test_age(self):
         self.cfg['topics']['guide']['sources'] += [{'path': 'wiki/guide.md', 'heading': 'Guide'},
@@ -139,32 +160,49 @@ class WarningTests(unittest.TestCase):
         self.write('wiki/guide.md', 'a repeated line within a single source only\n' * 2)
         self.assertEqual(self.data()['warnings'], [])
 
-    def test_one_file_reached_twice_is_not_a_repeat(self):
+    def test_kernel_routed_as_source_is_not_a_repeat(self):
         self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md', 'heading': 'Kernel'},
                                                   {'path': 'AGENTS.md'}]
         self.save(backtickedPaths=True, repeatedLines=True)
         self.write('AGENTS.md', '# Kernel\n- ' + RULE + ' Always, for every change.\n`docs/moved.md`\n')
         self.assertEqual([w['kind'] for w in self.data()['warnings']], ['path'])
-        self.write('AGENTS.md', '`guide` `hard` `soft` `alias`\n')
+
+    def assert_alias_is_not_a_repeat(self, alias, make):
+        self.write('AGENTS.md', '`guide` `alias`\n')
         self.write('wiki/guide.md', '# Guide\n- ' + RULE + '\n')
-        self.cfg['topics'] = {'guide': {'sources': [{'path': 'wiki/guide.md'}]}}
-        unavailable = []
         try:
-            os.link(self.root / 'wiki/guide.md', self.root / 'wiki/hard.md')
-            self.cfg['topics']['hard'] = {'sources': [{'path': 'wiki/hard.md'}]}
-        except (OSError, NotImplementedError):
-            unavailable.append('hard links')
-        try:
-            os.symlink('guide.md', self.root / 'wiki/soft.md')
-            self.cfg['topics']['soft'] = {'sources': [{'path': 'wiki/soft.md'}]}
-        except (OSError, NotImplementedError):
-            unavailable.append('symlinks')
-        if os.path.exists(self.root / 'WIKI/GUIDE.MD'):  # case-insensitive filesystem
-            self.cfg['topics']['alias'] = {'sources': [{'path': 'WIKI/GUIDE.MD'}]}
+            make(self.root / alias)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'{alias} unavailable: {error}')
+        self.cfg['topics']['alias'] = {'sources': [{'path': alias}]}
         self.save(repeatedLines=True)
         self.assertEqual(self.data()['warnings'], [])
-        if unavailable:
-            self.skipTest('unavailable, alias cases not run: ' + ', '.join(unavailable))
+
+    def test_hard_link_is_not_a_repeat(self):
+        self.assert_alias_is_not_a_repeat('wiki/hard.md', lambda path: os.link(self.root / 'wiki/guide.md', path))
+
+    def test_symlink_is_not_a_repeat(self):
+        self.assert_alias_is_not_a_repeat('wiki/soft.md', lambda path: os.symlink('guide.md', path))
+
+    def test_case_alias_is_not_a_repeat(self):
+        if not os.path.exists(self.root / 'WIKI/GUIDE.MD'):
+            self.skipTest('case-sensitive filesystem: case alias not run')
+        self.assert_alias_is_not_a_repeat('WIKI/GUIDE.MD', lambda path: None)
+
+    def test_repeated_rules_and_breaks_are_skipped(self):
+        breaks = '=' * 30 + '\n' + '-' * 30 + '\n' + '* ' * 15 + '\n' + '_' * 30 + '\n'
+        self.save(repeatedLines=True)
+        self.write('AGENTS.md', '`guide`\nA setext heading that is long enough\n' + breaks)
+        self.write('wiki/guide.md', '# Guide\n\nA setext heading that is long enough\n' + breaks)
+        self.assertEqual([w['message'] for w in self.data()['warnings']],
+                         ['repeated line in AGENTS.md, wiki/guide.md: A setext heading that is long enough'])
+
+    def test_trailing_slash_path_must_be_a_directory(self):
+        self.save(backtickedPaths=True)
+        self.write('docs/real.md', 'ok')
+        self.write('AGENTS.md', '`guide` `docs/real.md` `docs/` `docs/real.md/`\n')
+        self.assertEqual([w['message'] for w in self.data()['warnings']],
+                         ["AGENTS.md: backticked path 'docs/real.md/' does not exist"])
 
     def test_validation(self):
         for value, field in [([], 'warnings:'), ({'sourceMaxAgeDays': True}, 'warnings.sourceMaxAgeDays:'),

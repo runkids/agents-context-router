@@ -1411,7 +1411,8 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources):
                     target = os.path.realpath(os.path.join(owner, span))
                 except (OSError, ValueError):
                     continue
-                if (inside_root(target, scope, allow_root=True) and not os.path.exists(target)
+                exists = os.path.isdir(target) if span.endswith('/') else os.path.exists(target)
+                if (inside_root(target, scope, allow_root=True) and not exists
                         and (identity, span) not in found):
                     found.add((identity, span))
                     warnings.append({'kind': 'path', 'file': path,
@@ -1419,7 +1420,8 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources):
         if settings.get('repeatedLines'):
             for line in markdown_text(lines)[0].split('\n'):
                 value = re.sub(r'^\d+[.)]\s+', '', ' '.join(line.split()))
-                if len(value) < 30 or BLOCK_HEADING.match(line.lstrip()) or value.startswith('|'):
+                if (len(value) < 30 or BLOCK_HEADING.match(line.lstrip()) or value.startswith('|')
+                        or re.fullmatch(r'[-=*_ ]+', value)):  # Setext underlines, thematic breaks
                     continue
                 repeats.setdefault(value.casefold(), (value, {}))[1].setdefault(identity, path)
     for value, files in repeats.values():
@@ -1489,6 +1491,10 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources)}
 
 
+def check_failed(result, strict):
+    return bool(result['problems'] or (strict and result['warnings']))
+
+
 def show_check(result, summary=True, strict=False):
     namespace = result['mount'] + '/' if result['mount'] is not None else ''
     root = result['rootInstructions']
@@ -1507,7 +1513,7 @@ def show_check(result, summary=True, strict=False):
         count = len(result['warnings'])
         base = f"{len(result['problems'])} problem(s)" if result['problems'] else ('' if strict and count else 'ok')
         print((base + (', ' if base else '') + f'{count} warning(s)') if count else base)
-    return int(bool(result['problems'] or (strict and result['warnings'])))
+    return int(check_failed(result, strict))
 
 
 def check_results(cfg, entries, detail):
@@ -1606,7 +1612,7 @@ def main(argv):
             warning_count += len(result['warnings'])
             if as_json:
                 results.append(result)
-                failed += bool(result['problems'] or (strict and result['warnings']))
+                failed += check_failed(result, strict)
             else:
                 failed += show_check(result, summary=not entries, strict=strict)
         if as_json:
