@@ -182,12 +182,13 @@ python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
 
-`list --json`과 `check --json`은 JSON 객체 하나를 출력하며 `schemaVersion`(현재 1), `version`, `ok`, `topics`, `problems`를 담습니다. 바깥 루트나 어느 마운트에든 문제가 하나라도 있으면 `ok`는 false입니다. `check`에서 각 마운트의 문제는 최상위 `problems`가 아니라 해당 `mounts` 항목에 들어갑니다. 모르는 schema version은 거부하세요. 필드가 추가될 때는 version 1이 유지되고, 호환되지 않는 변경이 있으면 번호가 올라갑니다. 설정을 불러오거나 검증할 수 없으면 JSON을 출력하지 않고, 메시지는 stderr로 나가며 종료 상태는 1입니다.
+`list --json`과 `check --json`은 JSON 객체 하나를 출력하며 `schemaVersion`(현재 1), `version`, `ok`, `topics`, `problems`를 담습니다. 바깥 루트나 어느 마운트에든 문제가 하나라도 있으면(`--strict`에서는 경고도) `ok`는 false입니다. `check`에서 각 마운트의 문제는 최상위 `problems`가 아니라 해당 `mounts` 항목에 들어갑니다. 모르는 schema version은 거부하세요. 필드가 추가될 때는 version 1이 유지되고, 호환되지 않는 변경이 있으면 번호가 올라갑니다. 설정을 불러오거나 검증할 수 없으면 JSON을 출력하지 않고, 메시지는 stderr로 나가며 종료 상태는 1입니다.
 
-- `check`는 `rootInstructions`(`path`, `bytes`, `cap`)와 `mounts`를 추가합니다. 각 topic에는 `name`, `description`, `bytes`, `cap`, `sources`(`path`, 섹션 source라면 `heading`도)가 있습니다.
-- `mounts`의 각 항목에는 해당 마운트 루트의 `mount`, `root`, `rootInstructions`, `topics`, `problems`가 있습니다. `root`는 바깥 루트 기준 상대 경로이고, 그 안의 `file`은 마운트 루트 기준 상대 경로입니다.
+- `check`는 `warnings`, `rootInstructions`(`path`, `bytes`, `cap`)와 `mounts`를 추가합니다. 각 topic에는 `name`, `description`, `bytes`, `cap`, `sources`(`path`, 섹션 source라면 `heading`도)가 있습니다.
+- `mounts`의 각 항목에는 해당 마운트 루트의 `mount`, `root`, `rootInstructions`, `topics`, `problems`, `warnings`가 있습니다. `root`는 바깥 루트 기준 상대 경로이고, 그 안의 `file`은 마운트 루트 기준 상대 경로입니다.
 - `list`의 topic에는 `name`과 `description`이 있고, 마운트된 topic에는 `mount`와 `root`도 있습니다. `notices`에는 루트가 없는 마운트의 `mount`와 `message`가 담깁니다.
 - 각 problem에는 `kind`(`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount`, `config`)와 `message`가 있고, 해당할 때 `topic`, `file`, `mount`가 붙습니다. `line`은 `link` problem에만 있습니다.
+- 각 warning도 같은 형태이며 `kind`는 `age`, `path`, `repeat` 중 하나입니다.
 - 파일이나 topic을 읽을 수 없으면 `bytes`는 `null`입니다. 불러올 수 없는 마운트는 `rootInstructions: null`이고, 루트를 해석할 수 없으면 `root: null`도 됩니다.
 
 `list`는 사용 가능한 topic을 보여 줍니다. topic 이름을 지정하면 해당 부분만 원본 경로와 함께 출력합니다. `check`는 router와 설정된 한도를 검증합니다.
@@ -208,6 +209,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 의도적으로 라우팅하지 않는 파일은 이유와 함께 `"unrouted"`에 정확한 경로 또는 fnmatch glob으로 지정합니다. 예를 들어 `"projects/*/AGENTS.md": "Agents load these scoped instructions by cwd."`는 해당 파일을 검사 대상에서 제외합니다. 일치는 대소문자를 구분하며, 키 안의 백슬래시는 `/`로 정규화됩니다. `*`, `?`, 대괄호 문자 클래스는 Python fnmatch의 의미를 따릅니다. `*`는 `/`를 넘어서도 일치하므로 이 예시는 `projects/team/api/AGENTS.md`에도 일치합니다. `**`에는 특별한 재귀 의미가 없습니다. 파일의 존재 여부와 관계없이 키는 자기 자신과 일치하면서 패턴으로도 작동합니다. `wiki/file[1].md`는 자신과 `wiki/file1.md`를 모두 제외합니다. `wiki/file1.md`를 제외하지 않고 대괄호가 문자 그대로 포함된 파일 이름을 제외하려면 `wiki/file[[]1].md`를 사용하세요. 일치하지 않는 미라우팅 파일이 있으면 여전히 `check`가 실패합니다.
 
 OKF 형식 wiki에서는 설정 파일 최상위에 `"okfReservedPages": true`를 두면 예약 페이지인 `index.md`와 `log.md`(정확한 이름, wiki 아래 모든 깊이)를 고아 페이지로 `check`가 보고하지 않습니다. 그 안의 링크는 계속 검사합니다. 기본값은 `false`입니다.
+
+`check`를 실패시키지 않는 경고를 받으려면 루트 설정 파일 최상위에 `"warnings"` 객체를 둡니다: `"warnings": {"sourceMaxAgeDays": 90, "backtickedPaths": true, "repeatedLines": true}`. 키가 없으면 그 경고는 꺼져 있습니다. `sourceMaxAgeDays`는 지정한 일수보다 오래 수정되지 않은 라우팅된 source 파일을 경고합니다. clone이나 CI checkout은 수정 시각을 초기화하므로 오래 쓰는 작업 사본에서 유용합니다. `backtickedPaths`는 커널이나 라우팅된 섹션에서 백틱으로 감싼 경로(예: `` `docs/run.md` ``)를 루트 기준으로 해석했을 때 루트 안을 가리키지만 존재하지 않으면 경고합니다. 공백, glob 문자, `<`, `#`, `:`가 없고, 절대 경로나 `~`로 시작하는 경로가 아니며, `.md`나 `/`로 끝나거나 `/`와 확장자를 가진 경우에만 경로로 봅니다. `/`로 끝나는 경로는 디렉터리여야 합니다. `repeatedLines`는 커널과 라우팅된 source 중 두 개 이상의 파일에 나오는 30자 이상의 줄을 경고합니다. 대소문자, 공백, 목록 기호는 무시합니다. 반복은 물리 파일 단위로 세므로, 한 파일을 두 topic에(파일 전체든 제목 단위든) 라우팅하거나 심볼릭 링크·하드 링크로 참조해도 반복이 아니며, source로 라우팅된 커널도 한 파일로 셉니다. `stripFrontmatter`로 제거하지 않으면 frontmatter 줄도 비교합니다. `#` 제목, `|`로 시작하는 줄, `=`·`-`·`*`·`_`와 공백만으로 된 줄(Setext 밑줄과 구분선), 코드 펜스는 건너뛰므로 Setext 제목 텍스트나 `|` 없는 표 행은 반복으로 보고될 수 있습니다. `check`는 이를 해당 루트의 `FAIL` 줄 뒤에 `WARN` 줄로 출력하고 종료 상태는 0을 유지합니다. 마지막 요약은 `ok, 2 warning(s)`나 `1 problem(s), 2 warning(s)`처럼 나옵니다. `check --strict`는 경고가 하나라도 있으면 1로 종료하며, 문제가 없으면 요약은 `2 warning(s)`뿐입니다. 마운트가 있으면 마지막 줄에 경고 합계가 붙습니다(예: `1 root(s) failed, 2 warning(s)`). 각 마운트는 자체 설정의 `warnings`를 씁니다.
 
 생성된 출력물이나 증거 덤프처럼 지침이 없는 큰 트리는 `"skipDirs": ["projects/*/artifacts"]`(기본값 `[]`)로 `check`의 탐색에서 제외할 수 있습니다. 각 항목은 저장소 기준 디렉터리의 정확한 경로이거나 대소문자를 구분하는 fnmatch glob이며, `"unrouted"` 키와 같은 방식으로 일치시킵니다(`*`는 `/`를 넘어 일치합니다). `check`는 일치하는 디렉터리에 들어가지 않으므로, topic 소스나 명시한 router 색인이 아닌 한 그 안의 페이지는 고아, indexed, 링크 검사를 받지 않습니다. 각 소유 루트의 wiki는 탐색하지만 마운트 트리는 바깥쪽 탐색에서 제외하고 독립적으로 검사합니다.
 
