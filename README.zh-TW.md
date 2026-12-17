@@ -27,7 +27,7 @@
 - 測量拆分前後，每次都會載入的指令文件大小。
 - 將內容分類為共用規則、任務 topic、歷史紀錄和給人看的文件。
 - 透過 `wiki/ai-context.json` 將 topic 對應到完整文件或精確的 Markdown 標題。
-- 內含零額外依賴的 `scripts/ai-context.py`，支援 `list`、topic 輸出和 `check`。
+- 內含零額外依賴的 `scripts/ai-context.py`，支援 `list`、`--find`、topic 輸出和 `check`。
 - 檢查位元組數上限、遺失或重複的標題、未列出的 topic，以及未被路由的 wiki／history 文件。
 - 在 repo 內加入維護指南，移除 skill 後仍能繼續維護路由。
 
@@ -176,11 +176,14 @@ Skill 會先測量目前的 context，再整理文件、設定路由並檢查結
 
 ```bash
 python3 scripts/ai-context.py list
+python3 scripts/ai-context.py --find E_CAPTCHA
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
 python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
+
+只知道錯誤碼或符號時，可用 `--find E_CAPTCHA` 在路由選取的行中依字面搜尋，區分大小寫。結果依目錄順序列出每個符合的 topic，每個只顯示首次符合的位置和最近的標題，例如 `debugging  wiki/debugging.md:16  Failure codes`。請另行載入內文。查無結果時沒有輸出，結束碼為 0。無法讀取來源檔案或掛載時不輸出部分結果，結束碼為 1。
 
 `list --json` 和 `check --json` 輸出一個 JSON 物件，包含 `schemaVersion`（目前為 1）、`version`、`ok`、`topics` 和 `problems`；只要外層根目錄或任一掛載根有問題，`ok` 就是 false；`check` 將每個掛載根的問題放在其 `mounts` 項目中，而不是頂層 `problems`。使用方應拒絕不認得的 schema version：新增欄位時仍為 1，不相容的變更會提升版本號。設定無法載入或驗證時不輸出 JSON，訊息寫到 stderr，結束狀態為 1。
 
@@ -201,7 +204,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-`list` 和 topic 指令也應使用相同的環境，並將其記錄在核心規則的 context 載入指令和驗證 hook 中。未指定覆寫值時，根目錄是腳本所在目錄的上一層，設定檔是 `<root>/wiki/ai-context.json`。透過 `scripts/` 目錄之外的符號連結執行時（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），若連結所在目錄的上一層沒有 `wiki/ai-context.json`，且未設定 `AI_CONTEXT_CONFIG`，則以連結目標所在目錄的上一層作為根目錄。只有原本會因缺少設定檔而失敗的執行才會改變；`scripts/` 目錄內的符號連結視為該儲存庫的副本，保留連結本身的根目錄。只指定 `AI_CONTEXT_ROOT` 會選用該儲存庫的預設設定；只指定 `AI_CONTEXT_CONFIG` 則保留從腳本位置推導的根目錄。覆寫值為空或未設定時使用預設值。設定 `AI_CONTEXT_LOG=<file>` 後，每請求一個 topic 就會向本機檔案附加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 為 0。`list`、`check`、`--version` 和失敗的執行不會寫入任何內容；檔案無法寫入時只會向 stderr 輸出一行，topic 仍照常輸出。檔案所在目錄必須已存在，相對路徑從呼叫時的目前工作目錄解析。寫入失敗可能留下不完整的行，讀取方應跳過無法解析的行。
+`list` 和 topic 指令也應使用相同的環境，並將其記錄在核心規則的 context 載入指令和驗證 hook 中。未指定覆寫值時，根目錄是腳本所在目錄的上一層，設定檔是 `<root>/wiki/ai-context.json`。透過 `scripts/` 目錄之外的符號連結執行時（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），若連結所在目錄的上一層沒有 `wiki/ai-context.json`，且未設定 `AI_CONTEXT_CONFIG`，則以連結目標所在目錄的上一層作為根目錄。只有原本會因缺少設定檔而失敗的執行才會改變；`scripts/` 目錄內的符號連結視為該儲存庫的副本，保留連結本身的根目錄。只指定 `AI_CONTEXT_ROOT` 會選用該儲存庫的預設設定；只指定 `AI_CONTEXT_CONFIG` 則保留從腳本位置推導的根目錄。覆寫值為空或未設定時使用預設值。設定 `AI_CONTEXT_LOG=<file>` 後，每請求一個 topic 就會向本機檔案附加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 為 0。`list`、`--find`、`check`、`--version` 和失敗的執行不會寫入任何內容；檔案無法寫入時只會向 stderr 輸出一行，topic 仍照常輸出。檔案所在目錄必須已存在，相對路徑從呼叫時的目前工作目錄解析。寫入失敗可能留下不完整的行，讀取方應跳過無法解析的行。
 
 這兩個路徑都會正規化。明確指定的相對路徑會各自以呼叫指令時的目前工作目錄為基準解析：在 `/work` 中，將根目錄設為 `repo`、設定檔設為 `settings/router.json`，會選用 `/work/repo` 和 `/work/settings/router.json`。即使設定檔在儲存庫外，JSON 內的相對路徑仍以選定的根目錄為基準解析。腳本不會展開 `~` 或 shell 變數；請使用絕對路徑，或讓 shell 展開它們。
 

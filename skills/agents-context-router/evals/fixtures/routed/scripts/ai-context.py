@@ -22,6 +22,8 @@ values. A config that cannot load or validate prints no JSON (stderr, status 1).
 
 Topics live in wiki/ai-context.json. A source is a whole file or one exact
 heading (the section runs to the next heading of the same or higher level).
+Use ai-context.py --find <text> to search routed lines for a case-sensitive
+literal and print the first location per topic. An empty result is still a success.
 List uses the first source's frontmatter description when the topic omits one.
 A source may set "frontmatter": true to exclude a closed opening YAML-style
 envelope from heading discovery; whole-file output and default behavior stay unchanged.
@@ -488,8 +490,8 @@ def source_lines(src, root, scope):
     return read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
 
 
-def section(src, root=None, scope=None, strip_default=False):
-    """Return one source. A source's stripFrontmatter (else the config default) drops
+def section_lines(src, root=None, scope=None, strip_default=False):
+    """Return the zero-based start and selected lines. A source's stripFrontmatter (else the config default) drops
     a closed leading frontmatter envelope from the output and from heading discovery."""
     root = ROOT if root is None else root
     scope = scope or PhysicalPath(root)
@@ -503,14 +505,21 @@ def section(src, root=None, scope=None, strip_default=False):
     frontmatter = frontmatter or strip
     lines = source_lines(src, root, scope)
     if 'heading' not in src:
-        return '\n'.join(lines[frontmatter_end(lines) if strip else 0:]).strip()
+        start = frontmatter_end(lines) if strip else 0
+        return start, lines[start:]
     hs = list(headings(lines, frontmatter=frontmatter))
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
         raise ValueError(f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x')
     start, level = hits[0]
     end = next((i for i, lv, _ in hs if i > start and lv <= level), len(lines))
-    return '\n'.join(lines[start:end]).strip()
+    return start, lines[start:end]
+
+
+def section(src, root=None, scope=None, strip_default=False):
+    """Return one source as stripped text."""
+    _, lines = section_lines(src, root, scope, strip_default)
+    return '\n'.join(lines).strip()
 
 
 # A plain relative path: no spaces, escapes, entities, percent-encoding or code
@@ -1446,6 +1455,50 @@ def check_results(cfg, entries, detail):
                    **collect_check(mounted, root=entry.root, namespace=entry.name + '/', detail=detail))
 
 
+def first_match(query, topic, root, scope, strip_default):
+    """Keep one location, but validate every source even after a hit."""
+    match = None
+    for src in topic['sources']:
+        start, lines = section_lines(src, root, scope, strip_default)
+        if match is not None:
+            continue
+        index = next((i for i, line in enumerate(lines) if query in line), None)
+        if index is None:
+            continue
+        path = os.path.join(root, src['path'].replace('\\', '/'))
+        where = os.path.relpath(path, ROOT).replace(os.sep, '/')
+        title = ''
+        # Only an unsliced page can still have a frontmatter envelope.
+        for i, _, text in headings(lines, frontmatter=start == 0 and src.get('frontmatter', False)):
+            if i > index:
+                break
+            title = '  ' + text
+        match = f'{where}:{start + index + 1}{title}'
+    return match
+
+
+def find_topics(query, cfg, entries):
+    matches = []
+    for entry in [None, *entries]:
+        root = ROOT if entry is None else entry.root
+        prefix = '' if entry is None else entry.name + '/'
+        label = 'mount ' + entry.name if entry is not None else 'config'
+        try:
+            owner = cfg if entry is None else load_mount(entry)
+            scope = PhysicalPath(root)
+            for name, topic in owner['topics'].items():
+                label = prefix + name
+                match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False))
+                if match is not None:
+                    matches.append(f'{diagnostic(label)}  {diagnostic(match)}')
+        except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:
+            print(f'{diagnostic(label)}: {diagnostic(error)}', file=sys.stderr)
+            return 1
+    for match in matches:
+        print(match)
+    return 0
+
+
 def list_items(cfg, entries, namespaces):
     for name, topic in cfg['topics'].items():
         if name.split('/', 1)[0] not in namespaces or '/' not in name:
@@ -1500,6 +1553,11 @@ def main(argv):
         print(f'FAIL {diagnostic(error)}', file=sys.stdout if args == ['check'] and not as_json else sys.stderr)
         return 1
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
+    if args[0] == '--find' and '--find' not in cfg['topics']:
+        if len(args) != 2 or not args[1]:
+            print('--find requires one nonempty query', file=sys.stderr)
+            return 1
+        return find_topics(args[1], cfg, entries)
     if args == ['list']:
         sections = {'topics': [], 'notices': [], 'problems': []}
         for section, item in list_items(cfg, entries, namespaces):

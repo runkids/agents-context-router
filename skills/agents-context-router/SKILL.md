@@ -2,7 +2,7 @@
 name: agents-context-router
 metadata:
   version: "0.7.0" # x-release-please-version
-description: Split a bloated AGENTS.md / CLAUDE.md / README into a small always-loaded kernel plus task-routed wiki topics, loaded on demand by a zero-dependency script (`scripts/ai-context.py list|topic|check`) with byte budgets, so agents stop burning their context window on docs unrelated to the task. Use this skill whenever the user says AGENTS.md or CLAUDE.md is too long, too big or loads too much context; asks to split, slim, reorganize, route or "wiki-fy" repo docs or agent instructions; wants a docs router, progressive disclosure or context budget for coding agents; mentions milestone logs piling up in the README; wants to attach an already-present project-contained router tree as namespaced topics; or wants multiple agents (Claude Code, Codex, Cursor, Gemini) to share one instruction file, even if they never say "router".
+description: Split a bloated AGENTS.md / CLAUDE.md / README into a small always-loaded kernel plus task-routed wiki topics, loaded on demand by a zero-dependency script (`scripts/ai-context.py list|--find|topic|check`) with byte budgets, so agents stop burning their context window on docs unrelated to the task. Use this skill whenever the user says AGENTS.md or CLAUDE.md is too long, too big or loads too much context; asks to split, slim, reorganize, route or "wiki-fy" repo docs or agent instructions; wants a docs router, progressive disclosure or context budget for coding agents; mentions milestone logs piling up in the README; wants to attach an already-present project-contained router tree as namespaced topics; or wants multiple agents (Claude Code, Codex, Cursor, Gemini) to share one instruction file, even if they never say "router".
 ---
 
 # Agents context router
@@ -12,7 +12,7 @@ Coding agents load the root instruction file (AGENTS.md, CLAUDE.md) on every tas
 ```
 AGENTS.md                 kernel: rules every task needs + how to load more (≤ 8 KB)
 wiki/ai-context.json      local topic → sources; optional mounts of existing contained routers
-scripts/ai-context.py     list | <topic> | check  (bundled with this skill)
+scripts/ai-context.py     list | --find <text> | <topic> | check  (bundled with this skill)
 wiki/README.md            human router table (mirrors the JSON)
 wiki/ai-context.md        in-repo maintenance manual (works without this skill)
 wiki/<topic pages>.md     how-to / reference, one per task seam
@@ -21,6 +21,8 @@ README.md                 humans: what it is, quickstart, doc map
 ```
 
 An agent reads the kernel, picks the one topic that matches its task, and runs `python3 scripts/ai-context.py <topic>` to print only those sections, each marked `<!-- path § heading -->`, so it knows where to edit.
+
+When only an error code or symbol is known, run `python3 scripts/ai-context.py --find E_CAPTCHA`. This case-sensitive literal search reports the first matching location per topic in routed sections, including mounts. Load the relevant topic separately.
 
 The layout also **maintains itself** once this skill is gone, because every piece lives in the repo:
 - The kernel's "Keep the docs true" rule makes every agent, on every task, fix a stale doc in the same change that makes it stale.
