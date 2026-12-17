@@ -87,3 +87,17 @@ class PreviewTests(mounts.MountFixture):
         self.save_configs()
         self.assertEqual(self.cli('--preview').stdout, self.cli('guide').stdout)
         self.assertEqual(self.preview('--preview').returncode, 0)
+
+    def test_both_literal_topics_keep_normal_output_and_logging(self):
+        self.cfg['topics']['--preview'] = self.cfg['topics']['guide']
+        self.cfg['topics']['--json'] = self.cfg['topics']['guide']
+        self.save_configs()
+        for args in [('--preview', '--json'), ('--preview', '--json', 'guide')]:
+            with self.subTest(args=args):
+                log = self.parent / f'loads-{len(args)}.jsonl'
+                result = run_router(mounts.SCRIPT, *args, overrides={
+                    'AI_CONTEXT_ROOT': str(self.root), 'AI_CONTEXT_LOG': str(log)})
+                self.assertEqual((result.returncode, result.stderr), (0, ''))
+                self.assertEqual(result.stdout, self.cli(*(['guide'] * len(args))).stdout)
+                rows = log.read_text(encoding='utf-8').splitlines()
+                self.assertEqual([json.loads(row)['topic'] for row in rows], list(args))

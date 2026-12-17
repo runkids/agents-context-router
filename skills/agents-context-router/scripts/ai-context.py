@@ -25,6 +25,7 @@ values. A config that cannot load or validate prints no JSON (stderr, status 1).
 and ordered topics [{name, sources: [{path, heading?, startLine, endLine, omitted}]}].
 Lines are one-based and inclusive in the original file, null for an empty body.
 Preview validates even omitted sources and never writes AI_CONTEXT_LOG.
+If both --preview and --json are local topics, the pair loads them normally.
 
 Topics live in wiki/ai-context.json. A source is a whole file or one exact
 heading (the section runs to the next heading of the same or higher level).
@@ -1555,7 +1556,7 @@ def main(argv):
         elif entries:
             print(f'{failed} root(s) failed' if failed else 'ok')
         return int(bool(failed))
-    preview = args[:2] == ['--preview', '--json']
+    preview = args[:2] == ['--preview', '--json'] and not all(arg in cfg['topics'] for arg in args[:2])
     if preview:
         args = args[2:]
         if not args:

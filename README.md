@@ -241,6 +241,7 @@ the displayed `path`, optional `heading`, original `startLine` and `endLine`
 (one-based, inclusive, both null for an empty body), and `omitted` for dedupe.
 Preview returns no bodies, never writes `AI_CONTEXT_LOG` and prints no JSON
 if a requested source fails.
+If both `--preview` and `--json` are local topic names, the pair loads them normally.
 
 ## Existing router trees
 

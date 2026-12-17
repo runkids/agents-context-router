@@ -137,7 +137,7 @@ CI runs `check` for structural drift. `list --json` and `check --json` keep exit
 
 `python3 scripts/ai-context.py --dedupe a b` keeps exact sources (root, path, heading, options) in their first topic. All still validate. Single-topic output and `check` budgets stay unchanged. A local topic named `--dedupe` takes precedence.
 
-`python3 scripts/ai-context.py --preview --json [--dedupe] a b` returns total UTF-8 bytes and ordered sources with paths, headings, original line ranges and omissions. It omits bodies and never writes `AI_CONTEXT_LOG`.
+`--preview --json [--dedupe] a b` reports total UTF-8 bytes and ordered paths, headings, original line ranges and omissions without bodies or `AI_CONTEXT_LOG` writes. If both `--preview` and `--json` are local topics, they load normally.
 
 ## Skills
 
