@@ -176,6 +176,56 @@ class JsonTests(unittest.TestCase):
                 self.assertEqual([(p['kind'], p['file'], p['line']) for p in data['problems']],
                                  [('link', 'docs/AGENTS.md', 2)])
 
+    @unittest.skipUnless(os.name == 'posix', 'POSIX resolves symlinks before parent components')
+    def test_parent_after_symlink_keeps_kernel_and_router_distinct(self):
+        (self.root / 'AGENTS.md').unlink()
+        (self.root / 'nested/child').mkdir(parents=True)
+        (self.root / 'alias').symlink_to('nested/child', target_is_directory=True)
+        self.cfg['rootInstructions'] = 'alias/../wiki/README.md'
+        self.write('nested/wiki/README.md', '`guide`\n')
+        self.write('wiki/README.md', '[Bad](missing.md)\n')
+        self.save()
+        data = self.run_json('check')
+        self.assertEqual([(p['kind'], p['file'], p['line']) for p in data['problems']],
+                         [('link', 'wiki/README.md', 1)])
+
+        (self.root / 'alias').unlink()
+        problems = self.run_json('check')['problems']
+        self.assertTrue(any(p['kind'] == 'root' for p in problems))
+        self.assertTrue(any(p['kind'] == 'link' and p['file'] == 'wiki/README.md' for p in problems))
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX resolves symlinks before parent components')
+    def test_parent_after_symlink_checks_kernel_in_its_own_directory(self):
+        (self.root / 'AGENTS.md').unlink()
+        (self.root / 'nested/child').mkdir(parents=True)
+        (self.root / 'alias').symlink_to('nested/child', target_is_directory=True)
+        self.cfg['rootInstructions'] = 'alias/../KERNEL.md'
+        self.write('nested/KERNEL.md', '`guide`\n[Good](local.md)\n[Bad](missing.md)\n')
+        self.write('nested/local.md', '# Local\n')
+        self.save()
+        data = self.run_json('check')
+        self.assertEqual([(p['kind'], p['file'], p['line']) for p in data['problems']],
+                         [('link', 'nested/KERNEL.md', 3)])
+
+    def test_root_also_used_as_router_cannot_escape_through_symlink(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        target = Path(outside.name) / 'external.md'
+        target.write_text('`guide`\n', encoding='utf-8')
+        kernel = self.root / 'AGENTS.md'
+        kernel.unlink()
+        try:
+            kernel.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks unavailable')
+        self.cfg['routerFile'] = 'AGENTS.md'
+        (self.root / 'wiki/README.md').unlink()
+        self.save()
+        data = self.run_json('check')
+        self.assertFalse(data['ok'])
+        self.assertIsNone(data['rootInstructions']['bytes'])
+        self.assertTrue(any(p['kind'] == 'root' and p['file'] == 'AGENTS.md' for p in data['problems']))
+
     def test_unreadable_root_is_not_a_link_problem(self):
         (self.root / 'AGENTS.md').write_bytes(b'\xff')
         data = self.run_json('check')

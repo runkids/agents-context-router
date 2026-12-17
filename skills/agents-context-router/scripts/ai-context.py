@@ -1268,7 +1268,14 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     wiki = cfg.get('wikiDir', 'wiki')
     router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
-    kernel = os.path.abspath(os.path.join(owner, root_file if root is None else root_file.replace('\\', '/')))
+    path = os.path.join(owner, root_file if root is None else root_file.replace('\\', '/'))
+    kernel = os.path.abspath(path)
+    # The outer root opens its configured path verbatim. On POSIX, ".."
+    # after a symlink can reach a different directory than abspath selects.
+    if root is None and os.name == 'posix' and '..' in path.split(os.sep):
+        directory = os.path.realpath(os.path.dirname(path))
+        if directory != os.path.realpath(os.path.dirname(kernel)):
+            kernel = os.path.join(directory, os.path.basename(path))
     paths = sources | {router, kernel}
     bad, indexed_paths = [], set()
     indexed = cfg.get('indexed', [])
@@ -1377,7 +1384,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
     root_cap = budgets.get('rootInstructionsMaxBytes', 8192)
     root_result = {'path': root_file, 'bytes': None, 'cap': root_cap}
-    root_text = ''
+    root_text = None
     try:
         path = (os.path.join(owner, root_file) if root is None else
                 configured_path(root_file, owner, 'rootInstructions'))
@@ -1385,7 +1392,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             raise ValueError('expected a regular file')
         # Read the kernel without section stripping; its own whitespace and
         # UTF-8 bytes belong to its budget, not the caller's displayed markers.
-        root_text = read_text(path, root, f'rootInstructions {path}: outside root {owner}', scope=scope)
+        root_text = read_text(path, owner, f'rootInstructions {path}: outside root {owner}', scope=scope)
         root_size = len(root_text.encode('utf-8'))
         root_result['bytes'] = root_size
         if root_size > root_cap:
@@ -1394,6 +1401,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         bad.append({'kind': 'root', 'file': root_file, 'message': f'{root_file}: {error}'})
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
                                        scope=scope, root_text=root_text)) + bad
+    root_text = root_text or ''
     reference_text, topics = [root_text], []
     for name, t in cfg['topics'].items():
         qualified = namespace + name
