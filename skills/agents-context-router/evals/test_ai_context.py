@@ -1290,6 +1290,24 @@ class LinkCheckTests(unittest.TestCase):
                         self.assertEqual(result.stdout,
                                          f'<!-- wiki/guide.md § C# -->\n{heading}\nUse dotnet test.\n')
 
+    def test_initial_bom_does_not_expose_hidden_headings(self):
+        for opening, closing in [('<!--', '-->'), ('```md', '```')]:
+            with self.subTest(opening=opening):
+                self.write('wiki/guide.md', f'\ufeff{opening}\n## Selected\nDiscard.\n{closing}\n## Next\n')
+                check = self.cli('check')
+                result = self.cli('guide')
+                self.assertEqual((check.returncode, result.returncode), (1, 1))
+                self.assertIn("heading 'Selected' found 0x", check.stdout)
+                self.assertIn("heading 'Selected' found 0x", result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def test_only_initial_bom_is_ignored_and_source_is_preserved(self):
+        section = '\ufeff## Selected\n\ufeff## Literal\nBody.\n'
+        self.write('wiki/guide.md', section + '## Next\n')
+        result = self.cli('guide')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '<!-- wiki/guide.md § Selected -->\n' + section)
+
     def test_heading_offsets_after_comments_and_literal_markers(self):
         lines = ['<!--', '## Hidden', '-->', '## ###', '<!-- closed -->',
                  '## C#', 'Use `<!--` to start a comment.', '## Next']

@@ -471,6 +471,8 @@ def headings(lines, frontmatter=False):
     for i, ln in enumerate(lines):
         if i < start:
             continue
+        if i == 0 and ln.startswith('\ufeff'):
+            ln = ln[1:]  # Recognize the first block without changing the rendered source.
         mark = FENCE.match(ln)
         if fence:
             if closes_fence(ln, mark, fence):
