@@ -3,6 +3,10 @@
 
 usage: ai-context.py list [--json] | [--dedupe] <topic> [<topic>...] | check [--json] | --version
 
+usage: ai-context.py --find <text>
+Search routed lines for a case-sensitive literal and print the first location
+per topic. An empty result is still a success.
+
 JSON output (schemaVersion 1) has schemaVersion, version, ok, topics, problems.
 check adds rootInstructions {path, bytes, cap} and mounts [{mount, root,
 rootInstructions, topics, problems}]; its topics have name, description, bytes,
@@ -22,8 +26,6 @@ values. A config that cannot load or validate prints no JSON (stderr, status 1).
 
 Topics live in wiki/ai-context.json. A source is a whole file or one exact
 heading (the section runs to the next heading of the same or higher level).
-Use ai-context.py --find <text> to search routed lines for a case-sensitive
-literal and print the first location per topic. An empty result is still a success.
 List uses the first source's frontmatter description when the topic omits one.
 A source may set "frontmatter": true to exclude a closed opening YAML-style
 envelope from heading discovery; whole-file output and default behavior stay unchanged.
