@@ -138,6 +138,50 @@ class JsonTests(unittest.TestCase):
             "FAIL guide: wiki/guide.md: heading 'Missing' found 0x\n"
             '6 problem(s)\n', '', 1))
 
+    def test_root_links_belong_to_each_owner(self):
+        self.write('AGENTS.md', '`guide`\n[Rollback](missing.md)\n')
+        self.write('modules/kb/AGENTS.md', '`guide`\n\n![Outside](../../AGENTS.md)\n')
+        self.write('modules/kb/wiki/README.md', '# Router\n')
+        self.write('modules/kb/wiki/guide.md', '# Guide\n')
+        self.write('modules/kb/wiki/ai-context.json', json.dumps(self.cfg))
+        self.cfg['mounts'] = {'kb': {'root': 'modules/kb'}}
+        self.save()
+
+        check = run_router(self.script, 'check')
+        self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
+        self.assertIn("FAIL AGENTS.md:2: relative link 'missing.md'", check.stdout)
+        self.assertIn("FAIL mount kb: AGENTS.md:3: relative link '../../AGENTS.md'", check.stdout)
+        data = self.run_json('check')
+        self.assertFalse(data['ok'])
+        self.assertEqual(data['mounts'][0]['mount'], 'kb')
+        for owner, line in [(data, 2), (data['mounts'][0], 3)]:
+            self.assertEqual([(p['kind'], p['file'], p['line']) for p in owner['problems']],
+                             [('link', 'AGENTS.md', line)])
+
+    def test_configured_root_links_use_their_own_directory_once(self):
+        self.cfg['rootInstructions'] = 'docs/AGENTS.md'
+        (self.root / 'AGENTS.md').unlink()
+        self.write('docs/AGENTS.md', '`guide`\n[Local](run.md)\n```\n[Example](missing.md)\n```\n')
+        self.write('docs/run.md', '# Run\n')
+        self.save()
+        self.assertTrue(self.run_json('check')['ok'])
+
+        (self.root / 'docs/run.md').unlink()
+        for routed in (False, True):
+            with self.subTest(routed=routed):
+                if routed:
+                    self.cfg['topics']['guide']['sources'].append({'path': './docs/AGENTS.md'})
+                    self.save()
+                data = self.run_json('check')
+                self.assertEqual([(p['kind'], p['file'], p['line']) for p in data['problems']],
+                                 [('link', 'docs/AGENTS.md', 2)])
+
+    def test_unreadable_root_is_not_a_link_problem(self):
+        (self.root / 'AGENTS.md').write_bytes(b'\xff')
+        data = self.run_json('check')
+        self.assertEqual([p['kind'] for p in data['problems'] if p.get('file') == 'AGENTS.md'],
+                         ['root'])
+
     def test_missing_root(self):
         (self.root / 'AGENTS.md').unlink()
         data = self.run_json('check')

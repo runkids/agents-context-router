@@ -1257,8 +1257,8 @@ def reference_label(text, start, end):
     return None
 
 
-def link_problems(cfg, root=None, excluded_roots=(), scope=None):
-    """Check links in routed sources, wiki pages, and indexed pages."""
+def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None):
+    """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
     scope = scope or PhysicalPath(owner)
     excluded_roots = tuple(path if isinstance(path, PhysicalPath) else PhysicalPath(path)
@@ -1267,7 +1267,9 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None):
                for t in cfg['topics'].values() for s in t['sources']}
     wiki = cfg.get('wikiDir', 'wiki')
     router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
-    paths = sources | {router}
+    root_file = cfg.get('rootInstructions', 'AGENTS.md')
+    kernel = os.path.abspath(os.path.join(owner, root_file if root is None else root_file.replace('\\', '/')))
+    paths = sources | {router, kernel}
     bad, indexed_paths = [], set()
     indexed = cfg.get('indexed', [])
     if isinstance(indexed, list) and indexed and all(isinstance(pattern, str) for pattern in indexed):
@@ -1326,8 +1328,11 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None):
         except OSError as error:
             bad.append(Problem(f'{os.path.relpath(directory, owner).replace(os.sep, "/")}: cannot scan wiki directory: {error}', os.path.relpath(directory, owner).replace(os.sep, '/')))
     for path in sorted(paths | wiki_paths):
+        valid_file = inside_root(path, scope) and os.path.isfile(path)
+        if path == kernel and not valid_file:
+            continue  # The root check owns invalid instructions.
         rel = os.path.relpath(path, owner).replace(os.sep, '/')
-        if not inside_root(path, scope) or not os.path.isfile(path):
+        if not valid_file:
             if path == router:
                 bad.append(Problem(f'{rel}: router is not a file inside repo', rel))
             elif path in wiki_paths and path not in sources:
@@ -1336,11 +1341,12 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None):
                 bad.append(Problem(f'{rel}: indexed page is not a file inside repo', rel))
             continue  # Rendering retains ownership of invalid configured sources.
         try:
-            lines = read_text(path, owner, scope=scope).split('\n')
+            text = root_text if path == kernel and root_text is not None else read_text(path, owner, scope=scope)
         except (ValueError, OSError) as error:
-            bad.append(Problem(f'{rel}: {error}', rel))
+            if path != kernel:
+                bad.append(Problem(f'{rel}: {error}', rel))
             continue
-        for line, raw in link_destinations(lines):
+        for line, raw in link_destinations(text.split('\n')):
             dest = markdown_unescape(raw)
             if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', dest) or dest.startswith(('/', '\\', '#', '?')):
                 continue
@@ -1366,7 +1372,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
                      **{key: getattr(message, key) for key in ('file', 'line')
                         if getattr(message, key, None) is not None})
                 for message in messages]
-    bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots, scope=scope))
+    bad = []
     budgets = cfg.get('budgets', {})
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
     root_cap = budgets.get('rootInstructionsMaxBytes', 8192)
@@ -1386,6 +1392,8 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'budget', 'file': root_file, 'message': f'{root_file} {root_size} B > {root_cap}'})
     except (ValueError, OSError) as error:
         bad.append({'kind': 'root', 'file': root_file, 'message': f'{root_file}: {error}'})
+    bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
+                                       scope=scope, root_text=root_text)) + bad
     reference_text, topics = [root_text], []
     for name, t in cfg['topics'].items():
         qualified = namespace + name
