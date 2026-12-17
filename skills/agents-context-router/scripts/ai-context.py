@@ -459,6 +459,11 @@ def topic_description(topic, root):
         return ''
 
 
+def without_initial_bom(index, line):
+    """Ignore one leading BOM for block recognition only."""
+    return line[1:] if index == 0 and line.startswith('\ufeff') else line
+
+
 def closes_fence(line, mark, fence):
     return mark is not None and mark[1].startswith(fence) and not line[mark.end():].strip()
 
@@ -471,8 +476,7 @@ def headings(lines, frontmatter=False):
     for i, ln in enumerate(lines):
         if i < start:
             continue
-        if i == 0 and ln.startswith('\ufeff'):
-            ln = ln[1:]  # Recognize the first block without changing the rendered source.
+        ln = without_initial_bom(i, ln)
         mark = FENCE.match(ln)
         if fence:
             if closes_fence(ln, mark, fence):
@@ -536,14 +540,11 @@ def compact_path_links(body, source, root=None, display_root=None):
     base = owner_relative(os.path.dirname(os.path.abspath(os.path.join(owner, source.replace('\\', '/')))),
                           owner).replace(os.sep, '/')
     lines = body.split('\n')
-    # The block scanner expands tabs in container prefixes before computing spans.
-    offsets, original, expanded = [], 0, 0
-    for line in lines:
-        lead = line[:CONTAINER_LEAD.match(line).end()]
-        width = len(lead.expandtabs(4)) - len(lead)
-        offsets.append(original - expanded - width)
-        original += len(line) + 1
-        expanded += len(line) + width + 1
+    # Map spans back to the original text, including the BOM and container tabs.
+    offsets, offset = [], 0
+    for i, line in enumerate(lines):
+        offset += len(line) - len(markdown_line(i, line))
+        offsets.append(offset)
     pieces, last = [], 0
     for number, _, start, end in link_destinations(lines, spans=True):
         start, end = start + offsets[number - 1], end + offsets[number - 1]
@@ -1014,11 +1015,16 @@ def open_indent(lists):
     return lists[-1][0] if lists else 0
 
 
+def markdown_line(index, line):
+    """Normalize the prefix before scanning blocks or mapping link spans."""
+    line = without_initial_bom(index, line)
+    end = CONTAINER_LEAD.match(line).end()
+    return line[:end].expandtabs(4) + line[end:]
+
+
 def markdown_text(lines):
     """Mask inactive Markdown contexts without changing line numbers."""
-    # Expand tabs among leading container markers so block parsing only sees spaces.
-    lines = [line[:CONTAINER_LEAD.match(line).end()].expandtabs(4) + line[CONTAINER_LEAD.match(line).end():]
-             for line in lines]
+    lines = [markdown_line(i, line) for i, line in enumerate(lines)]
     blank = lambda value: re.sub(r'[^\n]', ' ', value)
     result, definitions, eligible = [], [], []
     consumed, owner = 0, (0, 0)

@@ -84,6 +84,20 @@ class CompactPathLinksTests(unittest.TestCase):
                        f'`before`{sep}{code}{sep}{code}{sep}`after`\n')
         self.assertOut(self.guide(f'{link}{link}\n'), f'{code}{sep}{code}\n')
 
+    def test_bom_prefixed_blocks_hide_links_from_check_and_compaction(self):
+        self.configure()
+        for opening, closing in [('<!--', '-->'), ('```md', '```')]:
+            hidden = f'\ufeff{opening}\n\n[docs/missing.md](../docs/missing.md)\n{closing}\n'
+            text = hidden + '[docs/run.md](../docs/run.md)\n'
+            with self.subTest(opening=opening, command='check'):
+                result = self.guide(text + '[bad](live.md)\n', 'check')
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertNotIn('missing.md', result.stdout)
+                self.assertIn('wiki/guide.md:6:', result.stdout)
+                self.assertIn('live.md', result.stdout)
+            with self.subTest(opening=opening, command='guide'):
+                self.assertOut(self.guide(text), hidden + '`docs/run.md`\n')
+
     def test_container_prefixes_preserve_token_offsets(self):
         self.configure()
         # The tab line comes first so its width must carry into the lines after it.
@@ -94,6 +108,9 @@ class CompactPathLinksTests(unittest.TestCase):
                     '> `docs/run.md`\n'
                     '- item\n  > `docs/run.md`\n')
         self.assertOut(self.guide(line), expected)
+        self.assertOut(self.guide('\ufeff' + line), '\ufeff' + expected)
+        self.assertOut(self.guide('\ufeff[docs/run.md](../docs/run.md)\n' + line),
+                       '\ufeff`docs/run.md`\n' + expected)
 
     def test_check_budgets_compact_output_and_still_validates_targets(self):
         printed = len(('<!-- wiki/guide.md -->\n' + '| Ship it | `docs/run.md` |').encode())
