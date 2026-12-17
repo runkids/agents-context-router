@@ -190,7 +190,7 @@ python3 scripts/ai-context.py check --json
 - 每個 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，適用時還有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
 - 檔案或 topic 無法讀取時，`bytes` 為 `null`。無法載入的掛載 `rootInstructions` 為 `null`，根目錄無法解析時 `root` 也為 `null`。
 
-`list` 顯示可用的 topic。指定 topic 名稱後，腳本只會輸出對應內容，並標示來源路徑。`check` 會驗證路由和設定的上限。
+`list` 顯示可用的 topic。指定 topic 名稱後，腳本只會輸出對應內容，並標示來源路徑。`check` 會驗證路由和設定的上限，也會檢查每個根目錄的 `rootInstructions`（預設為 `AGENTS.md`）中的 Markdown 相對連結和圖片。目標路徑以該檔案所在的目錄為基準，必須指向同一根目錄內的檔案。
 
 `check` 驗證結構，不保證事實正確或符合政策。特定任務的經驗留在 topic；只有每個任務都需要的規則才放進 kernel。產生的維護手冊說明證據與狀態註記、回查原始來源，以及針對變更主張的審查。
 
@@ -209,7 +209,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 對於 OKF 格式的 wiki，可在設定檔頂層設定 `"okfReservedPages": true`，讓 `check` 不再把保留頁面 `index.md` 和 `log.md`（名稱精確比對，位於 wiki 下任意層級）回報為孤立頁面。這些頁面中的連結仍會檢查。預設值為 `false`。
 
-對於不含指令的大型目錄樹，例如產生的輸出或證據傾印，可用 `"skipDirs": ["projects/*/artifacts"]`（預設 `[]`）讓 `check` 不再走訪它們。每項是相對儲存庫的目錄精確路徑或區分大小寫的 fnmatch glob，比對方式與 `"unrouted"` 的鍵相同（`*` 可跨越 `/`）。`check` 不會進入符合的目錄，因此除非頁面列為 topic 的來源或選作 router 索引，這些頁面不會參與孤立頁面、indexed 與連結檢查。每個根目錄的 wiki 都會被走訪，但掛載目錄樹會從外層掃描中排除，並接受獨立檢查。
+對於不含指令的大型目錄樹，例如產生的輸出或證據傾印，可用 `"skipDirs": ["projects/*/artifacts"]`（預設 `[]`）讓 `check` 不再走訪它們。每項是相對儲存庫的目錄精確路徑或區分大小寫的 fnmatch glob，比對方式與 `"unrouted"` 的鍵相同（`*` 可跨越 `/`）。`check` 不會進入符合的目錄，因此除非頁面列為 topic 的來源或用作根指令檔或 router 索引，這些頁面不會參與孤立頁面、indexed 與連結檢查。每個根目錄的 wiki 都會被走訪，但掛載目錄樹會從外層掃描中排除，並接受獨立檢查。
 
 一次載入多個 topic 時，可用 `python3 scripts/ai-context.py --dedupe <topic> <topic>` 讓完全相同的來源只輸出一次，保留第一次出現的位置與來源標示。預設輸出、單一 topic 的輸出，以及 `check` 對每個 topic 的獨立上限都不變。細節與限制見[英文說明](README.md#combining-topics-without-repeating-exact-sources)。
 
