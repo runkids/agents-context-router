@@ -228,6 +228,20 @@ measures every topic independently. An existing local topic literally named
 All requested sources must succeed before anything is printed, including
 omitted duplicates.
 
+To see what a request would load, put `--preview --json` before the topic arguments.
+
+```sh
+python3 scripts/ai-context.py --preview --json --dedupe planning operations
+```
+
+`bytes` counts the entire UTF-8 output, including mounted paths, separators and
+the final newline. Omit `--dedupe` to count repeated sources too. `topics`
+preserves request order and repeats. Each topic has a `name` and `sources` with
+the displayed `path`, optional `heading`, original `startLine` and `endLine`
+(one-based, inclusive, both null for an empty body), and `omitted` for dedupe.
+Preview returns no bodies, never writes `AI_CONTEXT_LOG` and prints no JSON
+if a requested source fails.
+
 ## Existing router trees
 
 To consume an independent router already present inside the project, add this field to the selected outer config:

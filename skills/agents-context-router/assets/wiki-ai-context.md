@@ -131,12 +131,14 @@ An indexed page must be a topic source, including a heading-selected source, or 
 
 Optional `"skipDirs"` (a list of strings, default `[]`) keeps `check` out of bulky trees that hold no instructions, such as generated output or evidence dumps: exact repo-relative directory paths or case-sensitive fnmatch globs, matched like `"unrouted"` keys. Pages inside a skipped directory are checked only when a topic routes them or the path is the explicit router file. The owner's wiki is always walked except for mounted trees, which get their own checks as described above.
 
-`check` runs in CI to catch structural drift. `list --json` and `check --json` give tools the same results and status as JSON; the script header lists the fields. Passing does not establish factual accuracy, policy compliance, freshness or complete task coverage; the targeted review above is still needed.
+CI runs `check` for structural drift. `list --json` and `check --json` keep exit status (fields in script header). Review accuracy, policy, freshness and task coverage separately.
 
 ## Combining topics
 
-`python3 scripts/ai-context.py --dedupe a b` prints each identical source entry (same root, path, heading and options) once, under its first topic. Every source is still validated; single-topic output and `check` budgets are unchanged. A local topic named `--dedupe` takes precedence.
+`python3 scripts/ai-context.py --dedupe a b` keeps exact sources (root, path, heading, options) in their first topic. All still validate. Single-topic output and `check` budgets stay unchanged. A local topic named `--dedupe` takes precedence.
+
+`python3 scripts/ai-context.py --preview --json [--dedupe] a b` returns total UTF-8 bytes and ordered sources with paths, headings, original line ranges and omissions. It omits bodies and never writes `AI_CONTEXT_LOG`.
 
 ## Skills
 
-Skills are workflow adapters. They may call `ai-context.py`, run checks and shorten steps, but no rule may live only in a skill. With no skill installed, this page and the kernel must still be enough.
+Skills can run checks and automate steps. Keep all rules in repo docs so agents can maintain the router without skills.
