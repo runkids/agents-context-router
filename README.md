@@ -27,7 +27,7 @@ Keep rules that apply to every task in `AGENTS.md`. Move runbooks and reference 
 - Measures always-loaded instruction files before and after the split.
 - Sorts content into a small kernel, task topics, history, and human docs.
 - Routes each topic to whole files or exact Markdown headings through `wiki/ai-context.json`.
-- Bundles `scripts/ai-context.py`, a dependency-free router with `list`, topic, and `check` commands.
+- Bundles `scripts/ai-context.py`, a dependency-free router with `list`, `--find`, topic, and `check` commands.
 - Checks byte budgets, missing or ambiguous headings, unlisted topics, orphaned wiki/history files, and broken relative Markdown file links.
 - Adds an in-repo maintenance guide so the router can be maintained after the skill is removed.
 
@@ -176,11 +176,14 @@ After the refactor, the generated script works in that repository:
 
 ```bash
 python3 scripts/ai-context.py list
+python3 scripts/ai-context.py --find E_CAPTCHA
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
 python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
+
+If all you have is an error code or symbol, `--find E_CAPTCHA` searches routed lines for that exact text, case included. Each matching topic appears once in catalog order with its first source location and nearest heading, for example `debugging  wiki/debugging.md:16  Failure codes`. Load the topic separately. No hits means empty output and status 0. An unreadable source or mount gives status 1 with no partial results.
 
 `list --json` and `check --json` print one JSON object with `schemaVersion` (currently 1), `version`, `ok`, `topics` and `problems`; `ok` is false when the outer root or any mount has a problem, and `check` keeps each mount's problems in its own `mounts` entry, not in top-level `problems`. Refuse schema versions you do not know: new fields keep version 1, and a breaking change bumps it. A config that cannot load or validate prints no JSON; the message goes to stderr and the exit status is 1.
 
@@ -201,7 +204,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-Use the same environment for `list` and topic commands, and record it in the kernel's load-context commands and verification hooks. Without overrides, the root is the script's parent's parent and the config is `<root>/wiki/ai-context.json`. A symlink outside a `scripts/` directory whose own parent's parent has no `wiki/ai-context.json`, such as `~/.local/bin/ai-context` pointing at `/work/repo/scripts/ai-context.py`, uses the target's parent's parent unless `AI_CONTEXT_CONFIG` is set. Only runs that would otherwise fail on a missing config change; a symlink inside `scripts/` is that repo's copy and keeps its own root. `AI_CONTEXT_ROOT` alone selects that repo's default config; `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. `AI_CONTEXT_LOG=<file>` opts in to an append-only local record: one JSON line (`time`, `root`, `topic`, `bytes`) per requested topic, with `bytes` 0 for a topic `--dedupe` dropped. `list`, `check`, `--version` and failed runs write nothing; an unwritable file prints one stderr line and the topics still print. The file's directory must already exist and a relative path resolves from the invocation cwd. A failed write can leave a partial line, so readers should skip lines that do not parse.
+Use the same environment for `list` and topic commands, and record it in the kernel's load-context commands and verification hooks. Without overrides, the root is the script's parent's parent and the config is `<root>/wiki/ai-context.json`. A symlink outside a `scripts/` directory whose own parent's parent has no `wiki/ai-context.json`, such as `~/.local/bin/ai-context` pointing at `/work/repo/scripts/ai-context.py`, uses the target's parent's parent unless `AI_CONTEXT_CONFIG` is set. Only runs that would otherwise fail on a missing config change; a symlink inside `scripts/` is that repo's copy and keeps its own root. `AI_CONTEXT_ROOT` alone selects that repo's default config; `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. `AI_CONTEXT_LOG=<file>` opts in to an append-only local record: one JSON line (`time`, `root`, `topic`, `bytes`) per requested topic, with `bytes` 0 for a topic `--dedupe` dropped. `list`, `--find`, `check`, `--version` and failed runs write nothing; an unwritable file prints one stderr line and the topics still print. The file's directory must already exist and a relative path resolves from the invocation cwd. A failed write can leave a partial line, so readers should skip lines that do not parse.
 
 Both selections are canonicalized. Explicit relative overrides resolve independently from the invocation's current working directory: from `/work`, root `repo` and config `settings/router.json` select `/work/repo` and `/work/settings/router.json`. Relative paths inside the JSON resolve from the selected root, even with an external config. The script does not expand `~` or shell variables; use absolute paths or let your shell expand them.
 

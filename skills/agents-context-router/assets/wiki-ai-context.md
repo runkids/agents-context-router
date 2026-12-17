@@ -1,17 +1,17 @@
 # AI Context Router
 
-This page is the in-repo manual for keeping the agent docs routed and true. It works without any skill installed. Load it with `python3 scripts/ai-context.py ai-context`.
-
-Run `python3 scripts/ai-context.py --version` to identify the copied router's source release; no config is required. Updating the skill does not update this copy. Compare local customizations before replacing the script; keep the repo's config and docs.
+Run `python3 scripts/ai-context.py ai-context` for this standalone manual. `--version` identifies the copied router without a config. Skill updates leave it untouched. Compare local changes before replacing the script and keep the config and docs.
 
 ## Layers
 
-1. **Kernel:** root `AGENTS.md`, loaded by every agent on every task. It holds only rules that every task needs, plus the one-line triggers that say which topic to load.
-2. **Scoped instructions:** optional nested `AGENTS.md` files for one package or app. Map each to a topic, or add a reason-bearing `"unrouted"` exception when agents already load it by cwd.
-3. **Topics:** the active config (`wiki/ai-context.json` by default, or the file selected by `AI_CONTEXT_CONFIG`) maps each topic to whole files or exact headings. `scripts/ai-context.py <topic>` prints only those sections.
-4. **History:** `wiki/history/`, holding milestone logs in their original language. They are never loaded by default and are indexed in `wiki/README.md`.
+1. **Kernel:** root `AGENTS.md` gives every agent universal rules and topic triggers.
+2. **Scoped instructions:** route nested `AGENTS.md` files or give an `"unrouted"` reason when agents load them by cwd.
+3. **Topics:** `wiki/ai-context.json` (or `AI_CONTEXT_CONFIG`) maps local topics to files or exact headings. `scripts/ai-context.py <topic>` prints those sections.
+4. **History:** index original-language milestone logs from `wiki/history/` in `wiki/README.md`. They never load by default.
 
-The active config owns this root's local topics. The tables in `AGENTS.md` and `wiki/README.md` mirror those local topics. Mounted roots keep their own config, instructions and index; use `list` for the combined catalog.
+`AGENTS.md` and `wiki/README.md` mirror local topics. Use `list` for the combined catalog. Mounted roots keep their own config, instructions and index.
+
+`python3 scripts/ai-context.py --find <text>` searches routed lines literally, matching case. It shows each topic's first hit in catalog order with outer-relative path, original line and nearest heading if any. Load topics separately. A miss prints nothing (status 0). An unreadable source or mount prints only an error on stderr (status 1). A local topic named `--find` takes precedence.
 
 ## Shared installation (optional)
 
