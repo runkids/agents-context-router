@@ -33,6 +33,30 @@ class FindTests(mounts.MountFixture):
                          'also  wiki/guide.md:6  中文\n'
                          'kb/guide  modules/kb-core/wiki/guide.md:1  Guide\n')
 
+    def test_reported_path_reaches_the_match_after_a_directory_symlink(self):
+        self.write('wiki/tree/guide.md', '# Selected\nTarget\n')
+        sub = self.root / 'wiki/tree/sub'
+        sub.mkdir()
+        self.symlink(self.root / 'wiki/alias', sub, directory=True)
+        self.symlink(self.root / 'wiki/direct.md', sub.parent / 'guide.md')
+        if (self.root / 'wiki/alias/../guide.md').resolve() != sub.parent / 'guide.md':
+            self.skipTest('platform resolves .. before following directory symlinks')
+        self.cfg['topics']['guide']['sources'] = [{'path': 'wiki/alias/../guide.md'}]
+        self.cfg['topics']['direct'] = {'sources': [{'path': 'wiki/direct.md'}]}
+        self.save_configs()
+        result = self.cli('--find', 'Target')
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual(result.stdout, 'guide  wiki/tree/guide.md:2  Selected\n'
+                         'direct  wiki/direct.md:2  Selected\n')
+
+    def test_external_alias_to_contained_source_prints_only_the_contained_path(self):
+        alias = self.parent / 'alias.md'
+        self.symlink(alias, self.root / 'wiki/guide.md')
+        self.cfg['topics']['guide']['sources'] = [{'path': str(alias)}]
+        self.save_configs()
+        result = self.cli('--find', 'Local.')
+        self.assertEqual(result.stdout, 'guide  wiki/guide.md:2  Guide\n')
+
     def test_frontmatter_defaults_overrides_and_original_offsets(self):
         page = '---\n# Metadata\nkey: value\n---\n\nBody\n'
         self.write('wiki/guide.md', page)

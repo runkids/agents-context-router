@@ -480,13 +480,19 @@ def headings(lines, frontmatter=False):
             yield i, len(h.group(1)), h.group(2)
 
 
-def source_lines(src, root, scope):
-    """Read a source within its owning root without transforming its contents."""
+def source_path(src, root, scope):
+    """Resolve the source before normalizing any parent steps across symlinks."""
     path = os.path.realpath(os.path.join(root, src['path'].replace('\\', '/')))
     if not inside_root(path, scope):
         raise ValueError(f'{src["path"]}: outside repo')
     if not stat.S_ISREG(os.stat(path).st_mode):
         raise ValueError(f'{src["path"]}: expected a regular file')
+    return path
+
+
+def source_lines(src, root, scope):
+    """Read a source within its owning root without transforming its contents."""
+    path = source_path(src, root, scope)
     return read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
 
 
@@ -1465,8 +1471,12 @@ def first_match(query, topic, root, scope, strip_default):
         index = next((i for i, line in enumerate(lines) if query in line), None)
         if index is None:
             continue
-        path = os.path.join(root, src['path'].replace('\\', '/'))
-        where = os.path.relpath(path, ROOT).replace(os.sep, '/')
+        name = src['path'].replace('\\', '/')
+        path = os.path.join(root, name)
+        # Keep local aliases, but relpath would collapse .. before following symlinks.
+        if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
+            path = source_path(src, root, scope)
+        where = owner_relative(path, ROOT).replace(os.sep, '/')
         title = ''
         # Only an unsliced page can still have a frontmatter envelope.
         for i, _, text in headings(lines, frontmatter=start == 0 and src.get('frontmatter', False)):
