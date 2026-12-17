@@ -76,7 +76,7 @@ def script_root():
 
 ROOT = os.path.realpath(os.environ.get('AI_CONTEXT_ROOT') or script_root())
 CFG_PATH = os.path.realpath(os.environ.get('AI_CONTEXT_CONFIG') or os.path.join(ROOT, 'wiki', 'ai-context.json'))
-HEAD = re.compile(r'^(#{1,6})\s+(.+?)\s*#*\s*$')
+HEAD = re.compile(r'^(#{1,6})(\s.+)')
 FENCE = re.compile(r'^\s{0,3}(`{3,}|~{3,})')
 LINK_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 BLOCK_HTML = re.compile(r'^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|/?>|$)', re.I)
@@ -459,23 +459,32 @@ def topic_description(topic, root):
         return ''
 
 
+def closes_fence(line, mark, fence):
+    return mark is not None and mark[1].startswith(fence) and not line[mark.end():].strip()
+
+
 def headings(lines, frontmatter=False):
-    """Yield original line indexes, ignoring opted-in frontmatter and fenced code."""
+    """Yield active headings at their original line indexes."""
     fence = None
+    comment = False
     start = frontmatter_end(lines) if frontmatter else 0
     for i, ln in enumerate(lines):
         if i < start:
             continue
-        m = FENCE.match(ln)
-        if m:
-            mark = m.group(1)
-            if fence is None:
-                fence = mark[0] * len(mark)
-            elif mark.startswith(fence):
+        mark = FENCE.match(ln)
+        if fence:
+            if closes_fence(ln, mark, fence):
                 fence = None
             continue
-        if fence is None and (h := HEAD.match(ln)):
-            yield i, len(h.group(1)), h.group(2)
+        if comment or re.match(r'^ {0,3}<!--', ln):
+            comment = '-->' not in ln
+            continue
+        if mark:
+            fence = mark[1]
+        elif h := HEAD.match(ln):
+            # Only whitespace-separated hashes close an ATX heading, as in "## C# ##".
+            title = re.sub(r'\s#+$', '', h[2].rstrip()).strip()
+            yield i, len(h[1]), title
 
 
 def source_lines(src, root, scope):
@@ -1096,7 +1105,7 @@ def markdown_text(lines):
         mark = LINK_FENCE.match(content)
         if fence:
             result.append(blank(ln))
-            if mark and mark[1].startswith(fence) and not content[mark.end():].strip():
+            if closes_fence(content, mark, fence):
                 fence = None
             paragraph = False
             continue
