@@ -27,7 +27,7 @@
 - 测量拆分前后每次都会加载的指令文件大小。
 - 将内容分类为共用规则、任务 topic、历史记录和面向人的文档。
 - 通过 `wiki/ai-context.json` 将 topic 映射到完整文件或精确的 Markdown 标题。
-- 内置无额外依赖的 `scripts/ai-context.py`，支持 `list`、topic 输出和 `check`。
+- 内置无额外依赖的 `scripts/ai-context.py`，支持 `list`、`--find`、topic 输出和 `check`。
 - 检查字节数上限、缺失或重复的标题、未列出的 topic，以及未被路由的 wiki／history 文件。
 - 在仓库内添加维护指南，方便移除 skill 后继续维护路由结构。
 
@@ -176,11 +176,14 @@ Skill 会先测量现有上下文，再整理文档、配置路由并检查结�
 
 ```bash
 python3 scripts/ai-context.py list
+python3 scripts/ai-context.py --find E_CAPTCHA
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
 python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
+
+只知道错误码或符号时，可用 `--find E_CAPTCHA` 在路由选中的行中按字面搜索，区分大小写。结果按目录顺序列出每个匹配的 topic，每个只显示第一次匹配的位置和最近的标题，例如 `debugging  wiki/debugging.md:16  Failure codes`。正文需另行加载。无匹配时不输出内容，退出码为 0。来源文件或挂载无法读取时不输出部分结果，退出码为 1。
 
 `list --json` 和 `check --json` 输出一个 JSON 对象，包含 `schemaVersion`（当前为 1）、`version`、`ok`、`topics` 和 `problems`；只要外层根目录或任一挂载根有问题，`ok` 就是 false；`check` 将每个挂载根的问题放在其 `mounts` 项中，而不是顶层 `problems`。使用方应拒绝不认识的 schema version：新增字段时仍为 1，不兼容的变更会提升版本号。配置无法加载或验证时不输出 JSON，消息写到 stderr，退出状态为 1。
 
@@ -201,7 +204,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-`list` 和 topic 命令也应使用相同的环境，并将其记录在核心规则的上下文加载命令和验证 hook 中。未指定覆盖值时，根目录是脚本所在目录的上一级，配置文件是 `<root>/wiki/ai-context.json`。通过 `scripts/` 目录之外的符号链接运行时（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），如果链接所在目录的上一级没有 `wiki/ai-context.json`，且未设置 `AI_CONTEXT_CONFIG`，则以链接目标所在目录的上一级作为根目录。只有原本会因缺少配置而失败的运行才会改变；`scripts/` 目录内的符号链接视为该仓库的副本，保留链接自身的根目录。仅指定 `AI_CONTEXT_ROOT` 会选用该仓库的默认配置；仅指定 `AI_CONTEXT_CONFIG` 则保留从脚本位置推导的根目录。覆盖值为空或未设置时使用默认值。设置 `AI_CONTEXT_LOG=<file>` 后，每请求一个 topic 就向本地文件追加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 为 0。`list`、`check`、`--version` 和失败的运行不写入任何内容；文件无法写入时只向 stderr 输出一行，topic 仍照常输出。文件所在目录必须已存在，相对路径从调用时的当前工作目录解析。写入失败可能留下不完整的行，读取方应跳过无法解析的行。
+`list` 和 topic 命令也应使用相同的环境，并将其记录在核心规则的上下文加载命令和验证 hook 中。未指定覆盖值时，根目录是脚本所在目录的上一级，配置文件是 `<root>/wiki/ai-context.json`。通过 `scripts/` 目录之外的符号链接运行时（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），如果链接所在目录的上一级没有 `wiki/ai-context.json`，且未设置 `AI_CONTEXT_CONFIG`，则以链接目标所在目录的上一级作为根目录。只有原本会因缺少配置而失败的运行才会改变；`scripts/` 目录内的符号链接视为该仓库的副本，保留链接自身的根目录。仅指定 `AI_CONTEXT_ROOT` 会选用该仓库的默认配置；仅指定 `AI_CONTEXT_CONFIG` 则保留从脚本位置推导的根目录。覆盖值为空或未设置时使用默认值。设置 `AI_CONTEXT_LOG=<file>` 后，每请求一个 topic 就向本地文件追加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 为 0。`list`、`--find`、`check`、`--version` 和失败的运行不写入任何内容；文件无法写入时只向 stderr 输出一行，topic 仍照常输出。文件所在目录必须已存在，相对路径从调用时的当前工作目录解析。写入失败可能留下不完整的行，读取方应跳过无法解析的行。
 
 这两个路径都会规范化。显式指定的相对路径分别基于命令调用时的当前工作目录解析：在 `/work` 中，将根目录设为 `repo`、配置设为 `settings/router.json`，会选用 `/work/repo` 和 `/work/settings/router.json`。即使配置文件在仓库外，JSON 内的相对路径仍基于选定的根目录解析。脚本不会展开 `~` 或 shell 变量；请使用绝对路径，或让 shell 展开它们。
 

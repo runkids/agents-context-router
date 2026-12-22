@@ -24,6 +24,7 @@ Tidepool crawls harbor tide tables into Postgres (Python 3.12, Playwright, Postg
 
 ```sh
 python3 scripts/ai-context.py list      # topics and when to pick them
+python3 scripts/ai-context.py --find <text>  # locate an error code or symbol in routed sections
 python3 scripts/ai-context.py <topic>   # print only that topic's sections
 python3 scripts/ai-context.py check     # validate paths, headings and byte budgets
 ```
