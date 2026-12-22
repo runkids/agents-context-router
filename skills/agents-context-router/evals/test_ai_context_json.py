@@ -224,6 +224,17 @@ class JsonTests(unittest.TestCase):
         data = self.run_json('check')
         self.assertTrue(data['ok'], data['problems'])
 
+    def test_root_also_used_as_wiki_page_cannot_escape_through_symlink(self):
+        self.symlink_external_root()
+        page = 'wiki/shared.md'
+        (self.root / 'AGENTS.md').rename(self.root / page)
+        self.cfg['rootInstructions'] = page
+        self.cfg['unrouted'] = {page: 'Always loaded'}
+        self.save()
+        data = self.run_json('check')
+        self.assertFalse(data['ok'])
+        self.assertEqual([(p['kind'], p['file']) for p in data['problems']], [('link', page)])
+
     def test_root_also_used_as_router_cannot_escape_through_symlink(self):
         self.symlink_external_root()
         self.cfg['routerFile'] = 'AGENTS.md'

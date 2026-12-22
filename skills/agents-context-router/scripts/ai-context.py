@@ -1336,8 +1336,6 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             bad.append(Problem(f'{os.path.relpath(directory, owner).replace(os.sep, "/")}: cannot scan wiki directory: {error}', os.path.relpath(directory, owner).replace(os.sep, '/')))
     for path in sorted(paths | wiki_paths):
         valid_file = inside_root(path, scope) and os.path.isfile(path)
-        if path == kernel and path != router and not valid_file:
-            continue  # The root check owns invalid instructions.
         rel = os.path.relpath(path, owner).replace(os.sep, '/')
         if not valid_file:
             if path == router:
