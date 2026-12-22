@@ -222,7 +222,8 @@ class JsonTests(unittest.TestCase):
             self.skipTest('symlinks unavailable')
 
     def test_outer_root_on_another_drive(self):
-        router = runpy.run_path(str(self.script))
+        with patch.dict(os.environ, {'AI_CONTEXT_ROOT': str(self.root)}):
+            router = runpy.run_path(str(self.script))
         external = str(Path(router['ROOT']).parent / 'shared.md')
         self.cfg['rootInstructions'] = external
         relpath = os.path.relpath
@@ -234,6 +235,15 @@ class JsonTests(unittest.TestCase):
 
         with patch('os.path.relpath', cross_drive):
             self.assertEqual(router['link_problems'](self.cfg, root_text='`guide`'), [])
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX parent traversal')
+    def test_missing_root_parent_preserves_router_read_error(self):
+        self.cfg['rootInstructions'] = 'missing/../wiki/README.md'
+        (self.root / 'wiki/README.md').write_bytes(b'\xff')
+        self.save()
+        problems = self.run_json('check')['problems']
+        self.assertTrue(any(p['kind'] == 'root' for p in problems))
+        self.assertTrue(any(p['kind'] == 'link' and p['file'] == 'wiki/README.md' for p in problems))
 
     @unittest.skipUnless(os.name == 'posix', 'requires POSIX parent traversal')
     def test_missing_root_parent_does_not_check_normalized_file(self):

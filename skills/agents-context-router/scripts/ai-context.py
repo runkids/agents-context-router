@@ -1354,8 +1354,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
         try:
             text = root_text if path == kernel and root_text is not None else read_text(path, owner, scope=scope)
         except (ValueError, OSError) as error:
-            if path != kernel:
-                bad.append(Problem(f'{rel}: {error}', rel))
+            bad.append(Problem(f'{rel}: {error}', rel))
             continue
         for line, raw in link_destinations(text.split('\n')):
             dest = markdown_unescape(raw)
