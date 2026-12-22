@@ -190,7 +190,7 @@ python3 scripts/ai-context.py check --json
 - 每个 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，适用时还有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
 - 文件或 topic 无法读取时，`bytes` 为 `null`。无法加载的挂载 `rootInstructions` 为 `null`，根目录无法解析时 `root` 也为 `null`。
 
-`list` 显示可用 topic。指定 topic 名称后，脚本只会输出映射的内容，并标注来源路径。`check` 会验证路由配置和所设上限，也会检查每个根目录的 `rootInstructions`（默认为 `AGENTS.md`）中的 Markdown 相对链接和图片。目标路径以该文件所在的目录为基准，必须指向同一根目录内的文件。
+`list` 显示可用 topic。指定 topic 名称后，脚本只会输出映射的内容，并标注来源路径。`check` 会验证路由配置和所设上限，也会检查每个根目录的 `rootInstructions`（默认为 `AGENTS.md`）中的 Markdown 相对链接和图片。目标路径以该文件所在的目录为基准，必须指向同一根目录内的文件。例外：如果外层根目录的 `rootInstructions` 解析到仓库之外，`check` 会接受该文件，但不检查其中的链接。
 
 `check` 验证结构，不保证事实正确或符合政策。特定任务的经验留在 topic；只有每个任务都需要的规则才放进 kernel。生成的维护手册说明证据与状态标注、回查原始来源，以及针对变更主张的审查。
 

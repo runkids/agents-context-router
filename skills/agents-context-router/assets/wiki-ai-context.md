@@ -114,7 +114,7 @@ Top-level `"okfReservedPages": true` exempts OKF `index.md`/`log.md` at any dept
 ## What check enforces
 
 - Every configured content path stays inside its owning root and exists, and every heading matches exactly once.
-- Check relative Markdown links and images in each root’s `rootInstructions` (default `AGENTS.md`), full routed sources, the router index, all wiki Markdown (including history and `"unrouted"` pages) and `indexed` Markdown. Targets resolve from the page to files inside its root after symlink resolution.
+- Check relative Markdown links and images in each root’s `rootInstructions` (default `AGENTS.md`), full routed sources, the router index, all wiki Markdown (including history and `"unrouted"` pages) and `indexed` Markdown. An outer root’s instructions file may resolve outside the repo; its links are then not checked. Targets resolve from the page to files inside its root after symlink resolution.
 - Nested and multiline inline destinations and used reference definitions are checked; reference errors point to the definition line. Unused definitions, fenced/indented/inline code, HTML comments/raw HTML, escaped markup, external URLs, absolute paths and fragment-only links are skipped. Markdown escapes and HTML entities are decoded before removing queries/fragments and percent-decoding filenames. Heading fragments are not validated.
 - `AGENTS.md` and every topic stay under their byte budgets. Split an over-budget topic; do not raise the cap.
 - Every topic is listed in its own root instructions (`AGENTS.md` by default).

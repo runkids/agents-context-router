@@ -190,7 +190,7 @@ python3 scripts/ai-context.py check --json
 - 각 problem에는 `kind`(`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount`, `config`)와 `message`가 있고, 해당할 때 `topic`, `file`, `mount`가 붙습니다. `line`은 `link` problem에만 있습니다.
 - 파일이나 topic을 읽을 수 없으면 `bytes`는 `null`입니다. 불러올 수 없는 마운트는 `rootInstructions: null`이고, 루트를 해석할 수 없으면 `root: null`도 됩니다.
 
-`list`는 사용 가능한 topic을 보여 줍니다. topic 이름을 지정하면 해당 부분만 원본 경로와 함께 출력합니다. `check`는 router와 설정된 한도를 검증합니다. 각 루트의 `rootInstructions`(기본값 `AGENTS.md`)에서도 Markdown 상대 링크와 이미지를 검사합니다. 대상 경로는 해당 문서가 있는 디렉터리를 기준으로 해석하며 같은 루트 안의 파일을 가리켜야 합니다.
+`list`는 사용 가능한 topic을 보여 줍니다. topic 이름을 지정하면 해당 부분만 원본 경로와 함께 출력합니다. `check`는 router와 설정된 한도를 검증합니다. 각 루트의 `rootInstructions`(기본값 `AGENTS.md`)에서도 Markdown 상대 링크와 이미지를 검사합니다. 대상 경로는 해당 문서가 있는 디렉터리를 기준으로 해석하며 같은 루트 안의 파일을 가리켜야 합니다. 단, 바깥 루트의 `rootInstructions`가 저장소 밖의 파일로 해석되면 `check`는 그 파일을 허용하되 링크는 검사하지 않습니다.
 
 `check`는 구조를 검증하며 사실의 정확성이나 정책 준수를 보장하지 않습니다. 특정 작업의 교훈은 topic에 두고, 모든 작업에 필요한 규칙만 kernel에 넣으세요. 생성된 유지보수 매뉴얼은 근거와 상태 기록, 원본 확인, 변경된 주장에 대한 집중 검토를 설명합니다.
 
