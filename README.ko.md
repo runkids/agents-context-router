@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - 각 problem에는 `kind`(`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount`, `config`)와 `message`가 있고, 해당할 때 `topic`, `file`, `mount`가 붙습니다. `line`은 `link` problem에만 있습니다.
 - 파일이나 topic을 읽을 수 없으면 `bytes`는 `null`입니다. 불러올 수 없는 마운트는 `rootInstructions: null`이고, 루트를 해석할 수 없으면 `root: null`도 됩니다.
 
-`list`는 사용 가능한 topic을 보여 줍니다. topic 이름을 지정하면 해당 부분만 원본 경로와 함께 출력합니다. `check`는 router와 설정된 한도를 검증합니다.
+`list`는 사용 가능한 topic을 보여 줍니다. topic 이름을 지정하면 해당 부분만 원본 경로와 함께 출력합니다. `check`는 router와 설정된 한도를 검증합니다. 각 루트의 `rootInstructions`(기본값 `AGENTS.md`)에서도 Markdown 상대 링크와 이미지를 검사합니다. 대상 경로는 해당 문서가 있는 디렉터리를 기준으로 해석하며 같은 루트 안의 파일을 가리켜야 합니다. 단, 바깥 루트의 `rootInstructions`가 저장소 밖의 파일로 해석되면 `check`는 그 파일을 허용하되 링크는 검사하지 않습니다.
 
 `check`는 구조를 검증하며 사실의 정확성이나 정책 준수를 보장하지 않습니다. 특정 작업의 교훈은 topic에 두고, 모든 작업에 필요한 규칙만 kernel에 넣으세요. 생성된 유지보수 매뉴얼은 근거와 상태 기록, 원본 확인, 변경된 주장에 대한 집중 검토를 설명합니다.
 
@@ -212,7 +212,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 OKF 형식 wiki에서는 설정 파일 최상위에 `"okfReservedPages": true`를 두면 예약 페이지인 `index.md`와 `log.md`(정확한 이름, wiki 아래 모든 깊이)를 고아 페이지로 `check`가 보고하지 않습니다. 그 안의 링크는 계속 검사합니다. 기본값은 `false`입니다.
 
-생성된 출력물이나 증거 덤프처럼 지침이 없는 큰 트리는 `"skipDirs": ["projects/*/artifacts"]`(기본값 `[]`)로 `check`의 탐색에서 제외할 수 있습니다. 각 항목은 저장소 기준 디렉터리의 정확한 경로이거나 대소문자를 구분하는 fnmatch glob이며, `"unrouted"` 키와 같은 방식으로 일치시킵니다(`*`는 `/`를 넘어 일치합니다). `check`는 일치하는 디렉터리에 들어가지 않으므로, topic 소스나 명시한 router 색인이 아닌 한 그 안의 페이지는 고아, indexed, 링크 검사를 받지 않습니다. 각 소유 루트의 wiki는 탐색하지만 마운트 트리는 바깥쪽 탐색에서 제외하고 독립적으로 검사합니다.
+생성된 출력물이나 증거 덤프처럼 지침이 없는 큰 트리는 `"skipDirs": ["projects/*/artifacts"]`(기본값 `[]`)로 `check`의 탐색에서 제외할 수 있습니다. 각 항목은 저장소 기준 디렉터리의 정확한 경로이거나 대소문자를 구분하는 fnmatch glob이며, `"unrouted"` 키와 같은 방식으로 일치시킵니다(`*`는 `/`를 넘어 일치합니다). `check`는 일치하는 디렉터리에 들어가지 않으므로, topic 소스, 루트 지침 파일 또는 명시한 router 색인이 아닌 한 그 안의 페이지는 고아, indexed, 링크 검사를 받지 않습니다. 각 소유 루트의 wiki는 탐색하지만 마운트 트리는 바깥쪽 탐색에서 제외하고 독립적으로 검사합니다.
 
 여러 topic을 한 번에 불러올 때 `python3 scripts/ai-context.py --dedupe <topic> <topic>`을 사용하면 완전히 동일한 소스를 한 번만 출력합니다. 처음 나온 위치와 소스 표시는 그대로 유지됩니다. 기본 출력, 단일 topic 출력, `check`의 topic별 한도는 바뀌지 않습니다. 자세한 내용과 제한은 [영문 설명](README.md#combining-topics-without-repeating-exact-sources)을 참고하세요.
 
