@@ -207,7 +207,7 @@ class JsonTests(unittest.TestCase):
         self.assertEqual([(p['kind'], p['file'], p['line']) for p in data['problems']],
                          [('link', 'nested/KERNEL.md', 3)])
 
-    def test_root_also_used_as_router_cannot_escape_through_symlink(self):
+    def symlink_external_root(self):
         outside = tempfile.TemporaryDirectory()
         self.addCleanup(outside.cleanup)
         target = Path(outside.name) / 'external.md'
@@ -218,13 +218,21 @@ class JsonTests(unittest.TestCase):
             kernel.symlink_to(target)
         except (OSError, NotImplementedError):
             self.skipTest('symlinks unavailable')
+
+    def test_outer_root_can_symlink_outside_repo(self):
+        self.symlink_external_root()
+        data = self.run_json('check')
+        self.assertTrue(data['ok'], data['problems'])
+
+    def test_root_also_used_as_router_cannot_escape_through_symlink(self):
+        self.symlink_external_root()
         self.cfg['routerFile'] = 'AGENTS.md'
         (self.root / 'wiki/README.md').unlink()
         self.save()
         data = self.run_json('check')
         self.assertFalse(data['ok'])
-        self.assertIsNone(data['rootInstructions']['bytes'])
-        self.assertTrue(any(p['kind'] == 'root' and p['file'] == 'AGENTS.md' for p in data['problems']))
+        self.assertEqual(data['rootInstructions']['bytes'], 8)
+        self.assertEqual([(p['kind'], p['file']) for p in data['problems']], [('link', 'AGENTS.md')])
 
     def test_unreadable_root_is_not_a_link_problem(self):
         (self.root / 'AGENTS.md').write_bytes(b'\xff')

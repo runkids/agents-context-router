@@ -1336,7 +1336,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             bad.append(Problem(f'{os.path.relpath(directory, owner).replace(os.sep, "/")}: cannot scan wiki directory: {error}', os.path.relpath(directory, owner).replace(os.sep, '/')))
     for path in sorted(paths | wiki_paths):
         valid_file = inside_root(path, scope) and os.path.isfile(path)
-        if path == kernel and not valid_file:
+        if path == kernel and path != router and not valid_file:
             continue  # The root check owns invalid instructions.
         rel = os.path.relpath(path, owner).replace(os.sep, '/')
         if not valid_file:
@@ -1392,7 +1392,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             raise ValueError('expected a regular file')
         # Read the kernel without section stripping; its own whitespace and
         # UTF-8 bytes belong to its budget, not the caller's displayed markers.
-        root_text = read_text(path, owner, f'rootInstructions {path}: outside root {owner}', scope=scope)
+        root_text = read_text(path, root, f'rootInstructions {path}: outside root {owner}', scope=scope)
         root_size = len(root_text.encode('utf-8'))
         root_result['bytes'] = root_size
         if root_size > root_cap:
