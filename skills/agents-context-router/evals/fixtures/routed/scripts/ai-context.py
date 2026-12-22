@@ -1276,7 +1276,9 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
         directory = os.path.realpath(os.path.dirname(path))
         if directory != os.path.realpath(os.path.dirname(kernel)):
             kernel = os.path.join(directory, os.path.basename(path))
-    paths = sources | {router, kernel}
+    paths = sources | {router}
+    if root_text is not None:
+        paths.add(kernel)
     bad, indexed_paths = [], set()
     indexed = cfg.get('indexed', [])
     if isinstance(indexed, list) and indexed and all(isinstance(pattern, str) for pattern in indexed):
@@ -1336,15 +1338,19 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             bad.append(Problem(f'{os.path.relpath(directory, owner).replace(os.sep, "/")}: cannot scan wiki directory: {error}', os.path.relpath(directory, owner).replace(os.sep, '/')))
     for path in sorted(paths | wiki_paths):
         valid_file = inside_root(path, scope) and os.path.isfile(path)
-        rel = os.path.relpath(path, owner).replace(os.sep, '/')
         if not valid_file:
             if path == router:
-                bad.append(Problem(f'{rel}: router is not a file inside repo', rel))
+                role = 'router'
             elif path in wiki_paths and path not in sources:
-                bad.append(Problem(f'{rel}: wiki page is not a file inside repo', rel))
+                role = 'wiki page'
             elif root is not None and path in indexed_paths:
-                bad.append(Problem(f'{rel}: indexed page is not a file inside repo', rel))
-            continue  # Rendering retains ownership of invalid configured sources.
+                role = 'indexed page'
+            else:
+                continue  # Rendering retains ownership of invalid configured sources.
+            rel = os.path.relpath(path, owner).replace(os.sep, '/')
+            bad.append(Problem(f'{rel}: {role} is not a file inside repo', rel))
+            continue
+        rel = os.path.relpath(path, owner).replace(os.sep, '/')
         try:
             text = root_text if path == kernel and root_text is not None else read_text(path, owner, scope=scope)
         except (ValueError, OSError) as error:

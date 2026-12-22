@@ -2,9 +2,11 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from fixture_helpers import run_router, write_fixture
 
@@ -218,6 +220,29 @@ class JsonTests(unittest.TestCase):
             kernel.symlink_to(target)
         except (OSError, NotImplementedError):
             self.skipTest('symlinks unavailable')
+
+    def test_outer_root_on_another_drive(self):
+        router = runpy.run_path(str(self.script))
+        external = str(Path(router['ROOT']).parent / 'shared.md')
+        self.cfg['rootInstructions'] = external
+        relpath = os.path.relpath
+
+        def cross_drive(path, start=os.curdir):
+            if path == external:
+                raise ValueError('path is on another drive')
+            return relpath(path, start)
+
+        with patch('os.path.relpath', cross_drive):
+            self.assertEqual(router['link_problems'](self.cfg, root_text='`guide`'), [])
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX parent traversal')
+    def test_missing_root_parent_does_not_check_normalized_file(self):
+        self.cfg['rootInstructions'] = 'missing/../KERNEL.md'
+        self.write('KERNEL.md', '[broken](missing.md)')
+        self.save()
+        data = self.run_json('check')
+        self.assertTrue(any(p['kind'] == 'root' for p in data['problems']))
+        self.assertFalse(any(p['kind'] == 'link' for p in data['problems']))
 
     def test_outer_root_can_symlink_outside_repo(self):
         self.symlink_external_root()
