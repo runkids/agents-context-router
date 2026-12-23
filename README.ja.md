@@ -27,7 +27,7 @@
 - 常時読み込まれる指示ファイルの分割前後のサイズを計測。
 - 内容を共通ルール、タスク別トピック、履歴、人向けドキュメントに分類。
 - `wiki/ai-context.json` で、トピックとファイル全体または正確な見出しを対応付け。
-- 依存関係のない `scripts/ai-context.py` を同梱。`list`、トピック表示、`check` に対応。
+- 依存関係のない `scripts/ai-context.py` を同梱。`list`、`--find`、トピック表示、`check` に対応。
 - バイト数の上限、見出しの欠落や重複、一覧にないトピック、参照されない wiki／履歴ファイルを検査。
 - スキルを削除した後もルーターを保守できるよう、リポジトリ内のガイドを追加。
 
@@ -176,11 +176,14 @@ npx skills add runkids/agents-context-router
 
 ```bash
 python3 scripts/ai-context.py list
+python3 scripts/ai-context.py --find E_CAPTCHA
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
 python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
+
+エラーコードやシンボルしか分からない場合、`--find E_CAPTCHA` でルーティング対象の行だけを、大文字と小文字を区別して文字列検索できます。該当するトピックごとに、最初に一致した位置と直近の見出しを `debugging  wiki/debugging.md:16  Failure codes` のように一覧順で 1 回ずつ表示します。本文は別途読み込んでください。一致しなければ出力なしで終了コード 0、ソースやマウントを読み込めなければ途中の結果を出力せず終了コード 1 になります。
 
 `list --json` と `check --json` は 1 つの JSON オブジェクトを出力し、`schemaVersion`（現在は 1）、`version`、`ok`、`topics`、`problems` を含みます。外側のルートかいずれかのマウントに問題が 1 つでもあれば `ok` は false です。`check` では、各マウントの問題はトップレベルの `problems` ではなく、その `mounts` の要素に入ります。知らない schema version は拒否してください。フィールドの追加では version 1 のまま、互換性のない変更では番号が上がります。設定を読み込みまたは検証できない場合、JSON は出力されず、メッセージが stderr に出て終了ステータスは 1 です。
 
@@ -190,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - 各 problem は `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount`、`config`）と `message` を持ち、該当する場合は `topic`、`file`、`mount` も付きます。`line` は `link` の problem だけにあります。
 - ファイルや topic を読み込めない場合、`bytes` は `null` です。読み込めないマウントは `rootInstructions: null` になり、ルートを解決できなければ `root: null` にもなります。
 
-`list` は利用できるトピックを表示します。トピック名を指定すると、対応するセクションだけを元ファイルのパス付きで表示します。`check` はルーターと設定された上限を検証します。
+`list` は利用できるトピックを表示します。トピック名を指定すると、対応するセクションだけを元ファイルのパス付きで表示します。`check` はルーターと設定された上限を検証します。各ルートの `rootInstructions`（デフォルトは `AGENTS.md`）でも Markdown の相対リンクと画像を検査します。リンク先はそのファイルのあるディレクトリを基準に解決し、同じルート内のファイルである必要があります。ただし、外側のルートの `rootInstructions` がリポジトリ外のファイルに解決される場合、`check` はそのファイルを受け入れますが、リンクは検査しません。
 
 `check` が検証するのは構造であり、事実の正確さやポリシーへの適合ではありません。特定タスクの教訓は topic に置き、すべてのタスクで必要な規則だけを kernel に含めます。生成される保守マニュアルでは、根拠と状態の記録、元資料の確認、変更した記述に絞ったレビューを説明します。
 
@@ -201,7 +204,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-`list` とトピックのコマンドでも同じ環境を使い、カーネルのコンテキスト読み込みコマンドと検証フックに記録してください。上書き指定がなければ、ルートはスクリプトの 2 階層上のディレクトリ、設定ファイルは `<root>/wiki/ai-context.json` です。`/work/repo/scripts/ai-context.py` を指す `~/.local/bin/ai-context` のように、`scripts/` ディレクトリの外にあり、リンク側の 2 階層上に `wiki/ai-context.json` がないシンボリックリンクは、`AI_CONTEXT_CONFIG` が未設定ならリンク先の 2 階層上をルートにします。変わるのは設定ファイルがなく失敗していた実行だけで、`scripts/` 内のシンボリックリンクはそのリポジトリのコピーとしてリンク側のルートを維持します。`AI_CONTEXT_ROOT` だけを指定すると、そのリポジトリのデフォルト設定を使います。`AI_CONTEXT_CONFIG` だけなら、スクリプトの位置から求めたルートを維持します。上書き指定が空または未設定の場合はデフォルトを使います。`AI_CONTEXT_LOG=<file>` を指定すると、要求したトピックごとに 1 行の JSON（`time`、`root`、`topic`、`bytes`）をローカルファイルに追記します。`--dedupe` で省かれたトピックの `bytes` は 0 です。`list`、`check`、`--version`、失敗した実行は何も書き込みません。書き込めない場合は stderr に 1 行出すだけで、トピックは通常どおり出力されます。ファイルのディレクトリは事前に存在している必要があり、相対パスは実行時のカレントディレクトリから解決されます。書き込みに失敗すると不完全な行が残ることがあるため、読み取り側は解析できない行を読み飛ばしてください。
+`list` とトピックのコマンドでも同じ環境を使い、カーネルのコンテキスト読み込みコマンドと検証フックに記録してください。上書き指定がなければ、ルートはスクリプトの 2 階層上のディレクトリ、設定ファイルは `<root>/wiki/ai-context.json` です。`/work/repo/scripts/ai-context.py` を指す `~/.local/bin/ai-context` のように、`scripts/` ディレクトリの外にあり、リンク側の 2 階層上に `wiki/ai-context.json` がないシンボリックリンクは、`AI_CONTEXT_CONFIG` が未設定ならリンク先の 2 階層上をルートにします。変わるのは設定ファイルがなく失敗していた実行だけで、`scripts/` 内のシンボリックリンクはそのリポジトリのコピーとしてリンク側のルートを維持します。`AI_CONTEXT_ROOT` だけを指定すると、そのリポジトリのデフォルト設定を使います。`AI_CONTEXT_CONFIG` だけなら、スクリプトの位置から求めたルートを維持します。上書き指定が空または未設定の場合はデフォルトを使います。`AI_CONTEXT_LOG=<file>` を指定すると、要求したトピックごとに 1 行の JSON（`time`、`root`、`topic`、`bytes`）をローカルファイルに追記します。`--dedupe` で省かれたトピックの `bytes` は 0 です。`list`、`--find`、`check`、`--version`、失敗した実行は何も書き込みません。書き込めない場合は stderr に 1 行出すだけで、トピックは通常どおり出力されます。ファイルのディレクトリは事前に存在している必要があり、相対パスは実行時のカレントディレクトリから解決されます。書き込みに失敗すると不完全な行が残ることがあるため、読み取り側は解析できない行を読み飛ばしてください。
 
 どちらのパスも正規化されます。明示的に指定した相対パスは、それぞれコマンド実行時のカレントディレクトリを基準に解決されます。`/work` からルートに `repo`、設定に `settings/router.json` を指定すると、`/work/repo` と `/work/settings/router.json` を選びます。外部の設定ファイルを使う場合も、JSON 内の相対パスは選択したルートを基準に解決されます。スクリプトは `~` やシェル変数を展開しません。絶対パスを使うか、シェルで展開してください。
 
@@ -209,7 +212,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 OKF 形式の wiki では、設定ファイルのトップレベルに `"okfReservedPages": true` を書くと、予約ページの `index.md` と `log.md`（完全一致の名前、wiki 配下の任意の階層）を、孤立ページとして `check` が報告しなくなります。その中のリンクは引き続き検査されます。既定値は `false` です。
 
-生成物や証跡のダンプなど、指示を含まない大きなツリーは `"skipDirs": ["projects/*/artifacts"]`（デフォルト `[]`）で `check` の走査対象から外せます。各要素はリポジトリ相対のディレクトリの完全一致パス、または大文字と小文字を区別する fnmatch の glob で、`"unrouted"` のキーと同じように照合されます（`*` は `/` をまたぎます）。一致したディレクトリには `check` が入らないため、トピックのソースや明示したルーター索引でない限り、その中のページは孤立、indexed、リンクの検査対象になりません。各所有ルートの wiki は走査されますが、マウントのツリーは外側の走査から除外され、独自に検査されます。
+生成物や証跡のダンプなど、指示を含まない大きなツリーは `"skipDirs": ["projects/*/artifacts"]`（デフォルト `[]`）で `check` の走査対象から外せます。各要素はリポジトリ相対のディレクトリの完全一致パス、または大文字と小文字を区別する fnmatch の glob で、`"unrouted"` のキーと同じように照合されます（`*` は `/` をまたぎます）。一致したディレクトリには `check` が入らないため、トピックのソース、ルートの指示ファイル、明示したルーター索引でない限り、その中のページは孤立、indexed、リンクの検査対象になりません。各所有ルートの wiki は走査されますが、マウントのツリーは外側の走査から除外され、独自に検査されます。
 
 複数のトピックを一度に読み込むときは、`python3 scripts/ai-context.py --dedupe <topic> <topic>` で完全に同一のソースを 1 回だけ出力できます。最初に現れた位置とソースのマーカーは維持されます。通常の出力、単一トピックの出力、`check` によるトピックごとの上限は変わりません。詳細と制限は[英語版の説明](README.md#combining-topics-without-repeating-exact-sources)を参照してください。
 

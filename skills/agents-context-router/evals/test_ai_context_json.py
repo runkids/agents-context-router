@@ -2,9 +2,11 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from fixture_helpers import run_router, write_fixture
 
@@ -137,6 +139,152 @@ class JsonTests(unittest.TestCase):
             'FAIL guide: not listed in AGENTS.md (agents will not know it exists)\n'
             "FAIL guide: wiki/guide.md: heading 'Missing' found 0x\n"
             '6 problem(s)\n', '', 1))
+
+    def test_root_links_belong_to_each_owner(self):
+        self.write('AGENTS.md', '`guide`\n[Rollback](missing.md)\n')
+        self.write('modules/kb/AGENTS.md', '`guide`\n\n![Outside](../../AGENTS.md)\n')
+        self.write('modules/kb/wiki/README.md', '# Router\n')
+        self.write('modules/kb/wiki/guide.md', '# Guide\n')
+        self.write('modules/kb/wiki/ai-context.json', json.dumps(self.cfg))
+        self.cfg['mounts'] = {'kb': {'root': 'modules/kb'}}
+        self.save()
+
+        check = run_router(self.script, 'check')
+        self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
+        self.assertIn("FAIL AGENTS.md:2: relative link 'missing.md'", check.stdout)
+        self.assertIn("FAIL mount kb: AGENTS.md:3: relative link '../../AGENTS.md'", check.stdout)
+        data = self.run_json('check')
+        self.assertFalse(data['ok'])
+        self.assertEqual(data['mounts'][0]['mount'], 'kb')
+        for owner, line in [(data, 2), (data['mounts'][0], 3)]:
+            self.assertEqual([(p['kind'], p['file'], p['line']) for p in owner['problems']],
+                             [('link', 'AGENTS.md', line)])
+
+    def test_configured_root_links_use_their_own_directory_once(self):
+        self.cfg['rootInstructions'] = 'docs/AGENTS.md'
+        (self.root / 'AGENTS.md').unlink()
+        self.write('docs/AGENTS.md', '`guide`\n[Local](run.md)\n```\n[Example](missing.md)\n```\n')
+        self.write('docs/run.md', '# Run\n')
+        self.save()
+        self.assertTrue(self.run_json('check')['ok'])
+
+        (self.root / 'docs/run.md').unlink()
+        for routed in (False, True):
+            with self.subTest(routed=routed):
+                if routed:
+                    self.cfg['topics']['guide']['sources'].append({'path': './docs/AGENTS.md'})
+                    self.save()
+                data = self.run_json('check')
+                self.assertEqual([(p['kind'], p['file'], p['line']) for p in data['problems']],
+                                 [('link', 'docs/AGENTS.md', 2)])
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX resolves symlinks before parent components')
+    def test_parent_after_symlink_keeps_kernel_and_router_distinct(self):
+        (self.root / 'AGENTS.md').unlink()
+        (self.root / 'nested/child').mkdir(parents=True)
+        (self.root / 'alias').symlink_to('nested/child', target_is_directory=True)
+        self.cfg['rootInstructions'] = 'alias/../wiki/README.md'
+        self.write('nested/wiki/README.md', '`guide`\n')
+        self.write('wiki/README.md', '[Bad](missing.md)\n')
+        self.save()
+        data = self.run_json('check')
+        self.assertEqual([(p['kind'], p['file'], p['line']) for p in data['problems']],
+                         [('link', 'wiki/README.md', 1)])
+
+        (self.root / 'alias').unlink()
+        problems = self.run_json('check')['problems']
+        self.assertTrue(any(p['kind'] == 'root' for p in problems))
+        self.assertTrue(any(p['kind'] == 'link' and p['file'] == 'wiki/README.md' for p in problems))
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX resolves symlinks before parent components')
+    def test_parent_after_symlink_checks_kernel_in_its_own_directory(self):
+        (self.root / 'AGENTS.md').unlink()
+        (self.root / 'nested/child').mkdir(parents=True)
+        (self.root / 'alias').symlink_to('nested/child', target_is_directory=True)
+        self.cfg['rootInstructions'] = 'alias/../KERNEL.md'
+        self.write('nested/KERNEL.md', '`guide`\n[Good](local.md)\n[Bad](missing.md)\n')
+        self.write('nested/local.md', '# Local\n')
+        self.save()
+        data = self.run_json('check')
+        self.assertEqual([(p['kind'], p['file'], p['line']) for p in data['problems']],
+                         [('link', 'nested/KERNEL.md', 3)])
+
+    def symlink_external_root(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        target = Path(outside.name) / 'external.md'
+        target.write_text('`guide`\n', encoding='utf-8')
+        kernel = self.root / 'AGENTS.md'
+        kernel.unlink()
+        try:
+            kernel.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks unavailable')
+
+    def test_outer_root_on_another_drive(self):
+        with patch.dict(os.environ, {'AI_CONTEXT_ROOT': str(self.root)}):
+            router = runpy.run_path(str(self.script))
+        external = str(Path(router['ROOT']).parent / 'shared.md')
+        self.cfg['rootInstructions'] = external
+        relpath = os.path.relpath
+
+        def cross_drive(path, start=os.curdir):
+            if path == external:
+                raise ValueError('path is on another drive')
+            return relpath(path, start)
+
+        with patch('os.path.relpath', cross_drive):
+            self.assertEqual(router['link_problems'](self.cfg, root_text='`guide`'), [])
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX parent traversal')
+    def test_missing_root_parent_preserves_router_read_error(self):
+        self.cfg['rootInstructions'] = 'missing/../wiki/README.md'
+        (self.root / 'wiki/README.md').write_bytes(b'\xff')
+        self.save()
+        problems = self.run_json('check')['problems']
+        self.assertTrue(any(p['kind'] == 'root' for p in problems))
+        self.assertTrue(any(p['kind'] == 'link' and p['file'] == 'wiki/README.md' for p in problems))
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX parent traversal')
+    def test_missing_root_parent_does_not_check_normalized_file(self):
+        self.cfg['rootInstructions'] = 'missing/../KERNEL.md'
+        self.write('KERNEL.md', '[broken](missing.md)')
+        self.save()
+        data = self.run_json('check')
+        self.assertTrue(any(p['kind'] == 'root' for p in data['problems']))
+        self.assertFalse(any(p['kind'] == 'link' for p in data['problems']))
+
+    def test_outer_root_can_symlink_outside_repo(self):
+        self.symlink_external_root()
+        data = self.run_json('check')
+        self.assertTrue(data['ok'], data['problems'])
+
+    def test_root_also_used_as_wiki_page_cannot_escape_through_symlink(self):
+        self.symlink_external_root()
+        page = 'wiki/shared.md'
+        (self.root / 'AGENTS.md').rename(self.root / page)
+        self.cfg['rootInstructions'] = page
+        self.cfg['unrouted'] = {page: 'Always loaded'}
+        self.save()
+        data = self.run_json('check')
+        self.assertFalse(data['ok'])
+        self.assertEqual([(p['kind'], p['file']) for p in data['problems']], [('link', page)])
+
+    def test_root_also_used_as_router_cannot_escape_through_symlink(self):
+        self.symlink_external_root()
+        self.cfg['routerFile'] = 'AGENTS.md'
+        (self.root / 'wiki/README.md').unlink()
+        self.save()
+        data = self.run_json('check')
+        self.assertFalse(data['ok'])
+        self.assertEqual(data['rootInstructions']['bytes'], 8)
+        self.assertEqual([(p['kind'], p['file']) for p in data['problems']], [('link', 'AGENTS.md')])
+
+    def test_unreadable_root_is_not_a_link_problem(self):
+        (self.root / 'AGENTS.md').write_bytes(b'\xff')
+        data = self.run_json('check')
+        self.assertEqual([p['kind'] for p in data['problems'] if p.get('file') == 'AGENTS.md'],
+                         ['root'])
 
     def test_missing_root(self):
         (self.root / 'AGENTS.md').unlink()

@@ -27,7 +27,7 @@ Keep rules that apply to every task in `AGENTS.md`. Move runbooks and reference 
 - Measures always-loaded instruction files before and after the split.
 - Sorts content into a small kernel, task topics, history, and human docs.
 - Routes each topic to whole files or exact Markdown headings through `wiki/ai-context.json`.
-- Bundles `scripts/ai-context.py`, a dependency-free router with `list`, topic, and `check` commands.
+- Bundles `scripts/ai-context.py`, a dependency-free router with `list`, `--find`, topic, and `check` commands.
 - Checks byte budgets, missing or ambiguous headings, unlisted topics, orphaned wiki/history files, and broken relative Markdown file links.
 - Adds an in-repo maintenance guide so the router can be maintained after the skill is removed.
 
@@ -176,11 +176,14 @@ After the refactor, the generated script works in that repository:
 
 ```bash
 python3 scripts/ai-context.py list
+python3 scripts/ai-context.py --find E_CAPTCHA
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
 python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
+
+If all you have is an error code or symbol, `--find E_CAPTCHA` searches routed lines for that exact text, case included. Each matching topic appears once in catalog order with its first source location and nearest heading, for example `debugging  wiki/debugging.md:16  Failure codes`. Load the topic separately. No hits means empty output and status 0. An unreadable source or mount gives status 1 with no partial results.
 
 `list --json` and `check --json` print one JSON object with `schemaVersion` (currently 1), `version`, `ok`, `topics` and `problems`; `ok` is false when the outer root or any mount has a problem, and `check` keeps each mount's problems in its own `mounts` entry, not in top-level `problems`. Refuse schema versions you do not know: new fields keep version 1, and a breaking change bumps it. A config that cannot load or validate prints no JSON; the message goes to stderr and the exit status is 1.
 
@@ -190,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - Each problem has `kind` (`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount` or `config`) and `message`, plus `topic`, `file` or `mount` where they apply; only `link` problems have `line`.
 - `bytes` is `null` when a file or topic cannot be read. A mount that cannot load has `rootInstructions: null`, and `root: null` if its root cannot be resolved.
 
-`list` shows available topics. A topic command prints only its mapped sections, marked with their source paths. `check` validates the router and its configured limits. Relative Markdown links are always checked in complete routed sources, wiki pages (including history and routing exceptions), and pages matched by optional `indexed` patterns. Destinations resolve from the containing page and must be files inside the repository; heading fragments are not validated.
+`list` shows available topics. A topic command prints only its mapped sections, marked with their source paths. `check` validates the router and its configured limits. Relative Markdown links and images are always checked in each root’s `rootInstructions` (default `AGENTS.md`), complete routed sources, wiki pages (including history and routing exceptions), and pages matched by optional `indexed` patterns. The exception is an outer root’s instructions file that resolves outside the repo: `check` accepts it but skips its links. Destinations resolve from the containing page and must be files inside the page’s own root. Heading fragments are not validated.
 
 `check` validates structure, not factual accuracy or policy compliance. Keep task-specific lessons in topics; only rules needed on every task belong in the kernel. The generated maintenance manual explains evidence/status notes, raw-source fallback and targeted review of changed claims.
 
@@ -201,7 +204,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-Use the same environment for `list` and topic commands, and record it in the kernel's load-context commands and verification hooks. Without overrides, the root is the script's parent's parent and the config is `<root>/wiki/ai-context.json`. A symlink outside a `scripts/` directory whose own parent's parent has no `wiki/ai-context.json`, such as `~/.local/bin/ai-context` pointing at `/work/repo/scripts/ai-context.py`, uses the target's parent's parent unless `AI_CONTEXT_CONFIG` is set. Only runs that would otherwise fail on a missing config change; a symlink inside `scripts/` is that repo's copy and keeps its own root. `AI_CONTEXT_ROOT` alone selects that repo's default config; `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. `AI_CONTEXT_LOG=<file>` opts in to an append-only local record: one JSON line (`time`, `root`, `topic`, `bytes`) per requested topic, with `bytes` 0 for a topic `--dedupe` dropped. `list`, `check`, `--version` and failed runs write nothing; an unwritable file prints one stderr line and the topics still print. The file's directory must already exist and a relative path resolves from the invocation cwd. A failed write can leave a partial line, so readers should skip lines that do not parse.
+Use the same environment for `list` and topic commands, and record it in the kernel's load-context commands and verification hooks. Without overrides, the root is the script's parent's parent and the config is `<root>/wiki/ai-context.json`. A symlink outside a `scripts/` directory whose own parent's parent has no `wiki/ai-context.json`, such as `~/.local/bin/ai-context` pointing at `/work/repo/scripts/ai-context.py`, uses the target's parent's parent unless `AI_CONTEXT_CONFIG` is set. Only runs that would otherwise fail on a missing config change; a symlink inside `scripts/` is that repo's copy and keeps its own root. `AI_CONTEXT_ROOT` alone selects that repo's default config; `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. `AI_CONTEXT_LOG=<file>` opts in to an append-only local record: one JSON line (`time`, `root`, `topic`, `bytes`) per requested topic, with `bytes` 0 for a topic `--dedupe` dropped. `list`, `--find`, `check`, `--version` and failed runs write nothing; an unwritable file prints one stderr line and the topics still print. The file's directory must already exist and a relative path resolves from the invocation cwd. A failed write can leave a partial line, so readers should skip lines that do not parse.
 
 Both selections are canonicalized. Explicit relative overrides resolve independently from the invocation's current working directory: from `/work`, root `repo` and config `settings/router.json` select `/work/repo` and `/work/settings/router.json`. Relative paths inside the JSON resolve from the selected root, even with an external config. The script does not expand `~` or shell variables; use absolute paths or let your shell expand them.
 
@@ -209,7 +212,7 @@ Deliberate orphan exceptions go under `"unrouted"` as exact paths or fnmatch glo
 
 In an OKF wiki, set `"okfReservedPages": true` at the top level of the config so `check` stops reporting the reserved `index.md` and `log.md` pages (exact names, at any depth under the wiki) as orphans. Links inside them are still checked. Default false.
 
-Keep `check` out of bulky trees that hold no instructions, such as generated output or evidence dumps, with `"skipDirs": ["projects/*/artifacts"]` (default `[]`). Entries are exact repo-relative directory paths or case-sensitive fnmatch globs, matched like `"unrouted"` keys (`*` crosses `/`). `check` does not walk into a matching directory, so its pages are not checked for orphans, indexed naming or links unless explicitly routed or selected as the router index. The owner's wiki is always walked except for mounted trees, which receive their own checks.
+Keep `check` out of bulky trees that hold no instructions, such as generated output or evidence dumps, with `"skipDirs": ["projects/*/artifacts"]` (default `[]`). Entries are exact repo-relative directory paths or case-sensitive fnmatch globs, matched like `"unrouted"` keys (`*` crosses `/`). `check` does not walk into a matching directory, so its pages are not checked for orphans, indexed naming or links unless explicitly routed or selected as root instructions or the router index. The owner's wiki is always walked except for mounted trees, which receive their own checks.
 
 Opt in to discoverability checks outside the wiki with `"indexed": ["projects/*/*-runbook.md"]` (default `[]`). Matching `.md` pages must be topic sources or have their full repo-relative paths named in root instructions, the router index, or rendered topic text. A matching exact path or case-sensitive `"unrouted"` glob also exempts an indexed page when at least one matching reason is a nonblank string. Blank or non-string reasons still exempt orphans, but do not satisfy indexed checks. Indexing includes hidden, dependency, and build directories, excludes `.git`, and does not follow directory symlinks. Indexed patterns use Python fnmatch semantics: `*` crosses `/`; matching is case-sensitive on POSIX and follows platform normalization on Windows. Indexed references do not bypass the existing wiki, history, or nested-instructions checks.
 

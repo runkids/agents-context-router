@@ -27,7 +27,7 @@
 - 測量拆分前後，每次都會載入的指令文件大小。
 - 將內容分類為共用規則、任務 topic、歷史紀錄和給人看的文件。
 - 透過 `wiki/ai-context.json` 將 topic 對應到完整文件或精確的 Markdown 標題。
-- 內含零額外依賴的 `scripts/ai-context.py`，支援 `list`、topic 輸出和 `check`。
+- 內含零額外依賴的 `scripts/ai-context.py`，支援 `list`、`--find`、topic 輸出和 `check`。
 - 檢查位元組數上限、遺失或重複的標題、未列出的 topic，以及未被路由的 wiki／history 文件。
 - 在 repo 內加入維護指南，移除 skill 後仍能繼續維護路由。
 
@@ -176,11 +176,14 @@ Skill 會先測量目前的 context，再整理文件、設定路由並檢查結
 
 ```bash
 python3 scripts/ai-context.py list
+python3 scripts/ai-context.py --find E_CAPTCHA
 python3 scripts/ai-context.py debugging
 python3 scripts/ai-context.py check
 python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
+
+只知道錯誤碼或符號時，可用 `--find E_CAPTCHA` 在路由選取的行中依字面搜尋，區分大小寫。結果依目錄順序列出每個符合的 topic，每個只顯示首次符合的位置和最近的標題，例如 `debugging  wiki/debugging.md:16  Failure codes`。請另行載入內文。查無結果時沒有輸出，結束碼為 0。無法讀取來源檔案或掛載時不輸出部分結果，結束碼為 1。
 
 `list --json` 和 `check --json` 輸出一個 JSON 物件，包含 `schemaVersion`（目前為 1）、`version`、`ok`、`topics` 和 `problems`；只要外層根目錄或任一掛載根有問題，`ok` 就是 false；`check` 將每個掛載根的問題放在其 `mounts` 項目中，而不是頂層 `problems`。使用方應拒絕不認得的 schema version：新增欄位時仍為 1，不相容的變更會提升版本號。設定無法載入或驗證時不輸出 JSON，訊息寫到 stderr，結束狀態為 1。
 
@@ -190,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - 每個 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，適用時還有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
 - 檔案或 topic 無法讀取時，`bytes` 為 `null`。無法載入的掛載 `rootInstructions` 為 `null`，根目錄無法解析時 `root` 也為 `null`。
 
-`list` 顯示可用的 topic。指定 topic 名稱後，腳本只會輸出對應內容，並標示來源路徑。`check` 會驗證路由和設定的上限。
+`list` 顯示可用的 topic。指定 topic 名稱後，腳本只會輸出對應內容，並標示來源路徑。`check` 會驗證路由和設定的上限，也會檢查每個根目錄的 `rootInstructions`（預設為 `AGENTS.md`）中的 Markdown 相對連結和圖片。目標路徑以該檔案所在的目錄為基準，必須指向同一根目錄內的檔案。例外：如果外層根目錄的 `rootInstructions` 解析到儲存庫之外，`check` 會接受該檔案，但不檢查其中的連結。
 
 `check` 驗證結構，不保證事實正確或符合政策。特定任務的經驗留在 topic；只有每個任務都需要的規則才放進 kernel。產生的維護手冊說明證據與狀態註記、回查原始來源，以及針對變更主張的審查。
 
@@ -201,7 +204,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-`list` 和 topic 指令也應使用相同的環境，並將其記錄在核心規則的 context 載入指令和驗證 hook 中。未指定覆寫值時，根目錄是腳本所在目錄的上一層，設定檔是 `<root>/wiki/ai-context.json`。透過 `scripts/` 目錄之外的符號連結執行時（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），若連結所在目錄的上一層沒有 `wiki/ai-context.json`，且未設定 `AI_CONTEXT_CONFIG`，則以連結目標所在目錄的上一層作為根目錄。只有原本會因缺少設定檔而失敗的執行才會改變；`scripts/` 目錄內的符號連結視為該儲存庫的副本，保留連結本身的根目錄。只指定 `AI_CONTEXT_ROOT` 會選用該儲存庫的預設設定；只指定 `AI_CONTEXT_CONFIG` 則保留從腳本位置推導的根目錄。覆寫值為空或未設定時使用預設值。設定 `AI_CONTEXT_LOG=<file>` 後，每請求一個 topic 就會向本機檔案附加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 為 0。`list`、`check`、`--version` 和失敗的執行不會寫入任何內容；檔案無法寫入時只會向 stderr 輸出一行，topic 仍照常輸出。檔案所在目錄必須已存在，相對路徑從呼叫時的目前工作目錄解析。寫入失敗可能留下不完整的行，讀取方應跳過無法解析的行。
+`list` 和 topic 指令也應使用相同的環境，並將其記錄在核心規則的 context 載入指令和驗證 hook 中。未指定覆寫值時，根目錄是腳本所在目錄的上一層，設定檔是 `<root>/wiki/ai-context.json`。透過 `scripts/` 目錄之外的符號連結執行時（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），若連結所在目錄的上一層沒有 `wiki/ai-context.json`，且未設定 `AI_CONTEXT_CONFIG`，則以連結目標所在目錄的上一層作為根目錄。只有原本會因缺少設定檔而失敗的執行才會改變；`scripts/` 目錄內的符號連結視為該儲存庫的副本，保留連結本身的根目錄。只指定 `AI_CONTEXT_ROOT` 會選用該儲存庫的預設設定；只指定 `AI_CONTEXT_CONFIG` 則保留從腳本位置推導的根目錄。覆寫值為空或未設定時使用預設值。設定 `AI_CONTEXT_LOG=<file>` 後，每請求一個 topic 就會向本機檔案附加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 為 0。`list`、`--find`、`check`、`--version` 和失敗的執行不會寫入任何內容；檔案無法寫入時只會向 stderr 輸出一行，topic 仍照常輸出。檔案所在目錄必須已存在，相對路徑從呼叫時的目前工作目錄解析。寫入失敗可能留下不完整的行，讀取方應跳過無法解析的行。
 
 這兩個路徑都會正規化。明確指定的相對路徑會各自以呼叫指令時的目前工作目錄為基準解析：在 `/work` 中，將根目錄設為 `repo`、設定檔設為 `settings/router.json`，會選用 `/work/repo` 和 `/work/settings/router.json`。即使設定檔在儲存庫外，JSON 內的相對路徑仍以選定的根目錄為基準解析。腳本不會展開 `~` 或 shell 變數；請使用絕對路徑，或讓 shell 展開它們。
 
@@ -209,7 +212,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 對於 OKF 格式的 wiki，可在設定檔頂層設定 `"okfReservedPages": true`，讓 `check` 不再把保留頁面 `index.md` 和 `log.md`（名稱精確比對，位於 wiki 下任意層級）回報為孤立頁面。這些頁面中的連結仍會檢查。預設值為 `false`。
 
-對於不含指令的大型目錄樹，例如產生的輸出或證據傾印，可用 `"skipDirs": ["projects/*/artifacts"]`（預設 `[]`）讓 `check` 不再走訪它們。每項是相對儲存庫的目錄精確路徑或區分大小寫的 fnmatch glob，比對方式與 `"unrouted"` 的鍵相同（`*` 可跨越 `/`）。`check` 不會進入符合的目錄，因此除非頁面列為 topic 的來源或選作 router 索引，這些頁面不會參與孤立頁面、indexed 與連結檢查。每個根目錄的 wiki 都會被走訪，但掛載目錄樹會從外層掃描中排除，並接受獨立檢查。
+對於不含指令的大型目錄樹，例如產生的輸出或證據傾印，可用 `"skipDirs": ["projects/*/artifacts"]`（預設 `[]`）讓 `check` 不再走訪它們。每項是相對儲存庫的目錄精確路徑或區分大小寫的 fnmatch glob，比對方式與 `"unrouted"` 的鍵相同（`*` 可跨越 `/`）。`check` 不會進入符合的目錄，因此除非頁面列為 topic 的來源或用作根指令檔或 router 索引，這些頁面不會參與孤立頁面、indexed 與連結檢查。每個根目錄的 wiki 都會被走訪，但掛載目錄樹會從外層掃描中排除，並接受獨立檢查。
 
 一次載入多個 topic 時，可用 `python3 scripts/ai-context.py --dedupe <topic> <topic>` 讓完全相同的來源只輸出一次，保留第一次出現的位置與來源標示。預設輸出、單一 topic 的輸出，以及 `check` 對每個 topic 的獨立上限都不變。細節與限制見[英文說明](README.md#combining-topics-without-repeating-exact-sources)。
 

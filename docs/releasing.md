@@ -1,3 +1,7 @@
+---
+description: How the repository, plugins, skill and router share one version, which commit types trigger a release, and how to publish one.
+---
+
 # Versioning and releases
 
 The repository, native plugins, Pi package, skill and bundled router share one

@@ -4,6 +4,10 @@
 usage: ai-context.py list [--json] | check [--json] | --version
        ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
+usage: ai-context.py --find <text>
+Search routed lines for a case-sensitive literal and print the first location
+per topic. An empty result is still a success.
+
 JSON output (schemaVersion 1) has schemaVersion, version, ok, topics, problems.
 check adds rootInstructions {path, bytes, cap} and mounts [{mount, root,
 rootInstructions, topics, problems}]; its topics have name, description, bytes,
@@ -83,7 +87,7 @@ def script_root():
 
 ROOT = os.path.realpath(os.environ.get('AI_CONTEXT_ROOT') or script_root())
 CFG_PATH = os.path.realpath(os.environ.get('AI_CONTEXT_CONFIG') or os.path.join(ROOT, 'wiki', 'ai-context.json'))
-HEAD = re.compile(r'^(#{1,6})\s+(.+?)\s*#*\s*$')
+HEAD = re.compile(r'^(#{1,6})(\s.+)')
 FENCE = re.compile(r'^\s{0,3}(`{3,}|~{3,})')
 LINK_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 BLOCK_HTML = re.compile(r'^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|/?>|$)', re.I)
@@ -466,32 +470,53 @@ def topic_description(topic, root):
         return ''
 
 
+def without_initial_bom(index, line):
+    """Ignore one leading BOM for block recognition only."""
+    return line[1:] if index == 0 and line.startswith('\ufeff') else line
+
+
+def closes_fence(line, mark, fence):
+    return mark is not None and mark[1].startswith(fence) and not line[mark.end():].strip()
+
+
 def headings(lines, frontmatter=False):
-    """Yield original line indexes, ignoring opted-in frontmatter and fenced code."""
+    """Yield active headings at their original line indexes."""
     fence = None
+    comment = False
     start = frontmatter_end(lines) if frontmatter else 0
     for i, ln in enumerate(lines):
         if i < start:
             continue
-        m = FENCE.match(ln)
-        if m:
-            mark = m.group(1)
-            if fence is None:
-                fence = mark[0] * len(mark)
-            elif mark.startswith(fence):
+        ln = without_initial_bom(i, ln)
+        mark = FENCE.match(ln)
+        if fence:
+            if closes_fence(ln, mark, fence):
                 fence = None
             continue
-        if fence is None and (h := HEAD.match(ln)):
-            yield i, len(h.group(1)), h.group(2)
+        if comment or re.match(r'^ {0,3}<!--', ln):
+            comment = '-->' not in ln
+            continue
+        if mark:
+            fence = mark[1]
+        elif h := HEAD.match(ln):
+            # Only whitespace-separated hashes close an ATX heading, as in "## C# ##".
+            title = re.sub(r'\s#+$', '', h[2].rstrip()).strip()
+            yield i, len(h[1]), title
 
 
-def source_lines(src, root, scope):
-    """Read a source within its owning root without transforming its contents."""
+def source_path(src, root, scope):
+    """Resolve the source before normalizing any parent steps across symlinks."""
     path = os.path.realpath(os.path.join(root, src['path'].replace('\\', '/')))
     if not inside_root(path, scope):
         raise ValueError(f'{src["path"]}: outside repo')
     if not stat.S_ISREG(os.stat(path).st_mode):
         raise ValueError(f'{src["path"]}: expected a regular file')
+    return path
+
+
+def source_lines(src, root, scope):
+    """Read a source within its owning root without transforming its contents."""
+    path = source_path(src, root, scope)
     return read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
 
 
@@ -539,14 +564,11 @@ def compact_path_links(body, source, root=None, display_root=None):
     base = owner_relative(os.path.dirname(os.path.abspath(os.path.join(owner, source.replace('\\', '/')))),
                           owner).replace(os.sep, '/')
     lines = body.split('\n')
-    # The block scanner expands tabs in container prefixes before computing spans.
-    offsets, original, expanded = [], 0, 0
-    for line in lines:
-        lead = line[:CONTAINER_LEAD.match(line).end()]
-        width = len(lead.expandtabs(4)) - len(lead)
-        offsets.append(original - expanded - width)
-        original += len(line) + 1
-        expanded += len(line) + width + 1
+    # Map spans back to the original text, including the BOM and container tabs.
+    offsets, offset = [], 0
+    for i, line in enumerate(lines):
+        offset += len(line) - len(markdown_line(i, line))
+        offsets.append(offset)
     pieces, last = [], 0
     for number, _, start, end in link_destinations(lines, spans=True):
         start, end = start + offsets[number - 1], end + offsets[number - 1]
@@ -1026,11 +1048,16 @@ def open_indent(lists):
     return lists[-1][0] if lists else 0
 
 
+def markdown_line(index, line):
+    """Normalize the prefix before scanning blocks or mapping link spans."""
+    line = without_initial_bom(index, line)
+    end = CONTAINER_LEAD.match(line).end()
+    return line[:end].expandtabs(4) + line[end:]
+
+
 def markdown_text(lines):
     """Mask inactive Markdown contexts without changing line numbers."""
-    # Expand tabs among leading container markers so block parsing only sees spaces.
-    lines = [line[:CONTAINER_LEAD.match(line).end()].expandtabs(4) + line[CONTAINER_LEAD.match(line).end():]
-             for line in lines]
+    lines = [markdown_line(i, line) for i, line in enumerate(lines)]
     blank = lambda value: re.sub(r'[^\n]', ' ', value)
     result, definitions, eligible = [], [], []
     consumed, owner = 0, (0, 0)
@@ -1119,7 +1146,7 @@ def markdown_text(lines):
         mark = LINK_FENCE.match(content)
         if fence:
             result.append(blank(ln))
-            if mark and mark[1].startswith(fence) and not content[mark.end():].strip():
+            if closes_fence(content, mark, fence):
                 fence = None
             paragraph = False
             continue
@@ -1280,8 +1307,8 @@ def reference_label(text, start, end):
     return None
 
 
-def link_problems(cfg, root=None, excluded_roots=(), scope=None):
-    """Check links in routed sources, wiki pages, and indexed pages."""
+def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None):
+    """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
     scope = scope or PhysicalPath(owner)
     excluded_roots = tuple(path if isinstance(path, PhysicalPath) else PhysicalPath(path)
@@ -1290,7 +1317,18 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None):
                for t in cfg['topics'].values() for s in t['sources']}
     wiki = cfg.get('wikiDir', 'wiki')
     router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
+    root_file = cfg.get('rootInstructions', 'AGENTS.md')
+    path = os.path.join(owner, root_file if root is None else root_file.replace('\\', '/'))
+    kernel = os.path.abspath(path)
+    # The outer root opens its configured path verbatim. On POSIX, ".."
+    # after a symlink can reach a different directory than abspath selects.
+    if root is None and os.name == 'posix' and '..' in path.split(os.sep):
+        directory = os.path.realpath(os.path.dirname(path))
+        if directory != os.path.realpath(os.path.dirname(kernel)):
+            kernel = os.path.join(directory, os.path.basename(path))
     paths = sources | {router}
+    if root_text is not None:
+        paths.add(kernel)
     bad, indexed_paths = [], set()
     indexed = cfg.get('indexed', [])
     if isinstance(indexed, list) and indexed and all(isinstance(pattern, str) for pattern in indexed):
@@ -1349,21 +1387,26 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None):
         except OSError as error:
             bad.append(Problem(f'{os.path.relpath(directory, owner).replace(os.sep, "/")}: cannot scan wiki directory: {error}', os.path.relpath(directory, owner).replace(os.sep, '/')))
     for path in sorted(paths | wiki_paths):
-        rel = os.path.relpath(path, owner).replace(os.sep, '/')
-        if not inside_root(path, scope) or not os.path.isfile(path):
+        valid_file = inside_root(path, scope) and os.path.isfile(path)
+        if not valid_file:
             if path == router:
-                bad.append(Problem(f'{rel}: router is not a file inside repo', rel))
+                role = 'router'
             elif path in wiki_paths and path not in sources:
-                bad.append(Problem(f'{rel}: wiki page is not a file inside repo', rel))
+                role = 'wiki page'
             elif root is not None and path in indexed_paths:
-                bad.append(Problem(f'{rel}: indexed page is not a file inside repo', rel))
-            continue  # Rendering retains ownership of invalid configured sources.
+                role = 'indexed page'
+            else:
+                continue  # Rendering retains ownership of invalid configured sources.
+            rel = os.path.relpath(path, owner).replace(os.sep, '/')
+            bad.append(Problem(f'{rel}: {role} is not a file inside repo', rel))
+            continue
+        rel = os.path.relpath(path, owner).replace(os.sep, '/')
         try:
-            lines = read_text(path, owner, scope=scope).split('\n')
+            text = root_text if path == kernel and root_text is not None else read_text(path, owner, scope=scope)
         except (ValueError, OSError) as error:
             bad.append(Problem(f'{rel}: {error}', rel))
             continue
-        for line, raw in link_destinations(lines):
+        for line, raw in link_destinations(text.split('\n')):
             dest = markdown_unescape(raw)
             if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', dest) or dest.startswith(('/', '\\', '#', '?')):
                 continue
@@ -1389,12 +1432,12 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
                      **{key: getattr(message, key) for key in ('file', 'line')
                         if getattr(message, key, None) is not None})
                 for message in messages]
-    bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots, scope=scope))
+    bad = []
     budgets = cfg.get('budgets', {})
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
     root_cap = budgets.get('rootInstructionsMaxBytes', 8192)
     root_result = {'path': root_file, 'bytes': None, 'cap': root_cap}
-    root_text = ''
+    root_text = None
     try:
         path = (os.path.join(owner, root_file) if root is None else
                 configured_path(root_file, owner, 'rootInstructions'))
@@ -1409,6 +1452,9 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'budget', 'file': root_file, 'message': f'{root_file} {root_size} B > {root_cap}'})
     except (ValueError, OSError) as error:
         bad.append({'kind': 'root', 'file': root_file, 'message': f'{root_file}: {error}'})
+    bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
+                                       scope=scope, root_text=root_text)) + bad
+    root_text = root_text or ''
     reference_text, topics = [root_text], []
     for name, t in cfg['topics'].items():
         qualified = namespace + name
@@ -1469,6 +1515,54 @@ def check_results(cfg, entries, detail):
                    **collect_check(mounted, root=entry.root, namespace=entry.name + '/', detail=detail))
 
 
+def first_match(query, topic, root, scope, strip_default):
+    """Keep one location, but validate every source even after a hit."""
+    match = None
+    for src in topic['sources']:
+        start, lines = section_lines(src, root, scope, strip_default)
+        if match is not None:
+            continue
+        index = next((i for i, line in enumerate(lines) if query in line), None)
+        if index is None:
+            continue
+        name = src['path'].replace('\\', '/')
+        path = os.path.join(root, name)
+        # Keep local aliases, but relpath would collapse .. before following symlinks.
+        if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
+            path = source_path(src, root, scope)
+        where = owner_relative(path, ROOT).replace(os.sep, '/')
+        title = ''
+        # Only an unsliced page can still have a frontmatter envelope.
+        for i, _, text in headings(lines, frontmatter=start == 0 and src.get('frontmatter', False)):
+            if i > index:
+                break
+            title = '  ' + text
+        match = f'{where}:{start + index + 1}{title}'
+    return match
+
+
+def find_topics(query, cfg, entries):
+    matches = []
+    for entry in [None, *entries]:
+        root = ROOT if entry is None else entry.root
+        prefix = '' if entry is None else entry.name + '/'
+        label = 'mount ' + entry.name if entry is not None else 'config'
+        try:
+            owner = cfg if entry is None else load_mount(entry)
+            scope = PhysicalPath(root)
+            for name, topic in owner['topics'].items():
+                label = prefix + name
+                match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False))
+                if match is not None:
+                    matches.append(f'{diagnostic(label)}  {diagnostic(match)}')
+        except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:
+            print(f'{diagnostic(label)}: {diagnostic(error)}', file=sys.stderr)
+            return 1
+    for match in matches:
+        print(match)
+    return 0
+
+
 def list_items(cfg, entries, namespaces):
     for name, topic in cfg['topics'].items():
         if name.split('/', 1)[0] not in namespaces or '/' not in name:
@@ -1523,6 +1617,11 @@ def main(argv):
         print(f'FAIL {diagnostic(error)}', file=sys.stdout if args == ['check'] and not as_json else sys.stderr)
         return 1
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
+    if args[0] == '--find' and '--find' not in cfg['topics']:
+        if len(args) != 2 or not args[1]:
+            print('--find requires one nonempty query', file=sys.stderr)
+            return 1
+        return find_topics(args[1], cfg, entries)
     if args == ['list']:
         sections = {'topics': [], 'notices': [], 'problems': []}
         for section, item in list_items(cfg, entries, namespaces):

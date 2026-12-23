@@ -1270,6 +1270,63 @@ class LinkCheckTests(unittest.TestCase):
         self.assertEqual((base / 'assets/wiki-ai-context.md').read_bytes(),
                          (base / 'evals/fixtures/routed/wiki/ai-context.md').read_bytes())
 
+    def test_exact_heading_preserves_literal_hashes(self):
+        source = self.cfg['topics']['guide']['sources'][0]
+        for heading in ['## C#', '## C# ##', '## C#\t###  ']:
+            for selector in ['C', 'C#']:
+                with self.subTest(heading=heading, selector=selector):
+                    source['heading'] = selector
+                    self.save_cfg()
+                    self.write('wiki/guide.md', f'{heading}\nUse dotnet test.\n## Next\n')
+                    check = self.cli('check')
+                    result = self.cli('guide')
+                    if selector == 'C':
+                        self.assertEqual((check.returncode, result.returncode), (1, 1))
+                        self.assertIn("heading 'C' found 0x", check.stdout)
+                        self.assertIn("heading 'C' found 0x", result.stderr)
+                        self.assertEqual(result.stdout, '')
+                    else:
+                        self.assertEqual((check.returncode, result.returncode), (0, 0))
+                        self.assertEqual(result.stdout,
+                                         f'<!-- wiki/guide.md § C# -->\n{heading}\nUse dotnet test.\n')
+
+    def test_initial_bom_does_not_expose_hidden_headings(self):
+        for opening, closing in [('<!--', '-->'), ('```md', '```')]:
+            with self.subTest(opening=opening):
+                self.write('wiki/guide.md', f'\ufeff{opening}\n## Selected\nDiscard.\n{closing}\n## Next\n')
+                check = self.cli('check')
+                result = self.cli('guide')
+                self.assertEqual((check.returncode, result.returncode), (1, 1))
+                self.assertIn("heading 'Selected' found 0x", check.stdout)
+                self.assertIn("heading 'Selected' found 0x", result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def test_only_initial_bom_is_ignored_and_source_is_preserved(self):
+        section = '\ufeff## Selected\n\ufeff## Literal\nBody.\n'
+        self.write('wiki/guide.md', section + '## Next\n')
+        result = self.cli('guide')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '<!-- wiki/guide.md § Selected -->\n' + section)
+
+    def test_heading_offsets_after_comments_and_literal_markers(self):
+        lines = ['<!--', '## Hidden', '-->', '## ###', '<!-- closed -->',
+                 '## C#', 'Use `<!--` to start a comment.', '## Next']
+        self.assertEqual(list(router.headings(lines)), [(3, 2, ''), (5, 2, 'C#'), (7, 2, 'Next')])
+
+    def test_inactive_headings_do_not_end_sections(self):
+        self.cfg['topics']['guide']['sources'][0]['heading'] = 'Deploy'
+        self.save_cfg()
+        for block in ['<!--\n## Old example\n-->', '```md\n```python\n## Example\n```',
+                      '  <!--\n```\n## Deploy\n-->', '~~~~\n~~~\n````\n~~~~txt\n## Deploy\n<!--\n~~~~~  ']:
+            with self.subTest(block=block):
+                section = f'## Deploy\nBefore.\n{block}\nAfter.\n'
+                self.write('wiki/guide.md', '# Guide\n' + section + '## Next\n')
+                check = self.cli('check')
+                self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+                result = self.cli('guide')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, '<!-- wiki/guide.md § Deploy -->\n' + section)
+
     def test_exact_headings_keep_existing_fence_behavior(self):
         self.assertEqual(list(router.headings(['\t~~~', '# Example', '~~~', '# After'])),
                          [(3, 1, 'After')])
