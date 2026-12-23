@@ -135,10 +135,10 @@ An indexed page must be a topic source, including a heading-selected source, or 
 
 ## Combining topics
 
-`python3 scripts/ai-context.py --dedupe a b` keeps exact sources (root, path, heading, options) in their first topic. All still validate. Single-topic output and `check` budgets stay unchanged. A local topic named `--dedupe` takes precedence.
+`python3 scripts/ai-context.py --dedupe a b` prints each identical source (root, path, heading, options) once, in its first topic. All still validate. Single-topic output and `check` budgets stay unchanged. A local topic named `--dedupe` takes precedence.
 
 `--preview --json [--dedupe] a b` reports total UTF-8 bytes and ordered paths, headings, original line ranges and omissions without bodies or `AI_CONTEXT_LOG` writes. If both `--preview` and `--json` are local topics, they load normally.
 
 ## Skills
 
-Skills can run checks and automate steps. Keep all rules in repo docs so agents can maintain the router without skills.
+Skills can run checks and automate steps. No rule may live only in a skill; this page and the kernel must suffice without one.
