@@ -131,7 +131,7 @@ An indexed page must be a topic source, including a heading-selected source, or 
 
 `"skipDirs"` (list of strings, default `[]`) skips trees such as generated output or evidence dumps. Use exact repo-relative directory paths or case-sensitive fnmatch globs as for `"unrouted"` keys. Explicit sources, root instructions and the router file still get checked. Each root’s wiki is always walked except for mounted trees, which get their own checks.
 
-CI runs `check` for structural drift. `list --json` and `check --json` keep exit status (fields in script header). Review accuracy, policy, freshness and task coverage separately.
+`check` runs in CI to catch structural drift. `list --json` and `check --json` give tools the same results and status as JSON; the script header lists the fields. Passing does not establish factual accuracy, policy compliance, freshness or complete task coverage; the targeted review above is still needed.
 
 ## Combining topics
 

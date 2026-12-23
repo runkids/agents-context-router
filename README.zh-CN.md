@@ -216,7 +216,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 一次加载多个 topic 时，可用 `python3 scripts/ai-context.py --dedupe <topic> <topic>` 让完全相同的来源只输出一次，保留首次出现的位置与来源标注。默认输出、单个 topic 的输出，以及 `check` 对每个 topic 的独立上限都不变。细节与限制见[英文说明](README.md#combining-topics-without-repeating-exact-sources)。
 
-在 topic 参数前加上 `--preview --json`，例如 `python3 scripts/ai-context.py --preview --json --dedupe a b`，即可查看完整输出的 UTF-8 字节数，以及按请求顺序列出的来源路径、标题、原文件行号范围和是否因去重而省略。预览不输出正文，也不写入 `AI_CONTEXT_LOG`。如果 `--preview` 和 `--json` 都是本地 topic 名，则按常规方式加载它们。
+在 topic 参数前加上 `--preview --json`，例如 `python3 scripts/ai-context.py --preview --json --dedupe a b`，即可查看一次请求会加载什么。`bytes` 是完整输出的 UTF-8 字节数，包含挂载路径、分隔内容和末尾换行；去掉 `--dedupe` 则会把重复的来源也计算在内。`topics` 保留请求的顺序和重复项。每个 topic 有 `name` 和 `sources`，每个来源包含显示的 `path`、指定标题时才有的 `heading`、原文件中的 `startLine` 和 `endLine`（从 1 开始计数，首尾两行都包含在内；正文为空时两者均为 null），以及表示是否因 `--dedupe` 而省略的 `omitted`。预览不输出正文，也不写入 `AI_CONTEXT_LOG`；只要有一个请求的来源失败，就不输出 JSON。如果 `--preview` 和 `--json` 都是本地 topic 名，则按常规方式加载它们。
 
 ## 已有的 router 目录树
 
