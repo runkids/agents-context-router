@@ -185,12 +185,13 @@ python3 scripts/ai-context.py check --json
 
 エラーコードやシンボルしか分からない場合、`--find E_CAPTCHA` でルーティング対象の行だけを、大文字と小文字を区別して文字列検索できます。該当するトピックごとに、最初に一致した位置と直近の見出しを `debugging  wiki/debugging.md:16  Failure codes` のように一覧順で 1 回ずつ表示します。本文は別途読み込んでください。一致しなければ出力なしで終了コード 0、ソースやマウントを読み込めなければ途中の結果を出力せず終了コード 1 になります。
 
-`list --json` と `check --json` は 1 つの JSON オブジェクトを出力し、`schemaVersion`（現在は 1）、`version`、`ok`、`topics`、`problems` を含みます。外側のルートかいずれかのマウントに問題が 1 つでもあれば `ok` は false です。`check` では、各マウントの問題はトップレベルの `problems` ではなく、その `mounts` の要素に入ります。知らない schema version は拒否してください。フィールドの追加では version 1 のまま、互換性のない変更では番号が上がります。設定を読み込みまたは検証できない場合、JSON は出力されず、メッセージが stderr に出て終了ステータスは 1 です。
+`list --json` と `check --json` は 1 つの JSON オブジェクトを出力し、`schemaVersion`（現在は 1）、`version`、`ok`、`topics`、`problems` を含みます。外側のルートかいずれかのマウントに問題が 1 つでもあれば（`--strict` では警告でも）`ok` は false です。`check` では、各マウントの問題はトップレベルの `problems` ではなく、その `mounts` の要素に入ります。知らない schema version は拒否してください。フィールドの追加では version 1 のまま、互換性のない変更では番号が上がります。設定を読み込みまたは検証できない場合、JSON は出力されず、メッセージが stderr に出て終了ステータスは 1 です。
 
-- `check` は `rootInstructions`（`path`、`bytes`、`cap`）と `mounts` を追加します。各 topic は `name`、`description`、`bytes`、`cap`、`sources`（`path`、セクション指定なら `heading` も）を持ちます。
-- `mounts` の各要素は、そのマウント先の `mount`、`root`、`rootInstructions`、`topics`、`problems` を持ちます。`root` は外側のルートからの相対パスで、その中の `file` はマウント先ルートからの相対パスです。
+- `check` は `warnings`、`rootInstructions`（`path`、`bytes`、`cap`）と `mounts` を追加します。各 topic は `name`、`description`、`bytes`、`cap`、`sources`（`path`、セクション指定なら `heading` も）を持ちます。
+- `mounts` の各要素は、そのマウント先の `mount`、`root`、`rootInstructions`、`topics`、`problems`、`warnings` を持ちます。`root` は外側のルートからの相対パスで、その中の `file` はマウント先ルートからの相対パスです。
 - `list` の topic は `name` と `description` を持ち、マウントされた topic には `mount` と `root` も付きます。`notices` はルートが存在しないマウントの `mount` と `message` です。
 - 各 problem は `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount`、`config`）と `message` を持ち、該当する場合は `topic`、`file`、`mount` も付きます。`line` は `link` の problem だけにあります。
+- 各 warning も同じ形で、`kind` は `age`、`path`、`repeat` のいずれかです。
 - ファイルや topic を読み込めない場合、`bytes` は `null` です。読み込めないマウントは `rootInstructions: null` になり、ルートを解決できなければ `root: null` にもなります。
 
 `list` は利用できるトピックを表示します。トピック名を指定すると、対応するセクションだけを元ファイルのパス付きで表示します。`check` はルーターと設定された上限を検証します。各ルートの `rootInstructions`（デフォルトは `AGENTS.md`）でも Markdown の相対リンクと画像を検査します。リンク先はそのファイルのあるディレクトリを基準に解決し、同じルート内のファイルである必要があります。ただし、外側のルートの `rootInstructions` がリポジトリ外のファイルに解決される場合、`check` はそのファイルを受け入れますが、リンクは検査しません。
@@ -211,6 +212,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 意図的にルーティングしないファイルは、理由を添えて `"unrouted"` に完全一致のパスまたは fnmatch の glob として指定します。たとえば、`"projects/*/AGENTS.md": "Agents load these scoped instructions by cwd."` は該当ファイルを検査対象から除外します。照合では大文字と小文字を区別し、キー内のバックスラッシュは `/` に正規化されます。`*`、`?`、角括弧の文字クラスは Python の fnmatch の仕様に従います。`*` は `/` をまたぐため、この例は `projects/team/api/AGENTS.md` にも一致します。`**` に特別な再帰の意味はありません。ファイルの存在に関係なく、キーは自身に一致し、同時にパターンとしても働きます。`wiki/file[1].md` は自身と `wiki/file1.md` の両方を除外します。`wiki/file1.md` を除外せずに、角括弧を文字どおり含むファイル名を除外するには、`wiki/file[[]1].md` を使います。一致しない未ルーティングのファイルがあれば、引き続き `check` は失敗します。
 
 OKF 形式の wiki では、設定ファイルのトップレベルに `"okfReservedPages": true` を書くと、予約ページの `index.md` と `log.md`（完全一致の名前、wiki 配下の任意の階層）を、孤立ページとして `check` が報告しなくなります。その中のリンクは引き続き検査されます。既定値は `false` です。
+
+`check` を失敗させない警告がほしい場合は、ルートの設定ファイルのトップレベルに `"warnings"` オブジェクトを書きます: `"warnings": {"sourceMaxAgeDays": 90, "backtickedPaths": true, "repeatedLines": true}`。キーがなければその警告は無効です。`sourceMaxAgeDays` は、指定日数より長く更新されていないルーティング先のソースファイルを警告します。clone や CI の checkout では更新日時がリセットされるため、長く使う作業コピーで役に立ちます。`backtickedPaths` は、カーネルやルーティングされたセクション内のバッククォートで囲まれたパス（`` `docs/run.md` `` など）のうち、ルートから解決してルート内を指すのに存在しないものを警告します。パスとみなすのは、空白、glob 文字、`<`、`#`、`:` を含まず、絶対パスでも `~` 始まりでもなく、`.md` か `/` で終わるか、`/` を含み拡張子を持つものだけです。`/` で終わるものはディレクトリでなければなりません。`repeatedLines` は、カーネルとルーティングされたソースのうち 2 つ以上のファイルに現れる 30 文字以上の行を警告します。大文字小文字、空白、リスト記号は無視します。重複は物理ファイル単位で数えるため、1 つのファイルを 2 つの topic に（ファイル全体でも見出し単位でも）ルーティングしても、シンボリックリンクやハードリンク経由で参照しても重複にはならず、ソースとしてルーティングされたカーネルも 1 つのファイルとして数えます。`stripFrontmatter` で取り除かない限り、frontmatter の行も比較されます。`#` の見出し、`|` で始まる行、`=`・`-`・`*`・`_` と空白だけの行（Setext の下線や区切り線）、コードフェンスは対象外なので、Setext 見出しの本文や `|` のない表の行は重複として報告されることがあります。`check` はこれらをそのルートの `FAIL` 行の後に `WARN` 行として出力し、終了ステータスは 0 のままです。最後の要約は `ok, 2 warning(s)` や `1 problem(s), 2 warning(s)` のようになります。`check --strict` では警告が 1 つでもあれば 1 で終了し、問題がなければ要約は `2 warning(s)` だけです。マウントがある場合、最終行に警告の合計が付きます（例: `1 root(s) failed, 2 warning(s)`）。各マウントは自身の設定の `warnings` を使います。
 
 生成物や証跡のダンプなど、指示を含まない大きなツリーは `"skipDirs": ["projects/*/artifacts"]`（デフォルト `[]`）で `check` の走査対象から外せます。各要素はリポジトリ相対のディレクトリの完全一致パス、または大文字と小文字を区別する fnmatch の glob で、`"unrouted"` のキーと同じように照合されます（`*` は `/` をまたぎます）。一致したディレクトリには `check` が入らないため、トピックのソース、ルートの指示ファイル、明示したルーター索引でない限り、その中のページは孤立、indexed、リンクの検査対象になりません。各所有ルートの wiki は走査されますが、マウントのツリーは外側の走査から除外され、独自に検査されます。
 
