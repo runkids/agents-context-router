@@ -216,6 +216,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 一次載入多個 topic 時，可用 `python3 scripts/ai-context.py --dedupe <topic> <topic>` 讓完全相同的來源只輸出一次，保留第一次出現的位置與來源標示。預設輸出、單一 topic 的輸出，以及 `check` 對每個 topic 的獨立上限都不變。細節與限制見[英文說明](README.md#combining-topics-without-repeating-exact-sources)。
 
+在 topic 參數前加上 `--preview --json`，例如 `python3 scripts/ai-context.py --preview --json --dedupe a b`，即可查看一次請求會載入什麼。`bytes` 是完整輸出的 UTF-8 位元組數，包含掛載路徑、分隔內容和結尾換行；拿掉 `--dedupe` 則會把重複的來源也計算在內。`topics` 保留請求的順序與重複項目。每個 topic 有 `name` 和 `sources`，每個來源包含顯示的 `path`、指定標題時才有的 `heading`、原始檔案中的 `startLine` 和 `endLine`（從 1 開始計數，頭尾兩行都包含在內；內文為空時兩者皆為 null），以及表示是否因 `--dedupe` 而省略的 `omitted`。預覽不輸出內文，也不寫入 `AI_CONTEXT_LOG`；只要有一個請求的來源失敗，就不輸出 JSON。如果 `--preview` 和 `--json` 都是本機 topic 名稱，則照常載入這兩個 topic。
+
 ## 既有的 router 目錄樹
 
 要使用專案內已存在的獨立 router，請在選取的外層設定中加入此欄位：

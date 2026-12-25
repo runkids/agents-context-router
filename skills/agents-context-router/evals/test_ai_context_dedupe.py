@@ -91,7 +91,7 @@ class DedupeTests(mounts.MountFixture):
         outside.write_text('SECRET', encoding='utf-8')
         for replacement in ['symlink', 'directory']:
             self.write('wiki/guide.md', '# Guide\nLocal.\n')
-            real_section, calls = router.section, []
+            real_section, calls = router.section_lines, []
             def change(*args, **kwargs):
                 calls.append(1)
                 if len(calls) == 2:
@@ -101,7 +101,7 @@ class DedupeTests(mounts.MountFixture):
                     else:
                         path.mkdir()
                 return real_section(*args, **kwargs)
-            with patch.object(router, 'section', side_effect=change):
+            with patch.object(router, 'section_lines', side_effect=change):
                 code, out, err = self.call_main('--dedupe', 'guide', 'second')
             self.assertEqual((code, out), (1, ''))
             self.assertNotIn('SECRET', err)

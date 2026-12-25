@@ -216,6 +216,8 @@ OKF 形式の wiki では、設定ファイルのトップレベルに `"okfRese
 
 複数のトピックを一度に読み込むときは、`python3 scripts/ai-context.py --dedupe <topic> <topic>` で完全に同一のソースを 1 回だけ出力できます。最初に現れた位置とソースのマーカーは維持されます。通常の出力、単一トピックの出力、`check` によるトピックごとの上限は変わりません。詳細と制限は[英語版の説明](README.md#combining-topics-without-repeating-exact-sources)を参照してください。
 
+トピック引数の前に `--preview --json` を付けると（例：`python3 scripts/ai-context.py --preview --json --dedupe a b`）、実際に読み込む前にその内容を確認できます。`bytes` は、マウント先のパス、区切り、末尾の改行を含む出力全体の UTF-8 バイト数です。`--dedupe` を外すと、重複するソースも数えます。`topics` は指定した順序と繰り返しをそのまま保ちます。各トピックは `name` と `sources` を持ち、各ソースには表示用の `path`、見出しを指定した場合の `heading`、元ファイルでの行範囲を示す `startLine` と `endLine`（1 から数え、両端の行を含む。本文が空ならどちらも null）、`--dedupe` で省かれたかどうかを示す `omitted` が入ります。プレビューは本文を出力せず、`AI_CONTEXT_LOG` にも書き込みません。指定したソースが 1 つでも失敗すれば、JSON は出力しません。ただし、`--preview` と `--json` が両方ともローカルのトピック名なら、どちらも通常どおり読み込みます。
+
 ## 既存のルーターツリー
 
 プロジェクト内にある独立したルーターを利用するには、選択中の外側の設定に次のフィールドを追加します。

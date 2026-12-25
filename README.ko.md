@@ -216,6 +216,8 @@ OKF 형식 wiki에서는 설정 파일 최상위에 `"okfReservedPages": true`�
 
 여러 topic을 한 번에 불러올 때 `python3 scripts/ai-context.py --dedupe <topic> <topic>`을 사용하면 완전히 동일한 소스를 한 번만 출력합니다. 처음 나온 위치와 소스 표시는 그대로 유지됩니다. 기본 출력, 단일 topic 출력, `check`의 topic별 한도는 바뀌지 않습니다. 자세한 내용과 제한은 [영문 설명](README.md#combining-topics-without-repeating-exact-sources)을 참고하세요.
 
+topic 인수 앞에 `--preview --json`을 붙이면(예: `python3 scripts/ai-context.py --preview --json --dedupe a b`) 요청이 무엇을 불러올지 미리 확인할 수 있습니다. `bytes`는 마운트된 경로, 구분자, 마지막 줄바꿈을 포함한 전체 출력의 UTF-8 바이트 수입니다. `--dedupe`를 빼면 중복된 소스도 함께 셉니다. `topics`는 요청한 순서와 반복을 그대로 유지합니다. 각 topic에는 `name`과 `sources`가 있고, 각 소스에는 표시되는 `path`, 제목을 지정한 경우의 `heading`, 원본 파일의 줄 범위인 `startLine`과 `endLine`(1부터 세며 양 끝 줄을 포함하고, 본문이 비어 있으면 둘 다 null), `--dedupe`로 생략되었는지를 나타내는 `omitted`가 있습니다. 미리보기는 본문을 출력하거나 `AI_CONTEXT_LOG`에 기록하지 않으며, 요청한 소스가 하나라도 실패하면 JSON을 출력하지 않습니다. 단, `--preview`와 `--json`이 모두 로컬 topic 이름이면 두 topic을 평소처럼 불러옵니다.
+
 ## 기존 router 트리
 
 프로젝트 안에 이미 있는 독립 router를 사용하려면 선택한 바깥쪽 설정에 다음 필드를 추가하세요.
