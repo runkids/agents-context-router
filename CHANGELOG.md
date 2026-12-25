@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.0](https://github.com/runkids/agents-context-router/compare/v0.7.0...v0.8.0) (2026-12-25)
+
+
+### Features
+
+* add a DeepSeek Harness bundle for the skill ([#38](https://github.com/runkids/agents-context-router/issues/38)) ([f342571](https://github.com/runkids/agents-context-router/commit/f3425715f77ea6ab5bae2b14e0b4aad2a567a354)), closes [#37](https://github.com/runkids/agents-context-router/issues/37)
+* add a native Oh My Pi plugin catalog ([#34](https://github.com/runkids/agents-context-router/issues/34)) ([2ceb6ce](https://github.com/runkids/agents-context-router/commit/2ceb6cefced2a241e7491aa79d7f735ac3e619c8)), closes [#33](https://github.com/runkids/agents-context-router/issues/33)
+* add an OpenCode plugin that registers the skill ([#36](https://github.com/runkids/agents-context-router/issues/36)) ([36393fd](https://github.com/runkids/agents-context-router/commit/36393fd4c254a842ec0c08a1738b341f09c28386)), closes [#35](https://github.com/runkids/agents-context-router/issues/35)
+* add an opt-in AI_CONTEXT_LOG record of topic loads ([#43](https://github.com/runkids/agents-context-router/issues/43)) ([534d839](https://github.com/runkids/agents-context-router/commit/534d8392cf8f46d8fba0b85ecc2cc56c032b0fd3)), closes [#42](https://github.com/runkids/agents-context-router/issues/42)
+* **check:** add opt-in warnings for old sources, dead backticked paths and repeated lines ([#44](https://github.com/runkids/agents-context-router/issues/44)) ([863d19f](https://github.com/runkids/agents-context-router/commit/863d19ffba96b4cc0c93ecfbcc82b9cc3ee7b2b2)), closes [#41](https://github.com/runkids/agents-context-router/issues/41)
+* find topics by searching their routed sections ([#51](https://github.com/runkids/agents-context-router/issues/51)) ([c710420](https://github.com/runkids/agents-context-router/commit/c7104208174c394aac6c9b6f7cd6417a99405500)), closes [#47](https://github.com/runkids/agents-context-router/issues/47)
+* preview source ranges and combined bytes before loading topics ([#52](https://github.com/runkids/agents-context-router/issues/52)) ([1a5465c](https://github.com/runkids/agents-context-router/commit/1a5465c757f72e96016b9922f17141d4331dfe5b)), closes [#48](https://github.com/runkids/agents-context-router/issues/48)
+
+
+### Bug Fixes
+
+* **check:** validate relative Markdown links in root instructions ([#50](https://github.com/runkids/agents-context-router/issues/50)) ([2fde338](https://github.com/runkids/agents-context-router/commit/2fde3385596b85c2ce02e954987bdca766b685ee)), closes [#46](https://github.com/runkids/agents-context-router/issues/46)
+* keep literal hashes and ignore inactive headings when selecting sections ([#49](https://github.com/runkids/agents-context-router/issues/49)) ([6695e3b](https://github.com/runkids/agents-context-router/commit/6695e3bfb80e3391bc9bbd22360061877d05c0cb)), closes [#45](https://github.com/runkids/agents-context-router/issues/45)
+
 ## [0.7.0](https://github.com/runkids/agents-context-router/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
