@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Print only the doc sections a task needs.
 
-usage: ai-context.py list [--json] | [--dedupe] <topic> [<topic>...] | check [--json] [--strict] | --version
+usage: ai-context.py list [--json] | check [--json] [--strict] | --version
+       ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
 usage: ai-context.py --find <text>
 Search routed lines for a case-sensitive literal and print the first location
@@ -23,6 +24,12 @@ mount, file is relative to that mount's root, and the mount's root is relative
 to the outer root.
 New fields keep schemaVersion 1; a breaking change bumps it, so refuse unknown
 values. A config that cannot load or validate prints no JSON (stderr, status 1).
+
+--preview --json reports the load's total UTF-8 bytes (including native newlines)
+and ordered topics [{name, sources: [{path, heading?, startLine, endLine, omitted}]}].
+Lines are one-based and inclusive in the original file, null for an empty body.
+Preview validates even omitted sources and never writes AI_CONTEXT_LOG.
+If both --preview and --json are local topics, the pair loads them normally.
 
 Topics live in wiki/ai-context.json. A source is a whole file or one exact
 heading (the section runs to the next heading of the same or higher level).
@@ -596,7 +603,7 @@ def compact_path_links(body, source, root=None, display_root=None):
     return ''.join(pieces)
 
 
-def render(cfg, name, root=None, display_root=None, scope=None, seen=None):
+def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     out, current = [], set()
     for s in cfg['topics'][name]['sources']:
@@ -604,16 +611,25 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None):
         if display_root is not None:
             where = os.path.relpath(os.path.join(ROOT if root is None else root,
                                                where.replace('\\', '/')), display_root).replace(os.sep, '/')
-        where += f' § {s["heading"]}' if 'heading' in s else ''
-        body = section(s, root=root, scope=scope,
-                       strip_default=cfg.get('stripFrontmatter', False))  # validate even when omitted
-        if cfg.get('compactPathLinks', False):
-            body = compact_path_links(body, s['path'], root=root, display_root=display_root)
+        # Validate even omitted sources. Use the same read for text and original line numbers.
+        start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
+        body = '\n'.join(lines).strip()
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
         key = (ROOT if root is None else root, json.dumps(s, sort_keys=True))
         current.add(key)
-        if seen is None or key not in seen:
+        omitted = seen is not None and key in seen
+        if sources is not None:
+            first = next((i for i, line in enumerate(lines, start + 1) if line.strip()), None)
+            source = {'path': where, 'startLine': first, 'endLine': first + body.count('\n') if body else None,
+                      'omitted': omitted}
+            if 'heading' in s:
+                source['heading'] = s['heading']
+            sources.append(source)
+        if cfg.get('compactPathLinks', False):
+            body = compact_path_links(body, s['path'], root=root, display_root=display_root)
+        if not omitted:
+            where += f' § {s["heading"]}' if 'heading' in s else ''
             out.append(f'<!-- {where} -->\n{body}')
     if seen is not None:
         seen.update(current)
@@ -1725,6 +1741,12 @@ def main(argv):
             summary = f'{failed} root(s) failed' if failed else 'ok'
             print(summary + (f', {warning_count} warning(s)' if warning_count else ''))
         return int(bool(failed))
+    preview = args[:2] == ['--preview', '--json'] and not all(arg in cfg['topics'] for arg in args[:2])
+    if preview:
+        args = args[2:]
+        if not args:
+            print('--preview --json requires at least one topic', file=sys.stderr)
+            return 1
     # A local topic literally named --dedupe keeps priority over the option.
     dedupe = args[0] == '--dedupe' and '--dedupe' not in cfg['topics']
     if dedupe:
@@ -1750,17 +1772,26 @@ def main(argv):
         except (OSError, ValueError) as error:
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)
             return 1
-    rendered, seen = [], set() if dedupe else None
+    rendered, topics, seen = [], [], set() if dedupe else None
     for requested, owner_cfg, topic, owner_root in selected:
         try:
-            body = render(owner_cfg, topic, root=owner_root,
+            sources = [] if preview else None
+            body = render(owner_cfg, topic, root=owner_root, sources=sources,
                           display_root=ROOT if owner_root is not None else None, seen=seen)
             rendered.append((requested, body))
+            if preview:
+                topics.append({'name': requested, 'sources': sources})
         except (OSError, ValueError) as error:
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)
             return 1
-    log_loads(rendered)
-    print('\n\n'.join(body for _, body in rendered if body or not dedupe))
+    output = '\n\n'.join(body for _, body in rendered if body or not dedupe) + '\n'
+    if preview:
+        size = len(output.replace('\n', os.linesep).encode('utf-8'))
+        print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=True, bytes=size,
+                              topics=topics, problems=[]), indent=2))
+    else:
+        log_loads(rendered)
+        sys.stdout.write(output)
     return 0
 
 

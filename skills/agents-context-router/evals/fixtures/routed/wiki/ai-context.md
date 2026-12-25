@@ -123,11 +123,11 @@ Top-level `"okfReservedPages": true` exempts OKF `index.md`/`log.md` at any dept
   - every history file is indexed in `wiki/README.md`;
   - every nested `AGENTS.md` is loaded by some topic.
 
-  A deliberate exception goes under `"unrouted"` in the JSON, with a reason, including scoped instructions agents already load by cwd. Keys accept exact paths or case-sensitive fnmatch globs; backslashes normalize to `/`. For example, `"projects/*/AGENTS.md"` also matches `projects/team/api/AGENTS.md`: `*` crosses `/`; `**` is not recursive. `?` and bracket classes also work. Keys match literally and as patterns, existing or not: `wiki/file[1].md` exempts both itself and `wiki/file1.md`. Use `wiki/file[[]1].md` to exempt the literal bracketed filename without also exempting `wiki/file1.md`. Unmatched orphans still fail.
+  A deliberate exception goes under `"unrouted"` in the JSON, with a reason, including scoped instructions agents already load by cwd. Keys accept exact paths or case-sensitive fnmatch globs; backslashes normalize to `/`. For example, `"projects/*/AGENTS.md"` also matches `projects/team/api/AGENTS.md`: `*` crosses `/`; `**` is not recursive. `?` and bracket classes also work. Keys match literally and as patterns, existing or not: `wiki/file[1].md` exempts both itself and `wiki/file1.md`. Use `wiki/file[[]1].md` to exempt only the literal bracketed filename. Unmatched orphans still fail.
 
 Optional `"indexed"` patterns (default `[]`) check discovery of `.md` pages across repo directories, including hidden, dependency and build ones but not `.git`, for example `"indexed": ["projects/*/*-runbook.md"]`. Directory symlinks are not followed; patterns and references use real repo-relative paths, and files in real directories are inspected once without alias traversal. Use forward slashes. Python `fnmatch` lets `*` cross `/`; matching is case-sensitive on POSIX and follows platform normalization on Windows.
 
-An indexed page must be a topic source, including a heading-selected one, or have its full repo-relative path named in root instructions, the configured router file, or a topic's successfully rendered text. Only selected sections count, and a basename or relative link without the full string does not. Fix a failure by naming the path in a topic page, routing it as a source, or listing an exact path or matching case-sensitive glob under `"unrouted"` with a nonblank string reason. If multiple exceptions match, any nonblank string reason exempts the page from the indexed check. Blank or non-string reasons still exempt orphans, but do not satisfy an indexed check. These references do not exempt pages from the existing wiki, history, or nested-instructions rules.
+An indexed page must be a topic source, including a heading-selected one, or have its full repo-relative path named in root instructions, the configured router file, or a topic's successfully rendered text. Only selected sections count, and a basename or relative link without the full string does not. Fix a failure by naming the path in a topic page, routing it as a source, or listing an exact path or matching case-sensitive glob under `"unrouted"` with a nonblank string reason. If multiple exceptions match, one nonblank string reason is enough. Blank or non-string reasons still exempt orphans, but do not satisfy an indexed check. These references do not exempt pages from the existing wiki, history, or nested-instructions rules.
 
 `"skipDirs"` (list of strings, default `[]`) skips trees such as generated output or evidence dumps. Use exact repo-relative directory paths or case-sensitive fnmatch globs as for `"unrouted"` keys. Explicit sources, root instructions and the router file still get checked. Each root’s wiki is always walked except for mounted trees, which get their own checks.
 
@@ -135,8 +135,10 @@ An indexed page must be a topic source, including a heading-selected one, or hav
 
 ## Combining topics
 
-`python3 scripts/ai-context.py --dedupe a b` prints each identical source entry (same root, path, heading and options) once, under its first topic. Every source is still validated; single-topic output and `check` budgets are unchanged. A local topic named `--dedupe` takes precedence.
+`python3 scripts/ai-context.py --dedupe a b` prints each identical source (root, path, heading, options) once, in its first topic. All still validate. Single-topic output and `check` budgets stay unchanged. A local topic named `--dedupe` takes precedence.
+
+`--preview --json [--dedupe] a b` reports total UTF-8 bytes and ordered paths, headings, original line ranges and omissions without bodies or `AI_CONTEXT_LOG` writes. If both `--preview` and `--json` are local topics, they load normally.
 
 ## Skills
 
-Skills are workflow adapters. They may call `ai-context.py`, run checks and shorten steps, but no rule may live only in a skill. With no skill installed, this page and the kernel must still be enough.
+Skills can run checks and automate steps. No rule may live only in a skill; this page and the kernel must suffice without one.
