@@ -21,7 +21,9 @@ class ShippedManualTests(unittest.TestCase):
         self.config['topics'] = {name: topic for name, topic in self.config['topics'].items()
                                  if name.startswith('ai-context')}
         self.config['unrouted'] = {}
-        self.config['warnings'] = {'backtickedPaths': True, 'repeatedLines': True}
+        self.config['warnings'] = dict.fromkeys(
+            ['backtickedPaths', 'repeatedLines', 'shadowedInstructions', 'importedFiles',
+             'unknownKeys', 'routerTopics'], True)
         write_fixture(self.root, 'AGENTS.md', self.asset('AGENTS.kernel.md'))
         write_fixture(self.root, 'README.md', '# Project\n')
         write_fixture(self.root, 'scripts/ai-context.py', '')
