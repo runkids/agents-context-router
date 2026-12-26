@@ -49,7 +49,7 @@
 加入 repo 裡的 Codex plugin marketplace，再開啟 `/plugins` 安裝 **agents-context-router**：
 
 ```bash
-codex plugin marketplace add runkids/agents-context-router --sparse .agents/plugins
+codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
@@ -162,7 +162,7 @@ npx skills add runkids/agents-context-router
 
 套件、原生 plugin、skill 與附帶的 router 共用同一版本。正式版本會有 Git tag 與[發行說明](https://github.com/runkids/agents-context-router/releases)。貢獻與發布流程請參閱[發版指南](docs/releasing.md)。
 
-複製到專案的 router 會保留來源版本，可用 `python3 scripts/ai-context.py --version` 查詢；更新 skill 不會替換既有副本。
+複製到專案的 router 會保留來源版本，可用 `python3 scripts/ai-context.py --version` 查詢；更新 skill 不會替換既有副本。`--help` 會列出指令與選項。
 
 ## 使用方式
 

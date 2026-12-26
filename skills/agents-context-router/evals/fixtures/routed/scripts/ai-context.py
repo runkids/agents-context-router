@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print only the doc sections a task needs.
 
-usage: ai-context.py list [--json] | check [--json] [--strict] | --version
+usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
        ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
 usage: ai-context.py --find <text>
@@ -156,7 +156,10 @@ class PhysicalPath:
         self.identity = None
 
     def contains(self, path, allow_root=False):
-        path = os.path.normcase(os.path.realpath(path))
+        return self.contains_resolved(os.path.normcase(os.path.realpath(path)), allow_root)
+
+    def contains_resolved(self, path, allow_root=False):
+        """Compare a path the caller already resolved, so several roots can share one realpath."""
         try:
             if os.path.commonpath([path, self.path]) == self.path:
                 return allow_root or path != self.path
@@ -195,7 +198,14 @@ def read_text(path, root=None, outside='outside repo', scope=None):
 
 
 def excluded_path(path, excluded_roots):
-    return any(inside_root(path, owner, allow_root=True) for owner in excluded_roots)
+    """Whether any excluded PhysicalPath contains path, resolving path only once."""
+    if not excluded_roots:
+        return False
+    try:
+        resolved = os.path.normcase(os.path.realpath(path))
+        return any(owner.contains_resolved(resolved, allow_root=True) for owner in excluded_roots)
+    except (OSError, ValueError):
+        return False
 
 
 def owner_relative(path, owner, preserve_name=False):
@@ -692,6 +702,11 @@ def skip_patterns(cfg):
     return [p.replace('\\', '/').rstrip('/') for p in value]
 
 
+def plain_path(path):
+    """A configured path without backslashes, "./" or a trailing slash."""
+    return posixpath.normpath(path.replace('\\', '/'))
+
+
 def wiki_path(rel, wiki, traversing=False, root=None):
     """Wiki membership, optionally including ancestors needed for traversal."""
     if root is not None:
@@ -782,6 +797,10 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
     reference_text += '\n' + router_text
     if root is not None:
         router = inventory_name(router, owner)
+    else:
+        # Compare spellings such as "wiki/" and "./wiki" as the paths os.walk reports.
+        wiki, history, router, root_file = map(plain_path, (wiki, history, router, root_file))
+        routed = {plain_path(path) for path in routed}
     bad = []
     skip = {'.git', 'node_modules', 'dist', 'build', 'vendor', '.venv', 'target'}
     prefixes = indexed_prefixes(indexed)
@@ -1374,6 +1393,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     sources = {os.path.abspath(os.path.join(owner, s['path'].replace('\\', '/')))
                for t in cfg['topics'].values() for s in t['sources']}
     wiki = cfg.get('wikiDir', 'wiki')
+    skip_wiki = plain_path(wiki) if root is None else wiki
     router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
     path = os.path.join(owner, root_file if root is None else root_file.replace('\\', '/'))
@@ -1401,14 +1421,14 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                     rel = child_dir(base, name)
                     if (name.endswith('.md') and any(fnmatch.fnmatch(rel, pattern) for pattern in indexed)
                             and not excluded_path(os.path.join(directory, name), excluded_roots)
-                            and not skipped_dir(rel, skip_dirs, wiki, root=root)):
+                            and not skipped_dir(rel, skip_dirs, skip_wiki, root=root)):
                         bad.append(Problem(f'{rel}: indexed page is not a file inside repo', rel))
             dirs[:] = [name for name in dirs if name != '.git' and
                        not excluded_path(os.path.join(directory, name), excluded_roots) and
                        (root is None or inside_root(os.path.join(directory, name), scope, allow_root=True)) and
                        may_hold_indexed(child_dir(base, name), prefixes) and
-                       not skipped_dir(child_dir(base, name), skip_dirs, wiki, traversing=True, root=root)]
-            if base != '.' and skipped_dir(base, skip_dirs, wiki, root=root):
+                       not skipped_dir(child_dir(base, name), skip_dirs, skip_wiki, traversing=True, root=root)]
+            if base != '.' and skipped_dir(base, skip_dirs, skip_wiki, root=root):
                 continue
             for name in files:
                 if not name.endswith('.md'):
@@ -1723,6 +1743,30 @@ def log_loads(rendered):
         print(f'cannot write AI_CONTEXT_LOG: {diagnostic(error)}', file=sys.stderr)
 
 
+USAGE = """usage: ai-context.py [<command> | [<options>] <topic> [<topic>...]]
+
+Print only the doc sections a task needs.
+
+commands:
+  list [--json]              list topics and descriptions (the default)
+  check [--json] [--strict]  check topics, links, budgets and orphans; --strict also fails on warnings
+  --find <text>              print the first routed line per topic that contains the text
+  --version                  print the version of this copy
+  -h, --help                 print this help
+
+options for loading topics:
+  --dedupe                   print a source shared by several topics only once
+  --preview --json           print source line ranges and total bytes instead of the text"""
+
+
+def local_topic(name):
+    """Whether the config, if it loads at all, has this topic."""
+    try:
+        return name in read_cfg()['topics']
+    except (SystemExit, ValueError, TypeError, LookupError):
+        return False
+
+
 def main(argv):
     sys.stdout.reconfigure(encoding='utf-8')  # section markers and CJK pages break cp1252/cp950 consoles on Windows
     sys.stderr.reconfigure(encoding='utf-8')  # error messages can carry non-ASCII paths
@@ -1735,6 +1779,9 @@ def main(argv):
         args = args[:1]
     if args == ['--version']:
         print(f'agents-context-router {VERSION}')
+        return 0
+    if args in (['--help'], ['-h']) and not local_topic(args[0]):
+        print(USAGE)
         return 0
     try:
         cfg = read_cfg()
