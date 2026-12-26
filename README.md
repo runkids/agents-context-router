@@ -49,7 +49,7 @@ In a Claude Code session:
 Add the repository's Codex plugin marketplace, then open `/plugins` and install **agents-context-router**:
 
 ```bash
-codex plugin marketplace add runkids/agents-context-router --sparse .agents/plugins
+codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
@@ -162,7 +162,7 @@ npx skills add runkids/agents-context-router
 
 The package, native plugins, skill and bundled router share one version. Published versions have Git tags and [release notes](https://github.com/runkids/agents-context-router/releases). Read the [release guide](docs/releasing.md) for contribution and release policy.
 
-Copied routers retain their source version. Run `python3 scripts/ai-context.py --version` to identify it; updating the skill does not replace existing copies.
+Copied routers retain their source version. Run `python3 scripts/ai-context.py --version` to identify it; updating the skill does not replace existing copies. `--help` lists the commands and options.
 
 ## Use it
 
