@@ -26,7 +26,7 @@ Each item below is a trap that makes a split lose content or route agents to the
 
 10. **Prefer exact headings to line ranges.** Line numbers break on every edit. A heading reference survives edits, and the script **fails closed** when the heading is missing or appears twice. Duplicate headings such as "Usage" in two sections of one page would otherwise load the wrong text without any warning.
 
-11. **Ignore headings inside code fences.** A shell comment like `# install deps` inside a fence looks like an H1. A naive parser ends the section there or matches it. The bundled script tracks both ``` and ~~~ fences.
+11. **Ignore headings inside code fences.** A shell comment like `# install deps` inside a fence looks like an H1. A naive parser ends the section there or matches it. The bundled script tracks both ``` and ~~~ fences, including fences inside list items, and also ignores `#` lines in HTML blocks and comments, lists and quotes. Only `#` headings count: an underlined (Setext) heading cannot be selected and does not end a section.
 
 12. **A section ends at the next heading of the same or higher level.** So pulling `## Read-only` includes its `###` children and stops at the next `##`. Structure pages so each heading you reference is a self-contained unit.
 

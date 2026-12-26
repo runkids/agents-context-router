@@ -23,7 +23,7 @@ mount's problems in its mounts entry, not in top-level problems. Inside a
 mount, file is relative to that mount's root, and the mount's root is relative
 to the outer root.
 New fields keep schemaVersion 1; a breaking change bumps it, so refuse unknown
-values. A config that cannot load or validate prints no JSON (stderr, status 1).
+values. A config that cannot load or validate prints no JSON (one line on stderr, status 1).
 
 --preview --json reports the load's total UTF-8 bytes (including native newlines)
 and ordered topics [{name, sources: [{path, heading?, startLine, endLine, omitted}]}].
@@ -33,6 +33,8 @@ If both --preview and --json are local topics, the pair loads them normally.
 
 Topics live in wiki/ai-context.json. A source is a whole file or one exact
 heading (the section runs to the next heading of the same or higher level).
+Only # headings outside lists, quotes, code and HTML blocks count; underlined
+(Setext) headings neither match nor end a section.
 List uses the first source's frontmatter description when the topic omits one.
 A source may set "frontmatter": true to exclude a closed opening YAML-style
 envelope from heading discovery; whole-file output and default behavior stay unchanged.
@@ -87,8 +89,7 @@ def script_root():
 
 ROOT = os.path.realpath(os.environ.get('AI_CONTEXT_ROOT') or script_root())
 CFG_PATH = os.path.realpath(os.environ.get('AI_CONTEXT_CONFIG') or os.path.join(ROOT, 'wiki', 'ai-context.json'))
-HEAD = re.compile(r'^(#{1,6})(\s.+)')
-FENCE = re.compile(r'^\s{0,3}(`{3,}|~{3,})')
+HEAD = re.compile(r'^ {0,3}(#{1,6})(\s.*)?$')
 LINK_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 BLOCK_HTML = re.compile(r'^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|/?>|$)', re.I)
 THEMATIC = re.compile(r' {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})')
@@ -115,6 +116,19 @@ def load_cfg(path=None, root=None):
         sys.exit(f'missing {CFG_PATH}; copy this script to <repo>/scripts/ and create wiki/ai-context.json, or set AI_CONTEXT_ROOT and AI_CONTEXT_CONFIG for a shared installation')
     return json.loads(read_text(CFG_PATH if path is None else path, root,
                                 f'config {path}: outside root {root}'))
+
+
+def read_cfg(path=None, root=None):
+    """Load a config; a failure names the file and the reason."""
+    where = f'config {CFG_PATH if path is None else path}'
+    try:
+        return load_cfg(path, root)
+    except UnicodeError as error:
+        raise ValueError(f'{where}: invalid UTF-8: {error}') from error
+    except json.JSONDecodeError as error:
+        raise ValueError(f'{where}: invalid JSON: {error}') from error
+    except OSError as error:
+        raise ValueError(f'{where}: {error}') from error
 
 
 def inside_root(path, root, allow_root=False):
@@ -335,6 +349,49 @@ def validate_defaults(cfg):
             raise ValueError(f'{field}: expected a boolean')
 
 
+def validate_topic_shape(cfg, name):
+    """Reject only topic shapes that cannot render."""
+    topic, field = cfg['topics'][name], f'config {CFG_PATH}: topics.{name}'
+    if not isinstance(topic, dict):
+        raise ValueError(f'{field}: expected an object')
+    if not isinstance(topic.get('sources'), list):
+        raise ValueError(f'{field}.sources: expected a list')
+    for source in topic['sources']:
+        if not isinstance(source, dict):
+            raise ValueError(f'{field}.sources: expected source objects')
+        if not isinstance(source.get('path'), str):
+            raise ValueError(f'{field}.sources.path: expected a string')
+
+
+def validate_outer_shape(cfg, check=False):
+    """Reject only outer shapes that would crash; validate_mounted_cfg is stricter.
+
+    list and topic loads do not read the check-only fields, so they keep working with them.
+    """
+    where = f'config {CFG_PATH}: '
+    if not isinstance(cfg, dict):
+        raise ValueError(where + 'expected an object')
+    if not isinstance(cfg.get('topics'), dict):
+        raise ValueError(where + 'topics: expected an object')
+    if not check:
+        return
+    for field in ('budgets', 'unrouted'):
+        if not isinstance(cfg.get(field, {}), dict):
+            raise ValueError(f'{where}{field}: expected an object')
+    for field in ('rootInstructions', 'wikiDir', 'historyDir', 'routerFile'):
+        if not isinstance(cfg.get(field, ''), str):
+            raise ValueError(f'{where}{field}: expected a string')
+    budgets = cfg.get('budgets', {})
+    caps = [('budgets.' + field, budgets.get(field, 0))
+            for field in ('rootInstructionsMaxBytes', 'defaultTopicMaxBytes')]
+    for name, topic in cfg['topics'].items():
+        validate_topic_shape(cfg, name)
+        caps.append((f'topics.{name}.maxBytes', topic.get('maxBytes', 0)))
+    for field, value in caps:
+        if not isinstance(value, (int, float)):
+            raise ValueError(f'{where}{field}: expected a number')
+
+
 def validate_mounted_cfg(cfg, root):
     """Validate only shapes used by this router; leave legacy outer configs alone."""
     if not isinstance(cfg, dict):
@@ -409,11 +466,7 @@ def load_mount(entry):
         path = configured_path(entry.config_path, entry.root, 'config')
         if not stat.S_ISREG(os.stat(path).st_mode):
             raise ValueError(f'config {path}: expected a regular file')
-        cfg = load_cfg(path, root=entry.root)
-    except UnicodeError as error:
-        raise ValueError(f'config {entry.config_path}: invalid UTF-8: {error}') from error
-    except json.JSONDecodeError as error:
-        raise ValueError(f'config {entry.config_path}: invalid JSON: {error}') from error
+        cfg = read_cfg(path, root=entry.root)
     except OSError as error:
         raise ValueError(f'config {entry.config_path}: {error}') from error
     validate_mounted_cfg(cfg, entry.root)
@@ -472,9 +525,9 @@ def page_description(lines):
 
 
 def topic_description(topic, root):
-    if 'description' in topic:
-        return topic['description']
     try:
+        if 'description' in topic:
+            return topic['description']
         return page_description(source_lines(topic['sources'][0], root, PhysicalPath(root)))
     except (OSError, ValueError, TypeError, LookupError, AttributeError):
         return ''
@@ -490,28 +543,12 @@ def closes_fence(line, mark, fence):
 
 
 def headings(lines, frontmatter=False):
-    """Yield active headings at their original line indexes."""
-    fence = None
-    comment = False
+    """Yield active top-level # headings at their original line indexes."""
     start = frontmatter_end(lines) if frontmatter else 0
-    for i, ln in enumerate(lines):
-        if i < start:
-            continue
-        ln = without_initial_bom(i, ln)
-        mark = FENCE.match(ln)
-        if fence:
-            if closes_fence(ln, mark, fence):
-                fence = None
-            continue
-        if comment or re.match(r'^ {0,3}<!--', ln):
-            comment = '-->' not in ln
-            continue
-        if mark:
-            fence = mark[1]
-        elif h := HEAD.match(ln):
-            # Only whitespace-separated hashes close an ATX heading, as in "## C# ##".
-            title = re.sub(r'\s#+$', '', h[2].rstrip()).strip()
-            yield i, len(h[1]), title
+    found = []
+    # Blank the envelope instead of slicing it off, so line indexes stay put.
+    markdown_text([''] * start + lines[start:], found)
+    return iter(found)
 
 
 def source_path(src, root, scope):
@@ -1065,8 +1102,11 @@ def markdown_line(index, line):
     return line[:end].expandtabs(4) + line[end:]
 
 
-def markdown_text(lines):
-    """Mask inactive Markdown contexts without changing line numbers."""
+def markdown_text(lines, found=None):
+    """Mask inactive Markdown contexts without changing line numbers.
+
+    Append each # heading outside lists and quotes to found, as (line index, level, title).
+    """
     lines = [markdown_line(i, line) for i, line in enumerate(lines)]
     blank = lambda value: re.sub(r'[^\n]', ' ', value)
     result, definitions, eligible = [], [], []
@@ -1206,6 +1246,12 @@ def markdown_text(lines):
                     result.append(blank(ln))
                     continue
             result.append(' ' * prefix + content)
+            if found is not None and not lists and not depth:
+                heading = HEAD.match(content)
+                if heading:
+                    # Only whitespace-separated hashes close an ATX heading, as in "## C# ##".
+                    title = re.sub(r'\s#+$', '', (heading[2] or '').rstrip()).strip()
+                    found.append((line_index, len(heading[1]), title))
             boundary = (thematic or BLOCK_HEADING.match(content) or
                         (paragraph and lazy is None and re.fullmatch(r' {0,3}(?:=+|-+)[ \t]*', content)))
             if lazy is not None and paragraph and not boundary:
@@ -1690,8 +1736,9 @@ def main(argv):
     if args == ['--version']:
         print(f'agents-context-router {VERSION}')
         return 0
-    cfg = load_cfg()
     try:
+        cfg = read_cfg()
+        validate_outer_shape(cfg, check=args == ['check'])
         # Validate the config-wide default up front, as mounted configs are, so a bad
         # value fails even when every source sets its own.
         validate_defaults(cfg)
@@ -1768,6 +1815,8 @@ def main(argv):
             if topic not in owner_cfg['topics']:
                 print(f'unknown topic {requested!r}; rerun this script with list', file=sys.stderr)
                 return 1
+            if entry is None:
+                validate_topic_shape(owner_cfg, topic)
             selected.append((requested, owner_cfg, topic, owner_root))
         except (OSError, ValueError) as error:
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)

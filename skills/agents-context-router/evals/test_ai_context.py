@@ -1327,9 +1327,10 @@ class LinkCheckTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, '<!-- wiki/guide.md § Deploy -->\n' + section)
 
-    def test_exact_headings_keep_existing_fence_behavior(self):
+    def test_exact_headings_follow_markdown_fences(self):
+        # A tab indents code, so the first line opens no fence and the third one does.
         self.assertEqual(list(router.headings(['\t~~~', '# Example', '~~~', '# After'])),
-                         [(3, 1, 'After')])
+                         [(1, 1, 'Example')])
         self.write('wiki/guide.md', '# Selected\n```sh\n# Selected\n````\n~~~\n# Other\n~~~\nbody\n# End\n')
         result = self.cli('guide')
         self.assertEqual(result.returncode, 0, result.stderr)
