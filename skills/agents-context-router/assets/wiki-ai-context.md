@@ -7,7 +7,7 @@ Run `python3 scripts/ai-context.py ai-context` for this standalone manual. `--ve
 1. **Kernel:** root `AGENTS.md` gives every agent universal rules and topic triggers.
 2. **Scoped instructions:** route nested `AGENTS.md` files or give an `"unrouted"` reason when agents load them by cwd.
 3. **Topics:** `wiki/ai-context.json` (or `AI_CONTEXT_CONFIG`) maps local topics to files or exact headings. `scripts/ai-context.py <topic>` prints those sections.
-4. **History:** index original-language milestone logs from `wiki/history/` in `wiki/README.md`. They never load by default.
+4. **History:** index original-language milestone logs (`wiki/history/<milestone>.md`) in `wiki/README.md`. They never load by default.
 
 `AGENTS.md` and `wiki/README.md` mirror local topics. Use `list` for the combined catalog. Mounted roots keep their own config, instructions and index.
 
@@ -24,55 +24,9 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 Use the same environment and script path for `list`, topic commands and CI/hooks; update commands in the kernel, this manual and the wiki index accordingly. When using an external config, replace their default config references with the selected path, including source-of-truth statements and topic-edit steps. `AI_CONTEXT_ROOT` alone uses that root's default config. `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. Both selections are canonicalized; relative overrides resolve independently from invocation cwd, without tilde or shell-variable expansion. Relative paths inside the config resolve from the selected root, even with an external config. `AI_CONTEXT_LOG=<file>` logs topic loads; see the script header.
 
-## Mount an existing contained router
+## Mounted roots (optional)
 
-To consume an independent router tree already inside the project, add this optional field to the active outer config:
-
-```json
-"mounts": {
-  "kb": { "root": "modules/kb-core" }
-}
-```
-
-The tree must already have its own config with a `topics` object and source lists, plus its own instructions and router index.
-
-Each topic's `sources` is a list of objects with a nonempty `path` and optional string `heading` and booleans `frontmatter`, `stripFrontmatter` (default `false`). Optional path settings are nonempty strings, `indexed`/`skipDirs` are string lists, and `unrouted` is an object. Root/default/per-topic byte caps are nonnegative integers, excluding booleans. Ordinary unknown config fields are accepted; unknown declaration fields are not.
-
-Select it through the project router:
-
-```sh
-python3 scripts/ai-context.py list
-python3 scripts/ai-context.py kb/guide
-python3 scripts/ai-context.py build-deploy kb/guide
-python3 scripts/ai-context.py check
-```
-
-The router reads data only: it neither acquires a module nor runs a script from it.
-
-### Names and paths
-
-- A mount declaration has required nonempty string `root`, optional nonempty string `config`, and no other fields. `config` defaults to `wiki/ai-context.json`; for another location use, for example, `"config": "context/router.json"`.
-- Mount names are single nonempty segments: no slash, backslash, whitespace, control characters, `.` or `..`. A name reserves its entire `name/` prefix even when unavailable. A local `kb` can coexist with mount `kb`, but local `kb/guide` collides. Inner topic names may contain `/`; `kb/ops/guide` selects inner `ops/guide`.
-- Relative mount roots resolve from the selected outer root, not cwd or the outer config's directory. Relative mount config paths and document paths resolve from the mounted root. Backslashes normalize to `/`; the router expands neither `~` nor environment variables.
-- A mounted root must be a strict physical descendant of the outer root. Root-equal paths, prefix siblings and escaping symlinks fail. Config, instructions, sources, checked relative links and inventory scans stay physically inside their own root. Contained absolute paths and symlink aliases are accepted; config and content files must be regular files. Relative links retain each source's lexical directory, even for aliases to one physical file.
-- Mounted configs may omit `mounts` or set it to `{}`. Nonempty inner mounts are rejected; declarations are never followed recursively. A mount root cannot contain the outer wiki or history directory, selected config or root instructions, and one mount root cannot be a strict ancestor of another. Two names for the same contained physical root are allowed and checked independently.
-
-### Each root owns its checks
-
-`list` keeps local rows first, then namespaced mounted rows in declaration/topic order, with origin such as `[modules/kb-core]`. Mounted source comments show outer-relative paths such as `<!-- modules/kb-core/wiki/guide.md -->`.
-
-`check` visits the outer root and every available mount using each root's own `rootInstructions`, budgets, `wikiDir`, `historyDir`, `routerFile`, `indexed`, `skipDirs` and `unrouted`. Outer discovery tables never need to copy inner topics: the inner kernel names unqualified `guide`, and the caller selects `kb/guide`. Parent or sibling references, exceptions and budgets cannot satisfy an inner requirement. Change a mounted topic in its own config and local tables.
-
-Topic byte caps measure the root's native render, including its native source comments, rather than the longer mounted display paths or combined invocation. Kernel counts retain unstripped UTF-8 text, including trailing whitespace.
-
-Outer automatic orphan/indexed/wiki-link inventories exclude contained mounted physical trees and file/directory aliases, including modules under the outer wiki. A safely resolved root retains that ownership even when its config is invalid. Explicit outer sources and the explicit outer router file still get full ordinary checks. An outer relative link may enter a mount, but an inner relative link cannot escape to the outer project. External, absolute and fragment-only Markdown destinations retain their existing exclusions. Referenced indexed candidates still fail if outside the owner or not regular files.
-
-### Failures and output
-
-- A contained missing root produces one path-bearing `NOTICE mount kb: missing root ...` on `list` stdout; status is 0 if nothing else failed. `check` and a requested `kb/guide` fail for that missing root.
-- Invalid declarations, collisions, outside roots, roots containing outer routing files or the outer wiki/history directories, ancestor/descendant mount roots, unreadable/missing/invalid configs, and nested mounts are errors. `list` reports them on stderr and continues healthy rows with status 1. `check` reports owner-qualified errors on stdout, continues other topics/roots and ends with one `ok` or `<N> root(s) failed`; each failing root counts once. Missing config is an error, not a missing-root notice.
-- Topic calls load only selected mounted configs; an unavailable unrelated mount does not block a healthy request. Every requested name and body must succeed before any content prints. A late missing source, unknown topic, encoding/read failure or missing/duplicate heading leaves stdout empty, with status 1 and a requested-topic diagnostic on stderr. Topic rendering does not implicitly run `check`.
-- Absent `mounts` and `"mounts": {}` preserve single-root behavior. `--version` stays config-free.
+The `"mounts"` config field adds an existing router tree inside this project, selected as `kb/guide`. Edit a mounted topic in its own root. Before adding or changing a mount, or fixing a mount failure, load the `ai-context-mounts` topic.
 
 ## When docs must change
 
@@ -109,7 +63,7 @@ For a heading source, `"frontmatter": true` skips a closed leading envelope; def
 
 Top-level `"compactPathLinks": true` prints a plain link whose text is its target's root-relative path, like `[docs/run.md](../docs/run.md)`, as `` `docs/run.md` `` in output and budgets; `check` still validates it. Mounted output paths are relative to the outer root; mounted budgets stay native.
 
-Top-level `"okfReservedPages": true` exempts OKF `index.md`/`log.md` at any depth from orphan checks, not link checks.
+Top-level `"okfReservedPages": true` exempts OKF `**/index.md` and `**/log.md` at any depth from orphan checks, not link checks.
 
 ## What check enforces
 
@@ -123,7 +77,7 @@ Top-level `"okfReservedPages": true` exempts OKF `index.md`/`log.md` at any dept
   - every history file is indexed in `wiki/README.md`;
   - every nested `AGENTS.md` is loaded by some topic.
 
-  A deliberate exception goes under `"unrouted"` in the JSON, with a reason, including scoped instructions agents already load by cwd. Keys accept exact paths or case-sensitive fnmatch globs; backslashes normalize to `/`. For example, `"projects/*/AGENTS.md"` also matches `projects/team/api/AGENTS.md`: `*` crosses `/`; `**` is not recursive. `?` and bracket classes also work. Keys match literally and as patterns, existing or not: `wiki/file[1].md` exempts both itself and `wiki/file1.md`. Use `wiki/file[[]1].md` to exempt only the literal bracketed filename. Unmatched orphans still fail.
+  A deliberate exception goes under `"unrouted"` in the JSON, with a reason, including scoped instructions agents already load by cwd. Keys accept exact paths or case-sensitive fnmatch globs; backslashes normalize to `/`. For example, `"projects/*/AGENTS.md"` also matches `projects/<team>/<api>/AGENTS.md`: `*` crosses `/`; `**` is not recursive. `?` and bracket classes also work. Keys match literally and as patterns, existing or not: `wiki/file[1].md` exempts both itself and the page named `file1`. Use `wiki/file[[]1].md` to exempt only the literal bracketed filename. Unmatched orphans still fail.
 
 Optional `"indexed"` patterns (default `[]`) check discovery of `.md` pages across repo directories, including hidden, dependency and build ones but not `.git`, for example `"indexed": ["projects/*/*-runbook.md"]`. Directory symlinks are not followed; patterns and references use real repo-relative paths, and files in real directories are inspected once without alias traversal. Use forward slashes. Python `fnmatch` lets `*` cross `/`; matching is case-sensitive on POSIX and follows platform normalization on Windows.
 

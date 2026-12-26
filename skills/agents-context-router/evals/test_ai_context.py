@@ -1267,8 +1267,9 @@ class LinkCheckTests(unittest.TestCase):
     def test_shipped_artifacts_match_distributable_assets(self):
         base = SCRIPT.parents[1]
         self.assertEqual(SCRIPT.read_bytes(), (base / 'evals/fixtures/routed/scripts/ai-context.py').read_bytes())
-        self.assertEqual((base / 'assets/wiki-ai-context.md').read_bytes(),
-                         (base / 'evals/fixtures/routed/wiki/ai-context.md').read_bytes())
+        for page in ('ai-context.md', 'ai-context-mounts.md'):
+            self.assertEqual((base / 'assets' / ('wiki-' + page)).read_bytes(),
+                             (base / 'evals/fixtures/routed/wiki' / page).read_bytes())
 
     def test_exact_heading_preserves_literal_hashes(self):
         source = self.cfg['topics']['guide']['sources'][0]

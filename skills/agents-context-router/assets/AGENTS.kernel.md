@@ -32,6 +32,7 @@ python3 scripts/ai-context.py check     # validate paths, headings and byte budg
 |---|---|
 | `<topic>` | <one line> |
 | `ai-context` | Adding, moving or splitting docs and topics; `check` failures |
+| `ai-context-mounts` | Adding or fixing a mounted router tree |
 
 Pick the single closest topic. Load a second one only for a task that really crosses two seams.
 

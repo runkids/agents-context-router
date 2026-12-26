@@ -94,7 +94,7 @@ class JsonTests(unittest.TestCase):
         data = json.loads(result.stdout)
         self.assertTrue(data['ok'])
         self.assertEqual([topic['name'] for topic in data['topics']],
-                         ['build-deploy', 'debugging', 'ai-context'])
+                         ['build-deploy', 'debugging', 'ai-context', 'ai-context-mounts'])
         self.assertEqual(data['mounts'][0]['topics'][0]['name'], 'kb/guide')
 
     def test_config_validation_errors(self):
