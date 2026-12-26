@@ -17,7 +17,8 @@ bytes is null when unreadable; a mount that cannot load has null rootInstruction
 (and null root when its root cannot be resolved).
 Problems have kind and message, plus topic, file, line (link problems only) or
 mount where they apply. Kinds: budget, source, root, unlisted, orphan, link, mount,
-config. Warnings have the same shape, with kinds age, path and repeat.
+config. Warnings have the same shape, with kinds age, path, repeat,
+shadow, import, key and router.
 ok is false when the outer root or any mount has a problem, or a warning in strict mode; check keeps each
 mount's problems in its mounts entry, not in top-level problems. Inside a
 mount, file is relative to that mount's root, and the mount's root is relative
@@ -67,7 +68,7 @@ The file's directory must already exist; a relative path resolves from the invoc
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
 """
-import fnmatch, json, os, posixpath, re, stat, sys, time, unicodedata
+import difflib, fnmatch, json, os, posixpath, re, stat, sys, time, unicodedata
 from collections import namedtuple
 from urllib.parse import unquote
 from html import unescape
@@ -343,6 +344,32 @@ def mount_entries(cfg, root=None):
     return [entry._replace(error=errors[index]) for index, entry in enumerate(entries)]
 
 
+KNOWN_KEYS = {
+    'config': {'budgets', 'compactPathLinks', 'historyDir', 'indexed', 'mounts', 'okfReservedPages',
+               'rootInstructions', 'routerFile', 'skipDirs', 'stripFrontmatter', 'topics', 'unrouted',
+               'warnings', 'wikiDir'},
+    'budgets': {'rootInstructionsMaxBytes', 'defaultTopicMaxBytes'},
+    'warnings': {'sourceMaxAgeDays', 'backtickedPaths', 'repeatedLines', 'shadowedInstructions',
+                 'importedFiles', 'unknownKeys', 'routerTopics'},
+    'topic': {'description', 'maxBytes', 'sources'},
+    'source': {'path', 'heading', 'frontmatter', 'stripFrontmatter'},
+}
+
+
+def unknown_keys(cfg):
+    """Yield (location, similar known key or None) for each key this router ignores."""
+    objects = [('', cfg, 'config'), ('budgets.', cfg.get('budgets', {}), 'budgets'),
+               ('warnings.', cfg.get('warnings', {}), 'warnings')]
+    for name, topic in cfg['topics'].items():
+        objects.append((f'topics.{name}.', topic, 'topic'))
+        objects += [(f'topics.{name}.sources[{index}].', source, 'source')
+                    for index, source in enumerate(topic['sources'])]
+    for where, value, kind in objects:
+        for key in value:
+            if key not in KNOWN_KEYS[kind]:
+                yield where + key, next(iter(difflib.get_close_matches(key, sorted(KNOWN_KEYS[kind]), 1)), None)
+
+
 def validate_defaults(cfg):
     warnings = cfg.get('warnings', {})
     if not isinstance(warnings, dict):
@@ -351,7 +378,7 @@ def validate_defaults(cfg):
         days = warnings['sourceMaxAgeDays']
         if isinstance(days, bool) or not isinstance(days, (int, float)) or not days >= 0:
             raise ValueError('warnings.sourceMaxAgeDays: expected a nonnegative number')
-    for field in ('backtickedPaths', 'repeatedLines'):
+    for field in sorted(KNOWN_KEYS['warnings'] - {'sourceMaxAgeDays'}):
         if not isinstance(warnings.get(field, False), bool):
             raise ValueError(f'warnings.{field}: expected a boolean')
     for field in ('stripFrontmatter', 'compactPathLinks', 'okfReservedPages'):
@@ -1500,7 +1527,94 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     return bad
 
 
-def warning_records(cfg, owner, scope, root_file, root_text, sources):
+CODE_SPAN = re.compile(r'(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)')
+IMPORT = re.compile(r'(?<!\S)@(\S+)')
+
+
+def imported_files(path, scope):
+    """Return real paths of files inside scope that path imports with @file, directly or not.
+
+    As in Claude Code, a target is relative to the importing file and code is ignored.
+    An @word that names no file is ordinary text.
+    """
+    found, pending = [], [os.path.realpath(path)]
+    seen = set(pending)
+    while pending:
+        current = pending.pop(0)
+        try:
+            text = markdown_text(read_text(current).split('\n'))[0]
+        except (OSError, ValueError):
+            continue
+        for target in IMPORT.findall(CODE_SPAN.sub(' ', text)):
+            for name in (target, target.rstrip('.,;:!?)')):
+                try:
+                    resolved = os.path.realpath(os.path.join(os.path.dirname(current), name))
+                    if not os.path.isfile(resolved) or not inside_root(resolved, scope):
+                        continue
+                except (OSError, ValueError):
+                    continue
+                if resolved not in seen:
+                    seen.add(resolved)
+                    found.append(resolved)
+                    pending.append(resolved)
+                break
+    return found
+
+
+def shadowing_files(cfg, owner, scope, root_file):
+    """Return instruction files that an agent may read instead of the root instructions."""
+    kernel = os.path.realpath(os.path.join(owner, root_file))
+    folder = os.path.dirname(os.path.join(owner, root_file.replace('\\', '/')))
+    # Claude Code loads all its files together, so one that leads to the kernel is enough.
+    groups = [('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md')]
+    if os.path.basename(kernel) == 'AGENTS.md':
+        groups.append(('AGENTS.override.md',))
+    exceptions = [pattern.replace('\\', '/') for pattern, reason in cfg.get('unrouted', {}).items()
+                  if isinstance(reason, str) and reason.strip()]
+    result = []
+    for names in groups:
+        paths = [path for path in (os.path.join(folder, name) for name in names) if os.path.isfile(path)]
+        if any(os.path.realpath(path) == kernel or kernel in imported_files(path, scope) for path in paths):
+            continue
+        for path in paths:
+            rel = os.path.relpath(path, owner).replace(os.sep, '/')
+            if not any(rel == pattern or fnmatch.fnmatchcase(rel, pattern) for pattern in exceptions):
+                result.append(rel)
+    return result
+
+
+def config_warnings(cfg, owner, scope, root_file, namespace):
+    """Warnings about the config and instruction files rather than routed text."""
+    settings, warnings = cfg.get('warnings', {}), []
+    if settings.get('unknownKeys'):
+        for key, similar in unknown_keys(cfg):
+            hint = f' (did you mean {similar}?)' if similar else ''
+            warnings.append({'kind': 'key', 'message': f'config: unknown key {diagnostic(key)}{hint}'})
+    if settings.get('shadowedInstructions'):
+        for rel in shadowing_files(cfg, owner, scope, root_file):
+            warnings.append({'kind': 'shadow', 'file': rel,
+                             'message': f'{rel}: agents may read it instead of {root_file} (import {root_file} '
+                                        'there, remove it, or list it under "unrouted" with a reason)'})
+    if settings.get('importedFiles'):
+        for path in imported_files(os.path.join(owner, root_file), scope):
+            rel = owner_relative(path, owner).replace(os.sep, '/')
+            warnings.append({'kind': 'import', 'file': root_file,
+                             'message': f'{root_file}: imports {rel} ({os.path.getsize(path)} B), '
+                                        'which its budget does not count'})
+    if settings.get('routerTopics'):
+        router = cfg.get('routerFile', f"{cfg.get('wikiDir', 'wiki')}/README.md").replace('\\', '/')
+        try:
+            text = read_text(os.path.join(owner, router), owner, scope=scope)
+        except (OSError, ValueError):
+            return warnings  # link_problems reports the router file.
+        for name in cfg['topics']:
+            if f'`{name}`' not in text:
+                warnings.append({'kind': 'router', 'topic': namespace + name, 'file': router,
+                                 'message': f'{name}: not listed in {router}'})
+    return warnings
+
+
+def warning_records(cfg, owner, scope, root_file, root_text, sources, namespace=''):
     settings = cfg.get('warnings', {})
     if not settings:
         return []
@@ -1511,7 +1625,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources):
     except OSError:
         kernel_identity = None
     pages, aged = [(kernel_identity, root_file, root_text.split('\n'))], set()
-    warnings = []
+    warnings = config_warnings(cfg, owner, scope, root_file, namespace)
     for source in sources:
         path = source['path'].replace('\\', '/')
         try:
@@ -1618,7 +1732,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
                                   excluded_roots=excluded_roots, scope=scope)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
-            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources)}
+            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, namespace)}
 
 
 def check_failed(result, strict):
