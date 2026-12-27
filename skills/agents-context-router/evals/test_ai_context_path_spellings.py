@@ -56,11 +56,6 @@ class PathSpellingTests(unittest.TestCase):
         result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
         self.assertEqual(result.returncode, 0, result.stdout)
 
-    def test_dot_wiki_keeps_skipped_subtree(self):
-        write_fixture(self.root, 'notes/new.md', '# New')
-        result = self.check(wikiDir='.', routerFile='wiki/README.md', skipDirs=['notes'])
-        self.assertIn('notes/new.md: wiki page no topic loads', result.stdout)
-
     def test_default_wiki_case_mismatch_keeps_discovery(self):
         (self.root / 'wiki').rename(self.root / 'Wiki')
         if not (self.root / 'wiki').exists():

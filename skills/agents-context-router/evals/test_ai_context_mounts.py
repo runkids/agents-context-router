@@ -1758,7 +1758,7 @@ class MountSurrogatePathTests(MountFixture):
 
 
 class LegacyInventoryPolicyTests(MountFixture):
-    def test_dot_wiki_checks_non_kernel_pages_despite_skip_dirs(self):
+    def test_legacy_dot_wiki_skip_dirs_preserves_base_success(self):
         shutil.rmtree(self.root / 'modules')
         self.cfg.update(wikiDir='.', routerFile='wiki/README.md',
                         historyDir='wiki/history', skipDirs=['generated'])
@@ -1768,12 +1768,18 @@ class LegacyInventoryPolicyTests(MountFixture):
                 self.cfg.pop('mounts', None)
                 if empty_mounts:
                     self.cfg['mounts'] = {}
-                for patterns in (['generated'], []):
-                    self.cfg['skipDirs'] = patterns
-                    self.write('wiki/ai-context.json', json.dumps(self.cfg))
+                self.cfg['skipDirs'] = ['generated']
+                self.write('wiki/ai-context.json', json.dumps(self.cfg))
+                with self.subTest(stage='base-success'):
                     result = self.cli('check')
-                    self.assert_failure(result, 'FAIL generated/AGENTS.md: wiki page no topic loads')
-                    self.assertEqual(result.stdout.count('FAIL'), 1, result.stdout)
+                    self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+                    self.assertTrue(result.stdout.endswith('\nok\n'), result.stdout)
+                    self.assertNotIn('root(s)', result.stdout)
+                self.cfg['skipDirs'] = []
+                self.write('wiki/ai-context.json', json.dumps(self.cfg))
+                with self.subTest(stage='unskipped-negative'):
+                    self.assert_failure(self.cli('check'),
+                                        'FAIL generated/AGENTS.md: scoped instructions no topic loads')
                 self.cfg['topics']['guide']['sources'].append({'path': 'generated/AGENTS.md'})
                 self.write('wiki/ai-context.json', json.dumps(self.cfg))
                 with self.subTest(stage='explicit-route'):

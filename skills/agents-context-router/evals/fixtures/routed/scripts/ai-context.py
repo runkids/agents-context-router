@@ -756,16 +756,16 @@ def plain_path(path):
     return posixpath.normpath(path.replace('\\', '/'))
 
 
-def wiki_path(rel, wiki, traversing=False):
+def wiki_path(rel, wiki, traversing=False, root=None):
     """Wiki membership, optionally including ancestors needed for traversal."""
     rel = os.path.normcase(rel).replace(os.sep, '/')
-    return (wiki == '.' or rel == wiki or rel.startswith(wiki + '/')
+    return ((root is not None and wiki == '.') or rel == wiki or rel.startswith(wiki + '/')
             or (traversing and wiki.startswith(rel + '/')))
 
 
-def skipped_dir(rel, patterns, wiki, traversing=False):
+def skipped_dir(rel, patterns, wiki, traversing=False, root=None):
     """Whether a directory is skipped; traversal may retain the path to the wiki."""
-    if wiki_path(rel, wiki, traversing=traversing):
+    if wiki_path(rel, wiki, traversing=traversing, root=root):
         return False
     parts = rel.split('/')
     return any(path == p or fnmatch.fnmatchcase(path, p)
@@ -913,11 +913,11 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
         dirs[:] = [x for x in dirs if x != '.git' and
                    not excluded_path(os.path.join(d, x), excluded_roots) and
                    (root is None or inside_root(os.path.join(d, x), scope, allow_root=True)) and
-                   ((root is not None and wiki_path(child_dir(base, x), wiki, traversing=True)) or
+                   ((root is not None and wiki_path(child_dir(base, x), wiki, traversing=True, root=root)) or
                     (x not in skip and not x.startswith('.')) or
                     may_hold_indexed(child_dir(base, x), prefixes)) and
-                   not skipped_dir(child_dir(base, x), skip_dirs, wiki, traversing=True)]
-        if base != '.' and skipped_dir(base, skip_dirs, wiki):
+                   not skipped_dir(child_dir(base, x), skip_dirs, wiki, traversing=True, root=root)]
+        if base != '.' and skipped_dir(base, skip_dirs, wiki, root=root):
             continue
         for f in files:
             path = os.path.join(d, f)
@@ -934,18 +934,18 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                     and identity not in routed and rel not in reference_text
                     and not any(isinstance(reason, str) and reason.strip() for reason in reasons)):
                 bad.append(Problem(f'{rel}: indexed page not named (name it in a topic page, route it, or list it under "unrouted" with a reason)', rel))
-            if (reasons or (not (root is not None and wiki_path(scanned, wiki))
+            if (reasons or (not (root is not None and wiki_path(scanned, wiki, root=root))
                             and any(x in skip or x.startswith('.') for x in rel.split('/')[:-1]))):
                 continue
             # Membership and exemptions follow the scanned path, not its target.
             if root is not None and scanned in exemptions:
                 continue
-            if okf and f in ('index.md', 'log.md') and wiki_path(scanned, wiki):
+            if okf and f in ('index.md', 'log.md') and wiki_path(scanned, wiki, root=root):
                 continue
-            if wiki_path(scanned, history):
+            if wiki_path(scanned, history, root=root):
                 if not history_indexed(path, rel, wiki, router_text, cfg, root=owner):
                     bad.append(Problem(f'{rel}: history file not indexed in {router}', rel))
-            elif wiki_path(scanned, wiki):
+            elif wiki_path(scanned, wiki, root=root):
                 if scanned not in (router, root_file) and identity not in routed:
                     bad.append(Problem(f'{rel}: wiki page no topic loads (map it, or list it under "unrouted" with a reason)', rel))
             elif f.lower() == 'agents.md' and scanned != root_file and identity not in routed:
@@ -1541,14 +1541,14 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                     rel = child_dir(base, name)
                     if (name.lower().endswith('.md') and any(fnmatch.fnmatch(rel, pattern) for pattern in indexed)
                             and not excluded_path(os.path.join(directory, name), excluded_roots)
-                            and not skipped_dir(rel, skip_dirs, skip_wiki)):
+                            and not skipped_dir(rel, skip_dirs, skip_wiki, root=root)):
                         bad.append(Problem(f'{rel}: indexed page is not a file inside repo', rel))
             dirs[:] = [name for name in dirs if name != '.git' and
                        not excluded_path(os.path.join(directory, name), excluded_roots) and
                        (root is None or inside_root(os.path.join(directory, name), scope, allow_root=True)) and
                        may_hold_indexed(child_dir(base, name), prefixes) and
-                       not skipped_dir(child_dir(base, name), skip_dirs, skip_wiki, traversing=True)]
-            if base != '.' and skipped_dir(base, skip_dirs, skip_wiki):
+                       not skipped_dir(child_dir(base, name), skip_dirs, skip_wiki, traversing=True, root=root)]
+            if base != '.' and skipped_dir(base, skip_dirs, skip_wiki, root=root):
                 continue
             for name in files:
                 if not name.lower().endswith('.md'):
