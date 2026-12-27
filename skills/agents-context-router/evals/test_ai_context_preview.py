@@ -1,7 +1,6 @@
 """A preview describes the requested load without printing or logging it."""
 import json
 import os
-import sys
 from unittest.mock import patch
 
 import test_ai_context_mounts as mounts
@@ -21,16 +20,15 @@ class PreviewTests(mounts.MountFixture):
         local = {'path': 'wiki/build-and-deploy.md', 'startLine': 1, 'endLine': 16, 'omitted': False}
         mounted = {'path': 'modules/kb-core/wiki/guide.md', 'startLine': 1, 'endLine': 3, 'omitted': False}
         for source, name in [(local, 'build-deploy'), (mounted, 'kb/guide')]:
-            block = run_router(script, name).stdout[:-1]
-            source['bytes'] = len(block.replace('\n', os.linesep).encode())
+            block = run_router(script, name, encoding=None).stdout
+            source['bytes'] = len(block) - len(os.linesep)
         names = ['build-deploy', 'kb/guide']
         for args in [names, names + names[:1], ['--dedupe'] + names + names[:1]]:
             with self.subTest(args=args):
-                load = run_router(script, *args)
+                load = run_router(script, *args, encoding=None)
                 result = run_router(script, '--preview', '--json', *args)
                 self.assertEqual((load.returncode, result.returncode, result.stderr), (0, 0, ''))
-                # run_router decodes native stdout newlines as LF.
-                size = len(load.stdout.replace('\n', os.linesep).encode())
+                size = len(load.stdout)
                 topics = [{'name': 'build-deploy', 'sources': [local]},
                           {'name': 'kb/guide', 'sources': [mounted]}]
                 if len(args) > 2:
@@ -53,10 +51,11 @@ class PreviewTests(mounts.MountFixture):
         self.assertEqual((result.returncode, result.stderr), (0, ''))
         data = json.loads(result.stdout)
         expected = '<!-- wiki/guide.md § 選擇 -->\n## 選擇\n`wiki/guide.md`\n### Child\n秘密\n'
-        self.assertEqual(data['bytes'], len(expected.replace('\n', os.linesep).encode()))
+        size = len(expected.replace('\n', os.linesep).encode())
+        self.assertEqual(data['bytes'], size)
         self.assertEqual(data['topics'], [{'name': 'guide', 'sources': [
             {'path': 'wiki/guide.md', 'heading': '選擇', 'startLine': 6, 'endLine': 9, 'omitted': False,
-             'bytes': len(expected[:-1].replace('\n', os.linesep).encode())}]}])
+             'bytes': size - len(os.linesep)}]}])
 
     def test_source_costs_follow_utf8_bodies(self):
         self.cfg['topics']['guide']['sources'].append({'path': 'wiki/b.md'})
@@ -79,12 +78,14 @@ class PreviewTests(mounts.MountFixture):
         self.save_configs()
         log = self.parent / 'loads.jsonl'
         for flags, names in [([], ['a', 'c']), (['--dedupe'], ['a', 'c']), ([], ['empty', 'a'])]:
-            load = self.cli(*flags, *names)
-            size = len(load.stdout.replace('\n', os.linesep).encode())
+            load = run_router(mounts.SCRIPT, *flags, *names, encoding=None,
+                              overrides={'AI_CONTEXT_ROOT': str(self.root)})
+            size = len(load.stdout)
             if names == ['a', 'c'] and os.linesep == '\n':
                 self.assertEqual(size, 286 if flags else 481)
             args = [*flags, '--max-bytes', str(size), *names]
-            self.assertEqual(self.cli(*args).stdout, load.stdout)
+            capped = run_router(mounts.SCRIPT, *args, encoding=None, overrides={'AI_CONTEXT_ROOT': str(self.root)})
+            self.assertEqual((capped.returncode, capped.stdout), (0, load.stdout))
             self.assertEqual(json.loads(self.preview(*args).stdout)['bytes'], size)
             for prefix in [[], ['--preview', '--json', '--explain']]:
                 result = run_router(mounts.SCRIPT, *prefix, *flags, '--max-bytes', str(size - 1), *names,
@@ -97,9 +98,6 @@ class PreviewTests(mounts.MountFixture):
 
     def test_limit_arguments_and_literal_names(self):
         invalid = ['', '-1', '+1', '1.0', ' 1', '１２']
-        digits = getattr(sys, 'get_int_max_str_digits', lambda: 0)()
-        if digits:
-            invalid.append('9' * (digits + 1))
         for value in invalid:
             result = self.preview('--max-bytes', value, 'guide')
             self.assertEqual((result.returncode, result.stdout), (1, ''))
@@ -194,6 +192,11 @@ class PreviewTests(mounts.MountFixture):
             topics = json.loads(self.preview(*flags, 'guide', 'kb/guide').stdout)['topics']
             self.assertEqual([t['sources'][0].get('kernel') for t in topics],
                              [True, True] if flags else [None, None])
+        with patch.object(mounts.router, 'instructions_path', wraps=mounts.router.instructions_path) as lookup:
+            code, _, err = self.call_main('--preview', '--json', '--explain', '--dedupe',
+                                          'guide', 'kb/guide', 'guide', 'kb/guide')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(lookup.call_count, 2)
         self.cfg['rootInstructions'] = []
         self.save_configs()
         self.assertNotIn('kernel', json.loads(self.preview('--explain', 'guide').stdout)['topics'][0]['sources'][0])

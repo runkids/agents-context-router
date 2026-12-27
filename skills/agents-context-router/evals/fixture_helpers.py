@@ -11,9 +11,9 @@ def write_fixture(root, name, text):
     return path
 
 
-def run_router(script, *args, overrides=None, cwd=None):
+def run_router(script, *args, overrides=None, cwd=None, encoding='utf-8'):
     env = {key: value for key, value in os.environ.items()
            if key not in ('AI_CONTEXT_ROOT', 'AI_CONTEXT_CONFIG', 'AI_CONTEXT_LOG')}
     env.update(overrides or {})
     return subprocess.run([sys.executable, str(script), *args], env=env,
-                          cwd=cwd, capture_output=True, encoding='utf-8')
+                          cwd=cwd, capture_output=True, encoding=encoding)

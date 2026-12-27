@@ -712,18 +712,19 @@ def instructions_path(root_file, root):
     return configured_path(root_file, root, 'rootInstructions')
 
 
+def kernel_identity(cfg, root):
+    try:
+        path = instructions_path(cfg.get('rootInstructions', 'AGENTS.md'), root)
+        return file_identity(os.stat(path))
+    except (OSError, TypeError, ValueError):
+        return None  # An invalid kernel does not prevent loading other sources.
+
+
 def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None,
-           ranges=None, requested=None, repeats=None):
+           ranges=None, requested=None, repeats=None, kernel=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     owner = ROOT if root is None else root
-    kernel = None
     pending = []
-    if ranges is not None:
-        try:
-            path = instructions_path(cfg.get('rootInstructions', 'AGENTS.md'), root)
-            kernel = file_identity(os.stat(path))
-        except (OSError, TypeError, ValueError):
-            pass  # An invalid kernel does not prevent loading other sources.
     out, current = [], {}
     for position, s in enumerate(cfg['topics'][name]['sources'], 1):
         where = s['path']
@@ -2107,12 +2108,15 @@ def main(argv):
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)
             return 1
     rendered, topics, seen = [], [], set() if dedupe else None
+    kernels = {}
     ranges = {} if explain else None
     for requested, owner_cfg, topic, owner_root in selected:
         try:
             sources = [] if preview else None
+            if explain and owner_root not in kernels:
+                kernels[owner_root] = kernel_identity(owner_cfg, owner_root)
             body = render(owner_cfg, topic, root=owner_root, sources=sources,
-                          ranges=ranges, requested=requested,
+                          ranges=ranges, requested=requested, kernel=kernels.get(owner_root),
                           display_root=ROOT if owner_root is not None else None, seen=seen)
             rendered.append((requested, body))
             if preview:

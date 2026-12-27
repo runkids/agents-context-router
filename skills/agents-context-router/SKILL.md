@@ -112,7 +112,7 @@ Some text changes buckets. A lesson belongs in its task topic unless an agent wo
 
 For multi-topic loads with repeated sources, opt in with `python3 scripts/ai-context.py --dedupe <topic> <topic>`. It keeps the first exact owner/path/heading source and its marker, without merging overlapping sections or changing single-topic output and independent `check` budgets. All sources still validate before output. See the copied manual for the precise contract.
 
-Preview with `python3 scripts/ai-context.py --preview --json --explain --dedupe <topic> <topic>`. Compare total `bytes` with each source’s `bytes`, `startLine`, `endLine` and `omitted`. Look for `kernel: true` and `containedIn` (the first earlier topic covering the range). Preview prints no bodies and never writes `AI_CONTEXT_LOG`. To enforce a combined limit, load with `python3 scripts/ai-context.py --dedupe --max-bytes N <topic> <topic>`. Omit `--dedupe` from both commands to keep repeats. If both `--preview` and `--json` are local topic names, the pair loads them normally.
+Preview with `python3 scripts/ai-context.py --preview --json --explain --dedupe <topic> <topic>`. Compare total `bytes` with each source’s `bytes`, `startLine`, `endLine` and `omitted`. Look for `kernel: true` and `containedIn` (the first earlier topic covering a nonempty range kept in the load). Preview prints no bodies and never writes `AI_CONTEXT_LOG`. To enforce a combined limit, load with `python3 scripts/ai-context.py --dedupe --max-bytes N <topic> <topic>`. Omit `--dedupe` from both commands to keep repeats. Local topics named `--max-bytes`, `--explain` or `--dedupe` override those flags. If both `--preview` and `--json` are local topic names, the pair loads them normally.
 
 ### 4b. Make drift fail the build
 
