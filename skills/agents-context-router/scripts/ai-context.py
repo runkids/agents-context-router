@@ -1295,7 +1295,7 @@ def markdown_text(lines, found=None):
             result.append(blank(ln))
             paragraph = False
         elif re.match(r'^ {0,3}(?:<!--|<\?|<![A-Z]|<!\[CDATA\[)', content):
-            raw = (r'-->' if content.lstrip().startswith('<!--') else r'\?>' if content.lstrip().startswith('<?')
+            raw = (r'-->(?!.*<!--)' if content.lstrip().startswith('<!--') else r'\?>' if content.lstrip().startswith('<?')
                    else r'\]\]>' if content.lstrip().startswith('<![CDATA[') else '>')
             owner = (depth, list_indent)
             if re.search(raw, content):
@@ -1342,9 +1342,6 @@ def link_destinations(lines, spans=False, code=False):
     for label, line, dest in collected:
         definitions.setdefault(normalize(label), (line, dest))
     for begin, end, line in regions:
-        if code and text[begin:end].strip() == '``':
-            yield line, ''  # Legacy empty topic, only in a block of its own.
-            continue
         # Index exact backtick-run closers without assigning token ownership yet.
         closers, latest = {}, {}
         runs = list(BACKTICKS.finditer(text, begin, end))
@@ -1365,6 +1362,8 @@ def link_destinations(lines, spans=False, code=False):
                 stop = close + run.end() - pos if close is not None else run.end()
                 if code and close is not None:
                     yield line, text[run.end():close]
+                elif code and run.end() - pos == 2:
+                    yield line, ''  # Legacy empty topic.
             elif char == '<':
                 token = AUTOLINK.match(text, pos, end) or INLINE_HTML.match(text, pos, end)
                 if token:
@@ -1633,13 +1632,12 @@ def listing_padding(name):
                             or (name.startswith(' ') and name.endswith(' ')))
 
 
-def listed_topics(spans, topics):
+def listed_topics(spans):
     listed = set()
     for _, name in spans:
         if name.startswith(' ') and name.endswith(' ') and listing_padding(name[1:-1]):
             name = name[1:-1]
-        if name in topics:
-            listed.add(name)
+        listed.add(name)
     return listed
 
 
@@ -1681,7 +1679,7 @@ def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
             text = read_text(os.path.join(owner, router), owner, scope=scope)
         except (OSError, ValueError):
             return warnings  # link_problems reports the router file.
-        listed = listed_topics(link_destinations(text.split('\n'), code=True), cfg['topics'])
+        listed = listed_topics(link_destinations(text.split('\n'), code=True))
         for name in cfg['topics']:
             if name not in listed:
                 warnings.append({'kind': 'router', 'topic': namespace + name, 'file': router,
@@ -1787,7 +1785,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     root_text = root_text or ''
     root_lines = root_text.split('\n')
     root_spans = list(link_destinations(root_lines, code=True))
-    listed = listed_topics(root_spans, cfg['topics'])
+    listed = listed_topics(root_spans)
     reference_text, topics, sources = [root_text], [], []
     for name, t in cfg['topics'].items():
         qualified = namespace + name

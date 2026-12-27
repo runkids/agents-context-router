@@ -26,7 +26,7 @@ class JsonTests(unittest.TestCase):
                    '<!--\n```\n-->\n`guide`', '``guide``']
         for row in [r'\`guide`', '[link](https://example.org "`guide`")', 'Use `<?` <!-- ?> `guide` -->',
                     '``a`guide`b``', 'old <!--\n`guide` -->', '<!-- `guide` -->',
-                    'old <!-- `guide` --> row', '<!--\n`guide`\n-->',
+                    'old <!-- `guide` --> row', '<!--\n`guide`\n-->', '<!-- old --> <!-- removed:\n`guide`\n-->',
                     '```\n`guide`\n```', '| guide |', '| `guide ` |', '`gui<!-- -->de`'] + visible:
             with self.subTest(row=row):
                 result = self.listings(row)
@@ -45,9 +45,9 @@ class JsonTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.cfg['topics'] = {name: topic}
                 self.save()
-                missing = self.listings('none' if name else '| `` |')
+                missing = self.listings('none')
                 self.assertEqual(missing.stdout.count(f'Add {spelling} in backticks.'), 2)
-                result = self.listings(spelling if not name else 'Use ' + spelling)
+                result = self.listings('Use ' + spelling if name else f'| {spelling} |')
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_one_span_lists_one_key(self):
