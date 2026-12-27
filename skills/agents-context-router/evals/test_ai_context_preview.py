@@ -1,6 +1,7 @@
 """A preview describes the requested load without printing or logging it."""
 import json
 import os
+import sys
 from unittest.mock import patch
 
 import test_ai_context_mounts as mounts
@@ -19,6 +20,9 @@ class PreviewTests(mounts.MountFixture):
         script = mounts.SKILL / 'evals/fixtures/routed/scripts/ai-context.py'
         local = {'path': 'wiki/build-and-deploy.md', 'startLine': 1, 'endLine': 16, 'omitted': False}
         mounted = {'path': 'modules/kb-core/wiki/guide.md', 'startLine': 1, 'endLine': 3, 'omitted': False}
+        for source, name in [(local, 'build-deploy'), (mounted, 'kb/guide')]:
+            block = run_router(script, name).stdout[:-1]
+            source['bytes'] = len(block.replace('\n', os.linesep).encode())
         names = ['build-deploy', 'kb/guide']
         for args in [names, names + names[:1], ['--dedupe'] + names + names[:1]]:
             with self.subTest(args=args):
@@ -31,6 +35,8 @@ class PreviewTests(mounts.MountFixture):
                           {'name': 'kb/guide', 'sources': [mounted]}]
                 if len(args) > 2:
                     last = dict(local, omitted=args[0] == '--dedupe')
+                    if last['omitted']:
+                        last['bytes'] = 0
                     topics.append({'name': 'build-deploy', 'sources': [last]})
                 self.assertEqual(json.loads(result.stdout), {
                     'schemaVersion': 1, 'version': mounts.router.VERSION,
@@ -49,7 +55,62 @@ class PreviewTests(mounts.MountFixture):
         expected = '<!-- wiki/guide.md § 選擇 -->\n## 選擇\n`wiki/guide.md`\n### Child\n秘密\n'
         self.assertEqual(data['bytes'], len(expected.replace('\n', os.linesep).encode()))
         self.assertEqual(data['topics'], [{'name': 'guide', 'sources': [
-            {'path': 'wiki/guide.md', 'heading': '選擇', 'startLine': 6, 'endLine': 9, 'omitted': False}]}])
+            {'path': 'wiki/guide.md', 'heading': '選擇', 'startLine': 6, 'endLine': 9, 'omitted': False,
+             'bytes': len(expected[:-1].replace('\n', os.linesep).encode())}]}])
+
+    def test_source_costs_follow_utf8_bodies(self):
+        self.cfg['topics']['guide']['sources'].append({'path': 'wiki/b.md'})
+        self.save_configs()
+        extra = len(os.linesep) - 1
+        for a, b, costs in [('a', '界', [87, 211]), ('界', 'b', [215, 83])]:
+            self.write('wiki/guide.md', a * 64)
+            self.write('wiki/b.md', b * 64)
+            data = json.loads(self.preview('guide').stdout)
+            self.assertEqual(data['bytes'], 301 + 5 * extra)
+            self.assertEqual([s['bytes'] for s in data['topics'][0]['sources']], [n + extra for n in costs])
+
+    def test_limit_matches_native_output_before_printing_or_logging(self):
+        self.write('wiki/b.md', 'b' * 174)
+        for name in ['a', 'c']:
+            self.write(f'wiki/{name}.md', name * 25)
+            self.cfg['topics'][name] = {'maxBytes': 256, 'sources': [
+                {'path': 'wiki/b.md'}, {'path': f'wiki/{name}.md'}]}
+        self.cfg['topics']['empty'] = {'sources': []}
+        self.save_configs()
+        log = self.parent / 'loads.jsonl'
+        for flags, names in [([], ['a', 'c']), (['--dedupe'], ['a', 'c']), ([], ['empty', 'a'])]:
+            load = self.cli(*flags, *names)
+            size = len(load.stdout.replace('\n', os.linesep).encode())
+            if names == ['a', 'c'] and os.linesep == '\n':
+                self.assertEqual(size, 286 if flags else 481)
+            args = [*flags, '--max-bytes', str(size), *names]
+            self.assertEqual(self.cli(*args).stdout, load.stdout)
+            self.assertEqual(json.loads(self.preview(*args).stdout)['bytes'], size)
+            for prefix in [[], ['--preview', '--json', '--explain']]:
+                result = run_router(mounts.SCRIPT, *prefix, *flags, '--max-bytes', str(size - 1), *names,
+                                    overrides={'AI_CONTEXT_ROOT': str(self.root), 'AI_CONTEXT_LOG': str(log)})
+                self.assertEqual((result.returncode, result.stdout), (1, ''))
+                self.assertIn(f'{size} B > {size - 1} B', result.stderr)
+                self.assertFalse(log.exists())
+        self.assertEqual(self.cli('--max-bytes', '320', 'a', 'c').returncode, 1)
+        self.assertEqual(self.cli('--dedupe', '--max-bytes', '320', 'a', 'c').returncode, 0)
+
+    def test_limit_arguments_and_literal_names(self):
+        invalid = ['', '-1', '+1', '1.0', ' 1', '１２']
+        digits = getattr(sys, 'get_int_max_str_digits', lambda: 0)()
+        if digits:
+            invalid.append('9' * (digits + 1))
+        for value in invalid:
+            result = self.preview('--max-bytes', value, 'guide')
+            self.assertEqual((result.returncode, result.stdout), (1, ''))
+            self.assertEqual(result.stderr, '--max-bytes requires a nonnegative decimal integer\n')
+        for args in [('--max-bytes',), ('--max-bytes', '1'), ('--explain',)]:
+            self.assertIn('requires', self.preview(*args).stderr)
+        self.assertIn('> 0 B', self.cli('--max-bytes', '0', 'guide').stderr)
+        for flag in ['--max-bytes', '--explain']:
+            self.cfg['topics'][flag] = self.cfg['topics']['guide']
+            self.save_configs()
+            self.assertEqual(json.loads(self.preview(flag).stdout)['topics'][0]['name'], flag)
 
     def test_whole_file_ranges_after_frontmatter_and_blank_lines(self):
         self.cfg['stripFrontmatter'] = True

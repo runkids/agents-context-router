@@ -225,6 +225,13 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 在 topic 参数前加上 `--preview --json`，例如 `python3 scripts/ai-context.py --preview --json --dedupe a b`，即可查看一次请求会加载什么。`bytes` 是完整输出的 UTF-8 字节数，包含挂载路径、分隔内容和末尾换行；去掉 `--dedupe` 则会把重复的来源也计算在内。`topics` 保留请求的顺序和重复项。每个 topic 有 `name` 和 `sources`，每个来源包含显示的 `path`、指定标题时才有的 `heading`、原文件中的 `startLine` 和 `endLine`（从 1 开始计数，首尾两行都包含在内；正文为空时两者均为 null），以及表示是否因 `--dedupe` 而省略的 `omitted`。预览不输出正文，也不写入 `AI_CONTEXT_LOG`；只要有一个请求的来源失败，就不输出 JSON。如果 `--preview` 和 `--json` 都是本地 topic 名，则按常规方式加载它们。
 
+每个来源的 `bytes` 包括标记、换行和转换后的正文，省略时为 0。分隔符和末尾换行只计入总数。总数超过 N 字节时，`--max-bytes N` 会在输出或记录日志前停止预览或加载。例如，使用 LF 换行时，`--dedupe` 可将一次 481 字节的加载缩减到 286 字节，符合 320 字节的限制。
+
+```sh
+python3 scripts/ai-context.py --preview --json --explain --dedupe --max-bytes 320 a b
+python3 scripts/ai-context.py --dedupe --max-bytes 320 a b
+```
+
 如果同一根目录下同一文件中的某个范围已完整包含在前面的主题中，`--explain` 会在 `containedIn` 中列出首个这样的主题，不改变加载内容。
 
 在预览中加上 `--explain`，即可用 `kernel: true` 标出配置的根指令文件。如果删除一个完全重复的来源就能满足预算，`check` 会指出两处的位置。

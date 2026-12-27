@@ -2,7 +2,7 @@
 """Print only the doc sections a task needs.
 
 usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
-       ai-context.py [--preview --json [--explain]] [--dedupe] <topic> [<topic>...]
+       ai-context.py [--preview --json [--explain]] [--dedupe] [--max-bytes N] <topic> [<topic>...]
 
 usage: ai-context.py --find <text>
 Search routed lines for a case-sensitive literal and print the first location
@@ -27,7 +27,10 @@ New fields keep schemaVersion 1; a breaking change bumps it, so refuse unknown
 values. A config that cannot load or validate prints no JSON (one line on stderr, status 1).
 
 --preview --json reports the load's total UTF-8 bytes (including native newlines)
-and ordered topics [{name, sources: [{path, heading?, startLine, endLine, omitted}]}].
+and ordered topics [{name, sources: [{path, heading?, startLine, endLine, omitted, bytes}]}].
+Source bytes include the marker and body, zero if omitted. Only the total includes
+separators and the final newline. --max-bytes N caps this total before printing or logging.
+--explain adds kernel: true for root instructions and containedIn for covered ranges.
 Lines are one-based and inclusive in the original file, null for an empty body.
 Preview validates even omitted sources and never writes AI_CONTEXT_LOG.
 If both --preview and --json are local topics, the pair loads them normally.
@@ -689,6 +692,10 @@ def compact_path_links(body, source, root=None, display_root=None):
     return ''.join(pieces)
 
 
+def output_bytes(text):
+    return len(text.replace('\n', os.linesep).encode('utf-8'))
+
+
 def file_identity(path):
     info = os.stat(path)
     return info.st_dev, info.st_ino
@@ -720,10 +727,18 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
         key = (owner, json.dumps(s, sort_keys=True))
         original = current.setdefault(key, position)
         omitted = seen is not None and key in seen
+        displayed = body
+        if cfg.get('compactPathLinks', False):
+            displayed = compact_path_links(body, s['path'], root=root, display_root=display_root)
+        if not omitted:
+            marker = f'{where} § {s["heading"]}' if 'heading' in s else where
+            out.append(f'<!-- {marker} -->\n{displayed}')
+            if repeats is not None and original != position:
+                repeats.append((position, original, len(out[-1].encode())))
         if sources is not None:
             first = next((i for i, line in enumerate(lines, start + 1) if line.strip()), None)
             source = {'path': where, 'startLine': first, 'endLine': first + body.count('\n') if body else None,
-                      'omitted': omitted}
+                      'omitted': omitted, 'bytes': 0 if omitted else output_bytes(out[-1])}
             if 'heading' in s:
                 source['heading'] = s['heading']
             if ranges is not None:
@@ -738,13 +753,6 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
                             break
                     pending.append((file_key, (first, source['endLine'], requested)))
             sources.append(source)
-        if cfg.get('compactPathLinks', False):
-            body = compact_path_links(body, s['path'], root=root, display_root=display_root)
-        if not omitted:
-            where += f' § {s["heading"]}' if 'heading' in s else ''
-            out.append(f'<!-- {where} -->\n{body}')
-            if repeats is not None and original != position:
-                repeats.append((position, original, len(out[-1].encode())))
     # Only earlier topics can contain this topic's sources.
     for file_key, interval in pending:
         ranges.setdefault(file_key, []).append(interval)
@@ -1954,8 +1962,9 @@ commands:
 
 options for loading topics:
   --dedupe                   print a source shared by several topics only once
-  --preview --json           print source line ranges and total bytes instead of the text
-  --explain                  flag kernel sources and ranges covered by earlier topics (containedIn)"""
+  --preview --json           show source ranges, source bytes and total bytes
+  --explain                  flag kernel sources and ranges covered by earlier topics
+  --max-bytes N              refuse loads over N UTF-8 bytes before printing or logging"""
 
 
 def local_topic(name):
@@ -2053,6 +2062,19 @@ def main(argv):
         if not args:
             print('--dedupe requires at least one topic', file=sys.stderr)
             return 1
+    limit = None
+    if args[0] == '--max-bytes' and '--max-bytes' not in cfg['topics']:
+        try:
+            if len(args) < 2 or not args[1].isascii() or not args[1].isdecimal():
+                raise ValueError
+            limit = int(args[1])
+        except ValueError:
+            print('--max-bytes requires a nonnegative decimal integer', file=sys.stderr)
+            return 1
+        args = args[2:]
+        if not args:
+            print('--max-bytes requires at least one topic', file=sys.stderr)
+            return 1
     loaded, selected = {}, []
     for requested in args:
         prefix, separator, topic = requested.partition('/')
@@ -2088,8 +2110,12 @@ def main(argv):
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)
             return 1
     output = '\n\n'.join(body for _, body in rendered if body or not dedupe) + '\n'
+    if preview or limit is not None:
+        size = output_bytes(output)
+        if limit is not None and size > limit:
+            print(f'load: {size} B > {limit} B (--max-bytes)', file=sys.stderr)
+            return 1
     if preview:
-        size = len(output.replace('\n', os.linesep).encode('utf-8'))
         print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=True, bytes=size,
                               topics=topics, problems=[]), indent=2))
     else:

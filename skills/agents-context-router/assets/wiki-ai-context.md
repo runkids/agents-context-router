@@ -91,7 +91,7 @@ An indexed page must be a topic source, including a heading-selected one, or hav
 
 `python3 scripts/ai-context.py --dedupe a b` prints each identical source (root, path, heading, options) once, in its first topic. All still validate. Single-topic output and `check` budgets stay unchanged. A local topic named `--dedupe` takes precedence.
 
-`--preview --json [--dedupe] a b` reports total UTF-8 bytes and ordered paths, headings, original line ranges and omissions without bodies or `AI_CONTEXT_LOG` writes. Add `--explain` after `--json` for `kernel: true` and `containedIn` (first earlier topic covering the range). If both `--preview` and `--json` are local topics, they load normally.
+`--preview --json [--explain] [--dedupe] [--max-bytes N] a b` reports total and per-source UTF-8 bytes, paths, headings, original ranges and omissions without bodies or logs. `--explain` flags the kernel and ranges covered by earlier topics. `--max-bytes N` rejects oversized loads and previews before output or logging. Local topics take precedence, including the pair `--preview` and `--json`.
 
 ## Skills
 

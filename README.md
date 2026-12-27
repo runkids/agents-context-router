@@ -253,6 +253,20 @@ Preview returns no bodies, never writes `AI_CONTEXT_LOG` and prints no JSON
 if a requested source fails.
 If both `--preview` and `--json` are local topic names, the pair loads them normally.
 
+Each source’s `bytes` counts its marker, newline and transformed body, or zero
+if omitted. Only the total includes separators and the final newline.
+`--max-bytes N` accepts a nonnegative decimal integer. If the load exceeds N,
+preview and load both exit 1 with the actual and allowed sizes on stderr,
+without printing to stdout or logging. Local topic names take precedence.
+
+For example, two 239-byte topics total 481 bytes with LF newlines. If they
+share a 193-byte source, `--dedupe` brings the load to 286 bytes, within 320.
+
+```sh
+python3 scripts/ai-context.py --preview --json --explain --dedupe --max-bytes 320 a b
+python3 scripts/ai-context.py --dedupe --max-bytes 320 a b
+```
+
 For each nonempty range kept in the load, `--explain` adds `containedIn` when
 an earlier topic covers the entire range in the same file and root. It names
 the first such topic. The hint leaves the load and `--dedupe` unchanged.
