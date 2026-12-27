@@ -46,13 +46,27 @@ class SetupWarningTests(unittest.TestCase):
         self.assertEqual(self.warnings(), [])
 
     def test_values_must_be_booleans(self):
-        for name in ['shadowedInstructions', 'importedFiles', 'unknownKeys', 'routerTopics']:
+        for name in ['shadowedInstructions', 'importedFiles', 'unknownKeys', 'routerTopics', 'commandTopics']:
             with self.subTest(name=name):
                 self.cfg['warnings'] = {name: 1}
                 self.write('wiki/ai-context.json', json.dumps(self.cfg))
                 result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
                 self.assertEqual((result.returncode, result.stdout),
                                  (1, f'FAIL warnings.{name}: expected a boolean\n'))
+
+    def test_only_outer_command_names_warn(self):
+        commands = ['check', 'list', '--version']
+        names = commands + ['--help', '-h', '--find', '--dedupe', '--preview', 'verify']
+        self.cfg['topics'] = dict.fromkeys(names, self.cfg['topics']['guide'])
+        self.write('AGENTS.md', ' '.join(f'`{name}`' for name in names))
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.warnings('commandTopics'), [
+            {'kind': 'command', 'topic': name,
+             'message': f'{name}: runs a command instead of loading the topic. Rename the topic.'}
+            for name in commands])
+        result = run_router(SCRIPT, 'check', '--strict', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('WARN check: runs a command instead of loading the topic. Rename the topic.\n', result.stdout)
 
     def test_shadowing_files(self):
         for name in ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.override.md']:
@@ -151,7 +165,7 @@ class SetupWarningTests(unittest.TestCase):
             with self.subTest(kernel=kernel):
                 self.write('modules/kb/wiki/ai-context.json', json.dumps({
                     'rootInstructions': kernel, 'warnings': {'importedFiles': True},
-                    'topics': {'inner': {'sources': [{'path': 'wiki/inner.md'}]}}}))
+                    'topics': {'check': {'sources': [{'path': 'wiki/inner.md'}]}}}))
                 result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
                 self.assertEqual([item['kind'] for item in json.loads(result.stdout)['mounts'][0]['warnings']], ['import'])
 
@@ -187,19 +201,19 @@ class SetupWarningTests(unittest.TestCase):
 
     def test_a_mount_uses_its_own_settings(self):
         self.cfg['mounts'] = {'kb': {'root': 'modules/kb'}}
-        self.write('modules/kb/AGENTS.md', '`inner`\n')
+        self.write('modules/kb/AGENTS.md', '`check`\n')
         self.write('modules/kb/CLAUDE.md', 'Rules.\n')
         self.write('modules/kb/wiki/README.md', '# Router\n')
         self.write('modules/kb/wiki/inner.md', '# Inner\n')
         self.write('modules/kb/wiki/ai-context.json', json.dumps({
-            'topics': {'inner': {'sources': [{'path': 'wiki/inner.md'}]}},
-            'warnings': {'shadowedInstructions': True, 'routerTopics': True}}))
+            'topics': {'check': {'sources': [{'path': 'wiki/inner.md'}]}},
+            'warnings': {'shadowedInstructions': True, 'routerTopics': True, 'commandTopics': True}}))
         self.write('wiki/ai-context.json', json.dumps(self.cfg))
         result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
         data = json.loads(result.stdout)
         self.assertEqual(data['warnings'], [])
         self.assertEqual([(item['kind'], item['file'], item.get('topic')) for item in data['mounts'][0]['warnings']],
-                         [('shadow', 'CLAUDE.md', None), ('router', 'wiki/README.md', 'kb/inner')])
+                         [('shadow', 'CLAUDE.md', None), ('router', 'wiki/README.md', 'kb/check')])
 
 
 if __name__ == '__main__':

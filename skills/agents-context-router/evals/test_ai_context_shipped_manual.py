@@ -23,7 +23,7 @@ class ShippedManualTests(unittest.TestCase):
         self.config['unrouted'] = {}
         self.config['warnings'] = dict.fromkeys(
             ['backtickedPaths', 'repeatedLines', 'shadowedInstructions', 'importedFiles',
-             'unknownKeys', 'routerTopics'], True)
+             'unknownKeys', 'routerTopics', 'commandTopics'], True)
         write_fixture(self.root, 'AGENTS.md', self.asset('AGENTS.kernel.md'))
         write_fixture(self.root, 'README.md', '# Project\n')
         write_fixture(self.root, 'scripts/ai-context.py', '')

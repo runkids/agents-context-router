@@ -18,7 +18,7 @@ bytes is null when unreadable; a mount that cannot load has null rootInstruction
 Problems have kind and message, plus topic, file, line (link problems only) or
 mount where they apply. Kinds: budget, source, root, unlisted, orphan, link, mount,
 config. Warnings have the same shape, with kinds age, path, repeat,
-shadow, import, key and router.
+shadow, import, key, router and command.
 ok is false when the outer root or any mount has a problem, or a warning in strict mode; check keeps each
 mount's problems in its mounts entry, not in top-level problems. Inside a
 mount, file is relative to that mount's root, and the mount's root is relative
@@ -350,7 +350,7 @@ KNOWN_KEYS = {
                'warnings', 'wikiDir'},
     'budgets': {'rootInstructionsMaxBytes', 'defaultTopicMaxBytes'},
     'warnings': {'sourceMaxAgeDays', 'backtickedPaths', 'repeatedLines', 'shadowedInstructions',
-                 'importedFiles', 'unknownKeys', 'routerTopics'},
+                 'importedFiles', 'unknownKeys', 'routerTopics', 'commandTopics'},
     'topic': {'description', 'maxBytes', 'sources'},
     'source': {'path', 'heading', 'frontmatter', 'stripFrontmatter'},
 }
@@ -1642,6 +1642,11 @@ def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
             warnings.append({'kind': 'import', 'file': root_file,
                              'message': f'{root_file}: imports {rel} ({os.path.getsize(path)} B), '
                                         'which its budget does not count'})
+    if not namespace and settings.get('commandTopics'):
+        for name in cfg['topics']:
+            if name in ('check', 'list', '--version'):
+                warnings.append({'kind': 'command', 'topic': name,
+                                 'message': f'{name}: runs a command instead of loading the topic. Rename the topic.'})
     if settings.get('routerTopics'):
         router = cfg.get('routerFile', f"{cfg.get('wikiDir', 'wiki')}/README.md").replace('\\', '/')
         try:
