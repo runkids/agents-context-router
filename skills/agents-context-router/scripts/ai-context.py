@@ -1607,11 +1607,11 @@ def imported_files(path, scope):
         for line, target, explicit in import_targets(text):
             for name in dict.fromkeys((target, target.rstrip('.,;:!?)'))):
                 try:
-                    resolved = os.path.realpath(os.path.join(os.path.dirname(current), name))
+                    resolved = os.path.realpath(candidate := os.path.join(os.path.dirname(current), name))
                     if not scope.contains_resolved(os.path.normcase(resolved)):
                         explicit = False
                         continue
-                    info = os.stat(resolved)
+                    info = os.stat(candidate)
                 except (FileNotFoundError, NotADirectoryError):
                     continue
                 except (OSError, ValueError):
@@ -1644,9 +1644,9 @@ def instruction_files(settings, owner, scope, root_file, kernel, sources):
         yield kernel, root_file, None
     if not settings.get('scopedOverrides'):
         return
-    root_dir, root_name = os.path.split(kernel)
+    root_dir = os.path.dirname(kernel)
     try:
-        reserved = file_identity(os.stat(root_dir)) if root_name == 'AGENTS.md' else None
+        reserved = file_identity(os.stat(root_dir)) if same_file(kernel, os.path.join(root_dir, 'AGENTS.md')) else None
     except (OSError, ValueError):
         reserved = None
     groups = {}
@@ -1674,13 +1674,13 @@ def instruction_files(settings, owner, scope, root_file, kernel, sources):
 
 
 def scoped_override_alias(path, rel, pattern, owner, scope):
-    """Confirm a literal spelling without exempting hard links in other directories."""
-    if any(char in pattern for char in '*?[') or folded_path(pattern) != folded_path(rel):
+    if (re.match(r'/|.:', pattern) or '..' in pattern.split('/') or any(c in pattern for c in '*?[')
+            or folded_path(posixpath.basename(pattern)) != folded_path(posixpath.basename(rel))):
         return False
     candidate = os.path.join(owner, pattern)
-    return (inside_root(candidate, scope)
+    return (inside_root(os.path.dirname(candidate), scope, allow_root=True)
             and same_file(os.path.dirname(path), os.path.dirname(candidate))
-            and same_file(path, candidate))
+            and inside_root(candidate, scope) and same_file(path, candidate))
 
 
 def shadow_path(path, owner, scope, directories, exceptions):

@@ -107,9 +107,9 @@ class SetupWarningTests(unittest.TestCase):
         expected = min('pkg', (self.root / alias).resolve().name)
         for order in [paths, paths[::-1]]:
             self.cfg['topics']['guide']['sources'][1:] = [{'path': path} for path in order]
-            for exempt in [False, True]:
+            for exempt in [None, 'pkg', alias]:
                 with self.subTest(order=order, exempt=exempt):
-                    self.cfg['unrouted'] = {'pkg/AGENTS.override.md': 'Local.'} if exempt else {}
+                    self.cfg['unrouted'] = {exempt + '/AGENTS.override.md': 'Local.'} if exempt else {}
                     items = self.warnings('scopedOverrides')
                     self.assertEqual([w['file'] for w in items], [] if exempt else [expected + '/AGENTS.override.md'])
                     if items:
@@ -137,6 +137,17 @@ class SetupWarningTests(unittest.TestCase):
         self.cfg['unrouted'] = {'PKG/AGENTS.override.md': 'Local.'}
         items = self.warnings('scopedOverrides')
         self.assertEqual([w['file'] for w in items], [] if case_alias else ['pkg/AGENTS.override.md'])
+
+    def test_kernel_case_alias_is_not_scoped(self):
+        if not (self.root / 'agents.md').exists():
+            try:
+                os.link(self.root / 'AGENTS.md', self.root / 'agents.md')
+            except OSError:
+                self.skipTest('hard links unavailable')
+        self.cfg['rootInstructions'] = 'agents.md'
+        self.cfg['topics']['guide']['sources'].append({'path': 'AGENTS.md'})
+        self.write('AGENTS.override.md', 'Local.')
+        self.assertEqual(self.warnings('scopedOverrides'), [])
 
     def test_instruction_case_alias(self):
         self.write('pkg/agents.md', 'Use A.')
@@ -258,6 +269,13 @@ class SetupWarningTests(unittest.TestCase):
 
         self.write('a.md', '@leaf.md')
         self.assertEqual([w['file'] for w in self.warnings('importedFiles')], ['AGENTS.md', 'AGENTS.md', 'a.md'])
+
+    def test_import_through_missing_directory_uses_native_lookup(self):
+        self.write('AGENTS.md', '`guide`\n@./absent/../rules.md\n')
+        self.write('rules.md', 'Rules.')
+        expected = 'import' if (self.root / 'absent/../rules.md').is_file() else 'missingImport'
+        items = self.warnings('importedFiles', 'missingImports')
+        self.assertEqual([w['kind'] for w in items], [expected])
 
     def test_missing_imports_are_explicit_and_independent(self):
         parent = self.write('docs', 'Regular file.')
