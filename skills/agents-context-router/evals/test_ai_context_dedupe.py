@@ -1,5 +1,6 @@
 """Opt-in exact-source reuse without changing ordinary topic rendering."""
 import copy
+import json
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -57,6 +58,34 @@ class DedupeTests(mounts.MountFixture):
         result = self.cli('--dedupe', 'guide', 'kb/guide', 'other/guide', 'kb/guide')
         self.assertEqual((result.returncode, result.stderr), (0, ''))
         self.assertEqual(result.stdout, self.cli('guide', 'kb/guide', 'other/guide').stdout)
+
+    def test_shared_root_uses_each_mounts_rendering_options(self):
+        self.cfg['mounts']['plain'] = {'root': 'modules/kb-core', 'config': 'plain.json'}
+        self.write('modules/kb-core/plain.json', json.dumps(self.inner_cfg))
+        self.write('modules/kb-core/wiki/guide.md', '---\nstatus: draft\n---\n# Guide\n'
+                   '[wiki/long-reference-name.md](long-reference-name.md)\n')
+        for option in ('stripFrontmatter', 'compactPathLinks'):
+            self.inner_cfg = self.config('Module guide')
+            self.inner_cfg[option] = True
+            self.save_configs()
+            for names in [('kb/guide', 'plain/guide'), ('plain/guide', 'kb/guide')]:
+                with self.subTest(option=option, names=names):
+                    args = ('--dedupe', *names, *names)
+                    result = self.cli(*args)
+                    self.assertEqual((result.returncode, result.stderr), (0, ''))
+                    self.assertEqual(result.stdout, self.cli(*names).stdout)
+                    preview = json.loads(self.cli('--preview', '--json', *args).stdout)
+                    self.assertEqual([t['sources'][0]['omitted'] for t in preview['topics']],
+                                     [False, False, True, True])
+
+    def test_source_override_masks_different_mount_defaults(self):
+        self.cfg['mounts']['plain'] = {'root': 'modules/kb-core', 'config': 'plain.json'}
+        self.inner_cfg['topics']['guide']['sources'][0]['stripFrontmatter'] = False
+        self.write('modules/kb-core/plain.json', json.dumps(self.inner_cfg))
+        self.inner_cfg['stripFrontmatter'] = True
+        self.save_configs()
+        self.assertEqual(self.cli('--dedupe', 'kb/guide', 'plain/guide').stdout,
+                         self.cli('kb/guide').stdout)
 
     def test_late_errors_leave_stdout_empty(self):
         for source, text, error in [({'path': 'wiki/missing.md'}, '', 'missing.md'),
