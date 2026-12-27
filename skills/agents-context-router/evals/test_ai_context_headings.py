@@ -1,15 +1,22 @@
 """Heading selection follows Markdown blocks, through the real CLI."""
 import json
+import importlib.util
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 sys.dont_write_bytecode = True
 from fixture_helpers import run_router, write_fixture
+
+
+spec = importlib.util.spec_from_file_location('headings_ai_context', SCRIPT)
+router = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(router)
 
 
 class HeadingBlockTests(unittest.TestCase):
@@ -53,6 +60,33 @@ class HeadingBlockTests(unittest.TestCase):
                       '> ## Rollback\n']:
             with self.subTest(block=block):
                 self.assert_sections('## Deploy\n\n' + block + '\nThen check the logs.\n')
+
+    def test_only_spaces_and_tabs_are_markdown_whitespace(self):
+        for space in ['\u00a0', '\u3000']:
+            for block in ['##' + space + 'Notes\nAfter.\n',
+                          '```text\nExample\n```' + space + '\n## Sample\n``` \t\nRun tests.\n']:
+                with self.subTest(block=block):
+                    self.assert_sections('## Deploy\n\n' + block)
+
+    def test_a_page_is_scanned_once_for_all_its_sections(self):
+        text = ''.join(f'## S{i}\nBody {i}.\n' for i in range(20))
+        write_fixture(self.root, 'wiki/many.md', text)
+        router.page_headings.cache_clear()
+        with patch.object(router, 'markdown_text', wraps=router.markdown_text) as scanned:
+            for i in range(20):
+                topic = {'sources': [{'path': 'wiki/many.md', 'heading': f'S{i}'}]}
+                match = router.first_match(f'Body {i}.', topic, str(self.root), router.PhysicalPath(str(self.root)), False)
+                self.assertTrue(match.endswith(f'wiki/many.md:{2 * i + 2}  S{i}'), match)
+        self.assertEqual(scanned.call_count, 1)
+
+    def test_skipping_plain_lines_keeps_block_state(self):
+        for lines, expected in [(['- item', 'lazy', '# A'], [(2, 1, 'A')]),
+                                (['> quote', 'lazy', '', '# A'], [(3, 1, 'A')]),
+                                (['```', 'text', '# A', '```', '# B'], [(4, 1, 'B')]),
+                                (['<div>', 'text', '# A', '', '# B'], [(4, 1, 'B')]),
+                                (['text', '    # A', '', '    # B'], [])]:
+            with self.subTest(lines=lines):
+                self.assertEqual(list(router.headings(lines)), expected)
 
     def test_underlined_heading_is_text(self):
         self.assert_sections('## Deploy\n\nNotes\n-----\n\nThen check the logs.\n')

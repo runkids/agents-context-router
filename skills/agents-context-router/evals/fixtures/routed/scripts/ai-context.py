@@ -68,7 +68,7 @@ The file's directory must already exist; a relative path resolves from the invoc
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
 """
-import difflib, fnmatch, json, os, posixpath, re, stat, sys, time, unicodedata
+import difflib, fnmatch, functools, json, os, posixpath, re, stat, sys, time, unicodedata
 from collections import namedtuple
 from urllib.parse import unquote
 from html import unescape
@@ -90,7 +90,7 @@ def script_root():
 
 ROOT = os.path.realpath(os.environ.get('AI_CONTEXT_ROOT') or script_root())
 CFG_PATH = os.path.realpath(os.environ.get('AI_CONTEXT_CONFIG') or os.path.join(ROOT, 'wiki', 'ai-context.json'))
-HEAD = re.compile(r'^ {0,3}(#{1,6})(\s.*)?$')
+HEAD = re.compile(r'^ {0,3}(#{1,6})([ \t].*)?$')
 LINK_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 BLOCK_HTML = re.compile(r'^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|/?>|$)', re.I)
 THEMATIC = re.compile(r' {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})')
@@ -425,7 +425,7 @@ def validate_outer_shape(cfg, check=False):
         validate_topic_shape(cfg, name)
         caps.append((f'topics.{name}.maxBytes', topic.get('maxBytes', 0)))
     for field, value in caps:
-        if not isinstance(value, (int, float)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f'{where}{field}: expected a number')
 
 
@@ -576,16 +576,23 @@ def without_initial_bom(index, line):
 
 
 def closes_fence(line, mark, fence):
-    return mark is not None and mark[1].startswith(fence) and not line[mark.end():].strip()
+    return mark is not None and mark[1].startswith(fence) and not line[mark.end():].strip(' \t')
 
 
 def headings(lines, frontmatter=False):
     """Yield active top-level # headings at their original line indexes."""
+    return iter(page_headings('\n'.join(lines), frontmatter))
+
+
+@functools.lru_cache(maxsize=16)
+def page_headings(text, frontmatter):
+    """Scan one text once, however many topics select its sections."""
+    lines = text.split('\n')
     start = frontmatter_end(lines) if frontmatter else 0
     found = []
     # Blank the envelope instead of slicing it off, so line indexes stay put.
     markdown_text([''] * start + lines[start:], found)
-    return iter(found)
+    return tuple(found)
 
 
 def source_path(src, root, scope):
@@ -605,7 +612,12 @@ def source_lines(src, root, scope):
 
 
 def section_lines(src, root=None, scope=None, strip_default=False):
-    """Return the zero-based start and selected lines. A source's stripFrontmatter (else the config default) drops
+    """Return the zero-based start and selected lines."""
+    return select_section(src, root, scope, strip_default)[:2]
+
+
+def select_section(src, root=None, scope=None, strip_default=False):
+    """Return the zero-based start, the selected lines and the page's headings, None for a whole page. A source's stripFrontmatter (else the config default) drops
     a closed leading frontmatter envelope from the output and from heading discovery."""
     root = ROOT if root is None else root
     scope = scope or PhysicalPath(root)
@@ -620,14 +632,14 @@ def section_lines(src, root=None, scope=None, strip_default=False):
     lines = source_lines(src, root, scope)
     if 'heading' not in src:
         start = frontmatter_end(lines) if strip else 0
-        return start, lines[start:]
+        return start, lines[start:], None
     hs = list(headings(lines, frontmatter=frontmatter))
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
         raise ValueError(f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x')
     start, level = hits[0]
     end = next((i for i, lv, _ in hs if i > start and lv <= level), len(lines))
-    return start, lines[start:end]
+    return start, lines[start:end], hs
 
 
 def section(src, root=None, scope=None, strip_default=False):
@@ -1144,6 +1156,8 @@ def open_indent(lists):
 def markdown_line(index, line):
     """Normalize the prefix before scanning blocks or mapping link spans."""
     line = without_initial_bom(index, line)
+    if line[:1].isalpha():
+        return line  # No container prefix starts with a letter.
     end = CONTAINER_LEAD.match(line).end()
     return line[:end].expandtabs(4) + line[end:]
 
@@ -1152,6 +1166,7 @@ def markdown_text(lines, found=None):
     """Mask inactive Markdown contexts without changing line numbers.
 
     Append each # heading outside lists and quotes to found, as (line index, level, title).
+    The other results are then incomplete, because plain lines are skipped.
     """
     lines = [markdown_line(i, line) for i, line in enumerate(lines)]
     blank = lambda value: re.sub(r'[^\n]', ' ', value)
@@ -1164,6 +1179,16 @@ def markdown_text(lines, found=None):
         if line_index < consumed:
             result.append(blank(ln))
             continue
+        if found is not None and not lists and not quote_depth:
+            # Most lines cannot change the block state outside lists and quotes.
+            if fence:
+                if '`' not in ln and '~' not in ln:
+                    result.append(ln)
+                    continue
+            elif raw is None and (not ln or ln[0].isalpha()):
+                paragraph = bool(ln)
+                result.append(ln)
+                continue
         column = indent_prefix(ln)[1]
         if re.match(r'[ \t]*>', ln) and any(not quote_at and width > column for width, quote_at in lists):
             # A quote marker left of an outer list item closes that item and everything inside it.
@@ -1296,7 +1321,7 @@ def markdown_text(lines, found=None):
                 heading = HEAD.match(content)
                 if heading:
                     # Only whitespace-separated hashes close an ATX heading, as in "## C# ##".
-                    title = re.sub(r'\s#+$', '', (heading[2] or '').rstrip()).strip()
+                    title = re.sub(r'[ \t]#+$', '', (heading[2] or '').rstrip()).strip()
                     found.append((line_index, len(heading[1]), title))
             boundary = (thematic or BLOCK_HEADING.match(content) or
                         (paragraph and lazy is None and re.fullmatch(r' {0,3}(?:=+|-+)[ \t]*', content)))
@@ -1527,14 +1552,30 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     return bad
 
 
-CODE_SPAN = re.compile(r'(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)')
-IMPORT = re.compile(r'(?<!\S)@(\S+)')
+# An escape or an unpaired run stays text; a code span or comment is inactive.
+INACTIVE = re.compile(r'\\[\\`]|(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|`+|<!--[\s\S]*?-->')
+IMPORT = re.compile(r'(?<!\S)@([^\s\x00]+)')
+
+
+def import_targets(text):
+    # Search each Markdown block alone, so inline code cannot span two of them.
+    text, _, regions = markdown_text(text.split('\n'))
+    for begin, end, _ in regions:
+        yield from IMPORT.findall(INACTIVE.sub(
+            lambda match: match[0] if match[0][0] == '\\' or not match[0].strip('`') else '\x00', text[begin:end]))
+
+
+def same_file(path, other):
+    try:
+        return os.path.samefile(path, other)
+    except (OSError, ValueError):
+        return False
 
 
 def imported_files(path, scope):
     """Return real paths of files inside scope that path imports with @file, directly or not.
 
-    As in Claude Code, a target is relative to the importing file and code is ignored.
+    As in Claude Code, a target is relative to the importing file; code and HTML comments are ignored.
     An @word that names no file is ordinary text.
     """
     found, pending = [], [os.path.realpath(path)]
@@ -1542,10 +1583,10 @@ def imported_files(path, scope):
     while pending:
         current = pending.pop(0)
         try:
-            text = markdown_text(read_text(current).split('\n'))[0]
+            text = read_text(current)
         except (OSError, ValueError):
             continue
-        for target in IMPORT.findall(CODE_SPAN.sub(' ', text)):
+        for target in import_targets(text):
             for name in (target, target.rstrip('.,;:!?)')):
                 try:
                     resolved = os.path.realpath(os.path.join(os.path.dirname(current), name))
@@ -1561,29 +1602,29 @@ def imported_files(path, scope):
     return found
 
 
-def shadowing_files(cfg, owner, scope, root_file):
-    """Return instruction files that an agent may read instead of the root instructions."""
-    kernel = os.path.realpath(os.path.join(owner, root_file))
-    folder = os.path.dirname(os.path.join(owner, root_file.replace('\\', '/')))
+def shadowing_files(cfg, owner, scope, kernel):
+    """Yield (file, reason) for instruction files that an agent may read instead of the kernel."""
+    folder, name = os.path.split(kernel)
     # Claude Code loads all its files together, so one that leads to the kernel is enough.
-    groups = [('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md')]
-    if os.path.basename(kernel) == 'AGENTS.md':
-        groups.append(('AGENTS.override.md',))
+    # Codex does not expand imports, so its override has to be the kernel itself.
+    groups = [(True, ('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'))]
+    if name == 'AGENTS.md':
+        groups.append((False, ('AGENTS.override.md',)))
     exceptions = [pattern.replace('\\', '/') for pattern, reason in cfg.get('unrouted', {}).items()
                   if isinstance(reason, str) and reason.strip()]
-    result = []
-    for names in groups:
+    for imports, names in groups:
         paths = [path for path in (os.path.join(folder, name) for name in names) if os.path.isfile(path)]
-        if any(os.path.realpath(path) == kernel or kernel in imported_files(path, scope) for path in paths):
+        if any(same_file(found, kernel) for path in paths
+               for found in [path] + (imported_files(path, scope) if imports else [])):
             continue
         for path in paths:
             rel = os.path.relpath(path, owner).replace(os.sep, '/')
             if not any(rel == pattern or fnmatch.fnmatchcase(rel, pattern) for pattern in exceptions):
-                result.append(rel)
-    return result
+                target = os.path.relpath(kernel, os.path.dirname(path)).replace(os.sep, '/')
+                yield rel, f'import it there with @{target}, remove {rel},' if imports else 'remove the override'
 
 
-def config_warnings(cfg, owner, scope, root_file, namespace):
+def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
     """Warnings about the config and instruction files rather than routed text."""
     settings, warnings = cfg.get('warnings', {}), []
     if settings.get('unknownKeys'):
@@ -1591,12 +1632,12 @@ def config_warnings(cfg, owner, scope, root_file, namespace):
             hint = f' (did you mean {similar}?)' if similar else ''
             warnings.append({'kind': 'key', 'message': f'config: unknown key {diagnostic(key)}{hint}'})
     if settings.get('shadowedInstructions'):
-        for rel in shadowing_files(cfg, owner, scope, root_file):
+        for rel, remedy in shadowing_files(cfg, owner, scope, kernel):
             warnings.append({'kind': 'shadow', 'file': rel,
-                             'message': f'{rel}: agents may read it instead of {root_file} (import {root_file} '
-                                        'there, remove it, or list it under "unrouted" with a reason)'})
+                             'message': f'{rel}: agents may read it instead of {root_file} '
+                                        f'({remedy} or list it under "unrouted" with a reason)'})
     if settings.get('importedFiles'):
-        for path in imported_files(os.path.join(owner, root_file), scope):
+        for path in imported_files(kernel, scope):
             rel = owner_relative(path, owner).replace(os.sep, '/')
             warnings.append({'kind': 'import', 'file': root_file,
                              'message': f'{root_file}: imports {rel} ({os.path.getsize(path)} B), '
@@ -1614,18 +1655,20 @@ def config_warnings(cfg, owner, scope, root_file, namespace):
     return warnings
 
 
-def warning_records(cfg, owner, scope, root_file, root_text, sources, namespace=''):
+def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_path, namespace=''):
     settings = cfg.get('warnings', {})
     if not settings:
         return []
+    warnings = config_warnings(cfg, owner, scope, root_file, kernel_path, namespace)
     limit = settings.get('sourceMaxAgeDays')
+    if limit is None and not settings.get('backtickedPaths') and not settings.get('repeatedLines'):
+        return warnings  # The rest reads every source again.
     try:
-        kernel = os.stat(os.path.join(owner, root_file))
+        kernel = os.stat(kernel_path)
         kernel_identity = (kernel.st_dev, kernel.st_ino)
     except OSError:
         kernel_identity = None
     pages, aged = [(kernel_identity, root_file, root_text.split('\n'))], set()
-    warnings = config_warnings(cfg, owner, scope, root_file, namespace)
     for source in sources:
         path = source['path'].replace('\\', '/')
         try:
@@ -1687,6 +1730,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     root_cap = budgets.get('rootInstructionsMaxBytes', 8192)
     root_result = {'path': root_file, 'bytes': None, 'cap': root_cap}
     root_text = None
+    path = os.path.join(owner, root_file.replace('\\', '/'))
     try:
         path = (os.path.join(owner, root_file) if root is None else
                 configured_path(root_file, owner, 'rootInstructions'))
@@ -1732,7 +1776,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
                                   excluded_roots=excluded_roots, scope=scope)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
-            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, namespace)}
+            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace)}
 
 
 def check_failed(result, strict):
@@ -1779,7 +1823,7 @@ def first_match(query, topic, root, scope, strip_default):
     """Keep one location, but validate every source even after a hit."""
     match = None
     for src in topic['sources']:
-        start, lines = section_lines(src, root, scope, strip_default)
+        start, lines, found = select_section(src, root, scope, strip_default)
         if match is not None:
             continue
         index = next((i for i, line in enumerate(lines) if query in line), None)
@@ -1793,10 +1837,14 @@ def first_match(query, topic, root, scope, strip_default):
         where = owner_relative(path, ROOT).replace(os.sep, '/')
         title = ''
         # Only an unsliced page can still have a frontmatter envelope.
-        for i, _, text in headings(lines, frontmatter=start == 0 and src.get('frontmatter', False)):
-            if i > index:
+        if found is None:
+            found = [(start + i, level, text) for i, level, text in
+                     headings(lines, frontmatter=start == 0 and src.get('frontmatter', False))]
+        for i, _, text in found:
+            if i > start + index:
                 break
-            title = '  ' + text
+            if i >= start:
+                title = '  ' + text
         match = f'{where}:{start + index + 1}{title}'
     return match
 
