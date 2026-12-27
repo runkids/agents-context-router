@@ -78,7 +78,7 @@ class HeadingBlockTests(unittest.TestCase):
             for i in range(20):
                 topic = {'sources': [{'path': 'wiki/many.md', 'heading': f'S{i}'}]}
                 match = router.first_match(f'Body {i}.', topic, str(self.root), router.PhysicalPath(str(self.root)), False)
-                self.assertEqual(match, f'wiki/many.md:{2 * i + 2}  S{i}')
+                self.assertEqual(match, {'path': 'wiki/many.md', 'line': 2 * i + 2, 'heading': f'S{i}'})
         self.assertEqual(scanned.call_count, 1)
 
     def test_skipping_plain_lines_keeps_block_state(self):

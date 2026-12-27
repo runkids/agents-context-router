@@ -4,9 +4,11 @@
 usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
        ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
-usage: ai-context.py --find [--best-effort] <text>
+usage: ai-context.py --find [--json] [--best-effort] <text>
 Search routed lines for a case-sensitive literal and print the first location
-per topic. An empty result is still a success.
+per topic. The final argument is the literal query. A complete miss succeeds.
+--find --json returns matches [{topic, path, line, heading?}] instead of topics.
+With --best-effort, skipped topics or mounts give problems, ok=false and status 1.
 
 JSON output (schemaVersion 1) has schemaVersion, version, ok, topics, problems.
 check adds warnings, rootInstructions {path, bytes, cap} and mounts [{mount, root,
@@ -1835,7 +1837,7 @@ def first_match(query, topic, root, scope, strip_default):
         if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
             path = source_path(src, root, scope)
         where = owner_relative(path, ROOT).replace(os.sep, '/')
-        title = ''
+        match = {'path': where, 'line': start + index + 1}
         # Only an unsliced page can still have a frontmatter envelope.
         if found is None:
             found = [(start + i, level, text) for i, level, text in
@@ -1844,8 +1846,7 @@ def first_match(query, topic, root, scope, strip_default):
             if i > start + index:
                 break
             if i >= start:
-                title = '  ' + text
-        match = f'{where}:{start + index + 1}{title}'
+                match['heading'] = text
     return match
 
 
@@ -1859,8 +1860,9 @@ def find_topics(query, cfg, entries, options):
             owner = cfg if entry is None else load_mount(entry)
             scope = PhysicalPath(root)
         except (OSError, ValueError) as error:
-            print(f'mount {diagnostic(entry.name)}: {diagnostic(error)}', file=sys.stderr)
-            if not best_effort:
+            label = 'config' if entry is None else 'mount ' + entry.name
+            print(f'{diagnostic(label)}: {diagnostic(error)}', file=sys.stderr)
+            if entry is None or not best_effort:
                 return 1
             problems.append({'kind': 'mount', 'mount': entry.name, 'message': str(error)})
             continue
@@ -1871,14 +1873,21 @@ def find_topics(query, cfg, entries, options):
                     validate_topic_shape(owner, name)
                 match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False))
                 if match is not None:
-                    matches.append(f'{diagnostic(label)}  {diagnostic(match)}')
+                    matches.append(dict(topic=label, **match))
             except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:
                 print(f'{diagnostic(label)}: {diagnostic(error)}', file=sys.stderr)
                 if not best_effort:
                     return 1
                 problems.append({'kind': 'source', 'topic': label, 'message': str(error)})
-    for match in matches:
-        print(match)
+    if '--json' in options:
+        print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not problems,
+                              matches=matches, problems=problems), indent=2))
+    else:
+        for match in matches:
+            fields = [match['topic'], f"{match['path']}:{match['line']}"]
+            if 'heading' in match:
+                fields.append(match['heading'])
+            print('  '.join(map(diagnostic, fields)))
     return int(bool(problems))
 
 
@@ -1927,7 +1936,8 @@ commands:
   --version                  print the version of this copy
   -h, --help                 print this help
 
-options for --find:
+options for --find (in any order before the final nonempty literal query):
+  --json                     print matches and problems as JSON
   --best-effort              skip failed topics or mounts, report errors on stderr and exit 1 if any fail
 
 options for loading topics:
@@ -1972,7 +1982,7 @@ def main(argv):
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
     if args[0] == '--find' and '--find' not in cfg['topics']:
         options = set(args[1:-1])
-        if len(args) < 2 or not args[-1] or options - {'--best-effort'}:
+        if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort'}:
             print('--find requires one nonempty query', file=sys.stderr)
             return 1
         return find_topics(args[-1], cfg, entries, options)

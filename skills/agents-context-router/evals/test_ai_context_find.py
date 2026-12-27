@@ -122,3 +122,38 @@ class FindTests(mounts.MountFixture):
         result = self.cli('--find', '--best-effort', 'absent')
         self.assert_failure(result, 'old', 'kb/guide', 'other')
         self.assertEqual(result.stdout, '')
+
+    def test_json_fields_and_literal_last_argument(self):
+        self.write('wiki/two  words.md', '--json\n# Team  Guide\nE_BLUE\n')
+        self.cfg['topics']['guide']['sources'] = [{'path': 'wiki/two  words.md'}]
+        self.save_configs()
+        self.assertEqual(self.cli('--find', '--json').stdout, 'guide  wiki/two  words.md:1\n')
+        for query, fields in [('--json', {'line': 1}), ('E_BLUE', {'line': 3, 'heading': 'Team  Guide'}),
+                              ('absent', None)]:
+            result = self.cli('--find', '--json', query)
+            self.assertEqual((result.returncode, result.stderr), (0, ''))
+            matches = [dict(topic='guide', path='wiki/two  words.md', **fields)] if fields else []
+            self.assertEqual(json.loads(result.stdout), dict(schemaVersion=1, version=mounts.router.VERSION,
+                                                             ok=True, matches=matches, problems=[]))
+        for option in ('--unknown', '--json'):
+            result = self.cli('--find', option, '' if option == '--json' else 'Guide')
+            self.assert_failure(result, 'query')
+            self.assertEqual(result.stdout, '')
+
+    def test_json_failures_distinguish_topics_from_rejected_mounts(self):
+        self.cfg['topics']['broken'] = {'sources': {}}
+        self.inner_cfg['topics']['broken'] = {'sources': {}}
+        self.save_configs()
+        result = self.cli('--find', '--json', 'Guide')
+        self.assert_failure(result, 'broken')
+        self.assertEqual(result.stdout, '')
+        result = self.cli('--find', '--json', '--best-effort', 'Guide')
+        self.assert_failure(result, 'broken', 'mount kb')
+        data = json.loads(result.stdout)
+        self.assertFalse(data['ok'])
+        self.assertEqual([hit['topic'] for hit in data['matches']], ['guide'])
+        topic, mount = data['problems']
+        self.assertEqual((topic['kind'], topic['topic']), ('source', 'broken'))
+        self.assertEqual((mount['kind'], mount['mount']), ('mount', 'kb'))
+        for problem in data['problems']:
+            self.assertIn(problem['message'], result.stderr)

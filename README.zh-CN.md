@@ -187,6 +187,8 @@ python3 scripts/ai-context.py check --json
 
 只知道错误码或符号时，可用 `--find E_CAPTCHA` 在路由选中的行中按字面搜索，区分大小写。结果按目录顺序列出每个匹配的 topic，每个只显示第一次匹配的位置和最近的标题，例如 `debugging  wiki/debugging.md:16  Failure codes`。正文需另行加载。无匹配时不输出内容，退出码为 0。默认情况下，topic 配置无效或无法读取来源文件或挂载时，不输出部分结果，退出码为 1。用 `--find --best-effort E_CAPTCHA` 可保留其他匹配结果，并将跳过的 topic 或挂载及原因写入 stderr。搜索不完整时，即使没有匹配结果，退出码仍为 1。
 
+搜索选项可按任意顺序组合，最后一个参数必须是非空查询字符串。`--find --json E_CAPTCHA` 返回 `schemaVersion`、`version`、`ok`、`matches` 和 `problems`。每个匹配项分别提供 `topic`、`path`、从 1 开始的 `line` 和可选的 `heading`。完整搜索无匹配时，`ok=true`、`matches=[]`。使用 `--best-effort` 时，若搜索不完整，则 `ok=false`，失败详情列在 `problems` 中。单独运行 `--find --json` 会搜索字面字符串 `--json`。
+
 `list --json` 和 `check --json` 输出一个 JSON 对象，包含 `schemaVersion`（当前为 1）、`version`、`ok`、`topics` 和 `problems`；只要外层根目录或任一挂载根有问题（使用 `--strict` 时有警告也算），`ok` 就是 false；`check` 将每个挂载根的问题放在其 `mounts` 项中，而不是顶层 `problems`。使用方应拒绝不认识的 schema version：新增字段时仍为 1，不兼容的变更会提升版本号。配置无法加载或验证时不输出 JSON，消息写到 stderr，退出状态为 1。
 
 - `check` 额外包含 `warnings`、`rootInstructions`（`path`、`bytes`、`cap`）和 `mounts`。每个 topic 有 `name`、`description`、`bytes`、`cap` 和 `sources`（`path`，指定章节时还有 `heading`）。

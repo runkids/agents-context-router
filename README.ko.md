@@ -187,6 +187,8 @@ python3 scripts/ai-context.py check --json
 
 오류 코드나 기호만 알고 있다면 `--find E_CAPTCHA`로 라우팅된 줄에서 대소문자를 구분해 문자열을 그대로 검색하세요. 일치하는 topic마다 처음 일치한 위치와 가장 가까운 제목을 `debugging  wiki/debugging.md:16  Failure codes`처럼 목록 순서대로 한 번씩 표시합니다. 본문은 따로 불러오세요. 일치 항목이 없으면 출력 없이 상태 0으로 종료합니다. 기본적으로 topic 설정이 잘못되었거나 소스나 마운트를 읽을 수 없으면 부분 결과 없이 상태 1로 종료합니다. `--find --best-effort E_CAPTCHA`를 사용하면 나머지 검색 결과를 표시하고 건너뛴 topic이나 마운트와 그 이유를 stderr에 출력합니다. 검색이 불완전하면 일치 항목이 없어도 상태 1로 종료합니다.
 
+검색 옵션은 원하는 순서로 조합하고 마지막에 비어 있지 않은 검색어를 지정하세요. `--find --json E_CAPTCHA`는 `schemaVersion`, `version`, `ok`, `matches`, `problems`를 반환합니다. 각 일치 항목에는 `topic`, `path`, 1부터 시작하는 `line`, 제목이 있을 경우 `heading`이 별도 필드로 들어갑니다. 검색을 완료했지만 일치 항목이 없으면 `ok=true`, `matches=[]`입니다. `--best-effort`로 검색이 불완전하면 `ok=false`이며 `problems`에 실패 내역이 담깁니다. `--find --json`만 지정하면 문자열 `--json`을 검색합니다.
+
 `list --json`과 `check --json`은 JSON 객체 하나를 출력하며 `schemaVersion`(현재 1), `version`, `ok`, `topics`, `problems`를 담습니다. 바깥 루트나 어느 마운트에든 문제가 하나라도 있으면(`--strict`에서는 경고도) `ok`는 false입니다. `check`에서 각 마운트의 문제는 최상위 `problems`가 아니라 해당 `mounts` 항목에 들어갑니다. 모르는 schema version은 거부하세요. 필드가 추가될 때는 version 1이 유지되고, 호환되지 않는 변경이 있으면 번호가 올라갑니다. 설정을 불러오거나 검증할 수 없으면 JSON을 출력하지 않고, 메시지는 stderr로 나가며 종료 상태는 1입니다.
 
 - `check`는 `warnings`, `rootInstructions`(`path`, `bytes`, `cap`)와 `mounts`를 추가합니다. 각 topic에는 `name`, `description`, `bytes`, `cap`, `sources`(`path`, 섹션 source라면 `heading`도)가 있습니다.

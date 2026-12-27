@@ -25,6 +25,8 @@ An agent reads the kernel, picks the one topic that matches its task, and runs `
 
 When only an error code or symbol is known, run `python3 scripts/ai-context.py --find E_CAPTCHA`. This case-sensitive literal search reports the first matching location per topic in routed sections, including mounts. Load the relevant topic separately. By default, search errors suppress partial results. Use `--best-effort` to keep other hits. Check stderr for skipped topics or mounts and treat status 1 as incomplete even with no hits.
 
+Combine options in any order before the final nonempty query. Use `--json` for separate `topic`, `path`, `line` and optional `heading` fields. Check `ok` and `problems` before treating an empty `matches` array as a miss.
+
 The layout also **maintains itself** once this skill is gone, because every piece lives in the repo:
 - The kernel's "Keep the docs true" rule makes every agent, on every task, fix a stale doc in the same change that makes it stale.
 - `wiki/ai-context.md` is the procedure.
