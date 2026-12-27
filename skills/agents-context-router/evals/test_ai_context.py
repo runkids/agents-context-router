@@ -57,6 +57,35 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result.stderr, '')
         return result.stdout
 
+    def test_early_pipe_close_preserves_status(self):
+        body = 'a' * 14999 + '\n'
+        names = [f'topic{i}' for i in range(8)]
+        for name in names:
+            path = f'wiki/{name}.md'
+            self.write(path, body)
+            self.cfg['topics'][name] = {'sources': [{'path': path}]}
+        full = self.run_cli(*names)
+        self.assertEqual((full.returncode, full.stderr), (0, ''))
+        self.assertEqual(full.stdout, '\n'.join(f'<!-- wiki/{name}.md -->\n{body}' for name in names))
+        self.check(1)  # PAGE is still unlisted.
+        env = {key: value for key, value in os.environ.items() if not key.startswith('AI_CONTEXT_')}
+        for args, status in [(names, 0), (['--version'], 0), (['check'], 1)]:
+            with self.subTest(args=args):
+                # Exercise both a buffered flush and a failure before check returns its status.
+                env['PYTHONUNBUFFERED'] = '1' if args == ['check'] else ''
+                reader, writer = os.pipe()
+                os.close(reader)
+                with os.fdopen(writer, 'wb') as pipe:
+                    result = subprocess.run([sys.executable, str(self.script), *args], env=env,
+                                            stdout=pipe, stderr=subprocess.PIPE, encoding='utf-8')
+                self.assertEqual((result.returncode, result.stderr), (status, ''))
+
+    def test_other_stdout_errors_propagate(self):
+        with patch.object(sys, 'stdout') as stream:
+            stream.write.side_effect = OSError('write failed')
+            with self.assertRaisesRegex(OSError, 'write failed'):
+                router.main(['ai-context.py', '--version'])
+
     def test_indexed_opt_in(self):
         for patterns, code in [(None, 0), ([], 0), (['projects/*/*-runbook.md'], 1)]:
             with self.subTest(patterns=patterns):

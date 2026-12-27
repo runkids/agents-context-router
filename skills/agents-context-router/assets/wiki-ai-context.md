@@ -13,6 +13,8 @@ Run `python3 scripts/ai-context.py ai-context` for this standalone manual. `--ve
 
 `python3 scripts/ai-context.py --find <text>` searches routed lines literally, matching case. It shows each topic's first hit in catalog order with outer-relative path, original line and nearest heading if any. Load topics separately. A miss prints nothing (status 0). An unreadable source or mount prints only an error on stderr (status 1). A local topic named `--find` takes precedence.
 
+A pipe closed early by `head` is quiet and keeps the usual exit status (0 success, 1 failure).
+
 ## Shared installation (optional)
 
 By default, copy the script to `scripts/ai-context.py`: the root is its parent's parent, and the config is `<root>/wiki/ai-context.json`. A symlink to that copy outside a `scripts/` directory, e.g. on PATH, uses the target's parent's parent when its own has no `wiki/ai-context.json` and `AI_CONTEXT_CONFIG` is unset. A shared script needs no local `scripts/` directory:

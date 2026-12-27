@@ -1783,24 +1783,39 @@ def check_failed(result, strict):
     return bool(result['problems'] or (strict and result['warnings']))
 
 
+def emit(text=None, *, file=None, end='\n'):
+    """Finish the command even when a reader closes stdout before the final flush."""
+    try:
+        if text is None:
+            sys.stdout.flush()
+        else:
+            print(text, file=file, end=end)
+    except BrokenPipeError:
+        if file is sys.stderr:
+            raise
+        # Python retries a failed flush at shutdown, which would replace the exit status.
+        with open(os.devnull, 'w') as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+
+
 def show_check(result, summary=True, strict=False):
     namespace = result['mount'] + '/' if result['mount'] is not None else ''
     root = result['rootInstructions']
     if root is not None and root['bytes'] is not None:
-        print(f"{namespace + root['path']:18} {root['bytes']:6} B  (cap {root['cap']})")
+        emit(f"{namespace + root['path']:18} {root['bytes']:6} B  (cap {root['cap']})")
     for topic in result['topics']:
         if topic['bytes'] is not None:
-            print(f"{topic['name']:18} {topic['bytes']:6} B  (cap {topic['cap']})")
+            emit(f"{topic['name']:18} {topic['bytes']:6} B  (cap {topic['cap']})")
     for problem in result['problems']:
         message = problem['message']
-        print(f'FAIL mount {diagnostic(result["mount"])}: {diagnostic(message)}' if result['mount'] is not None else f'FAIL {message}')
+        emit(f'FAIL mount {diagnostic(result["mount"])}: {diagnostic(message)}' if result['mount'] is not None else f'FAIL {message}')
     for warning in result['warnings']:
         message = warning['message']
-        print(f'WARN mount {diagnostic(result["mount"])}: {diagnostic(message)}' if result['mount'] is not None else f'WARN {message}')
+        emit(f'WARN mount {diagnostic(result["mount"])}: {diagnostic(message)}' if result['mount'] is not None else f'WARN {message}')
     if summary:
         count = len(result['warnings'])
         base = f"{len(result['problems'])} problem(s)" if result['problems'] else ('' if strict and count else 'ok')
-        print((base + (', ' if base else '') + f'{count} warning(s)') if count else base)
+        emit((base + (', ' if base else '') + f'{count} warning(s)') if count else base)
     return int(check_failed(result, strict))
 
 
@@ -1867,7 +1882,7 @@ def find_topics(query, cfg, entries):
             print(f'{diagnostic(label)}: {diagnostic(error)}', file=sys.stderr)
             return 1
     for match in matches:
-        print(match)
+        emit(match)
     return 0
 
 
@@ -1918,7 +1933,10 @@ commands:
 
 options for loading topics:
   --dedupe                   print a source shared by several topics only once
-  --preview --json           print source line ranges and total bytes instead of the text"""
+  --preview --json           print source line ranges and total bytes instead of the text
+
+If a reader like head closes the pipe early, the router finishes quietly
+with the usual exit status (0 on success, 1 on failure)."""
 
 
 def local_topic(name):
@@ -1940,10 +1958,10 @@ def main(argv):
     if as_json:
         args = args[:1]
     if args == ['--version']:
-        print(f'agents-context-router {VERSION}')
+        emit(f'agents-context-router {VERSION}')
         return 0
     if args in (['--help'], ['-h']) and not local_topic(args[0]):
-        print(USAGE)
+        emit(USAGE)
         return 0
     try:
         cfg = read_cfg()
@@ -1953,7 +1971,7 @@ def main(argv):
         validate_defaults(cfg)
         entries = mount_entries(cfg)
     except ValueError as error:
-        print(f'FAIL {diagnostic(error)}', file=sys.stdout if args == ['check'] and not as_json else sys.stderr)
+        emit(f'FAIL {diagnostic(error)}', file=sys.stdout if args == ['check'] and not as_json else sys.stderr)
         return 1
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
     if args[0] == '--find' and '--find' not in cfg['topics']:
@@ -1968,14 +1986,14 @@ def main(argv):
             if not as_json:
                 if section == 'topics':
                     suffix = f" [{item['root']}]" if 'root' in item else ''
-                    print(f"{item['name']:18} {item['description']}{suffix}")
+                    emit(f"{item['name']:18} {item['description']}{suffix}")
                 else:
                     label = 'NOTICE' if section == 'notices' else 'FAIL'
-                    print(f"{label} mount {diagnostic(item['mount'])}: {diagnostic(item['message'])}",
-                          file=sys.stdout if section == 'notices' else sys.stderr)
+                    emit(f"{label} mount {diagnostic(item['mount'])}: {diagnostic(item['message'])}",
+                         file=sys.stdout if section == 'notices' else sys.stderr)
         failed = bool(sections['problems'])
         if as_json:
-            print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not failed, **sections), indent=2))
+            emit(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not failed, **sections), indent=2))
         return int(failed)
     if args == ['check']:
         results = []
@@ -1991,11 +2009,11 @@ def main(argv):
         if as_json:
             main_result = results[0].copy()
             main_result.pop('mount')
-            print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not failed,
-                                  **main_result, mounts=results[1:]), indent=2))
+            emit(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not failed,
+                                 **main_result, mounts=results[1:]), indent=2))
         elif entries:
             summary = f'{failed} root(s) failed' if failed else 'ok'
-            print(summary + (f', {warning_count} warning(s)' if warning_count else ''))
+            emit(summary + (f', {warning_count} warning(s)' if warning_count else ''))
         return int(bool(failed))
     preview = args[:2] == ['--preview', '--json'] and not all(arg in cfg['topics'] for arg in args[:2])
     if preview:
@@ -2045,13 +2063,15 @@ def main(argv):
     output = '\n\n'.join(body for _, body in rendered if body or not dedupe) + '\n'
     if preview:
         size = len(output.replace('\n', os.linesep).encode('utf-8'))
-        print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=True, bytes=size,
-                              topics=topics, problems=[]), indent=2))
+        emit(json.dumps(dict(schemaVersion=1, version=VERSION, ok=True, bytes=size,
+                             topics=topics, problems=[]), indent=2))
     else:
         log_loads(rendered)
-        sys.stdout.write(output)
+        emit(output, end='')
     return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv))
+    status = main(sys.argv)
+    emit()
+    sys.exit(status)
