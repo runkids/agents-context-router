@@ -386,6 +386,32 @@ class LinkCheckTests(unittest.TestCase):
         finally:
             router.ROOT = old_root
 
+    def test_footnotes_keep_body_links_and_following_definitions(self):
+        self.assertEqual(self.problems('Wait.[^when]\n\n[^when]: TBD'), [])
+        self.assertEqual(list(router.link_destinations([
+            '[^note]: TBD', '[id]: missing.md', '', '[More][id]'])), [(2, 'missing.md')])
+        self.assertEqual(list(router.link_destinations([
+            '[^note]: [More](lost.md)', '', '[^two words]: other.md', '', '[^two words]'])),
+            [(1, 'lost.md'), (3, 'other.md')])
+
+    def test_footnote_continuations_keep_paragraphs_but_skip_code(self):
+        lines = ['Wait.[^n]', '', '[^n]: Details', '    [Next](first.md)', '',
+                 '    [More](second.md)', '', '        [Code](hidden.md)', '',
+                 '    # Inside', '# Outside']
+        self.assertEqual(list(router.link_destinations(lines)), [(4, 'first.md'), (6, 'second.md')])
+        self.assertEqual(list(router.headings(lines)), [(10, 1, 'Outside')])
+
+    def test_footnote_openers_preserve_markdown_blocks(self):
+        for body, expected in [
+                (['[read', '    more](lost.md)'], [(1, 'lost.md')]),
+                (['`code', '    [hidden](skip.md)`'], []),
+                (['```', '    [hidden](skip.md)', '    ```'], []),
+                (['[id]: lost.md', '', '    [read][id]'], [(1, 'lost.md')]),
+                (['    [hidden](skip.md)'], [])]:
+            with self.subTest(body=body):
+                lines = ['[^n]: ' + body[0]] + body[1:]
+                self.assertEqual(list(router.link_destinations(lines)), expected)
+
     def test_cli_missing_link_outside_selected_heading(self):
         self.write('wiki/guide.md', '# Selected\nHello\n# Other\n[Retry](../notes/renamed.md)\n')
         result = self.cli('check')

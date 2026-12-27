@@ -1081,7 +1081,7 @@ def leading_quote(line, list_indent, open_lists=None):
         # Try the deepest split first: k outer quotes, then a list's spaces, then another '>'.
         for depth in range(len(ends) - 1, 0, -1):
             space = re.match(r'[ \t]+(?=>)', line[ends[depth]:])
-            inside = [width for width, quote_at in open_lists if quote_at == depth]
+            inside = [width for width, quote_at, _ in open_lists if quote_at == depth]
             if space and inside and indent_prefix(space.group())[1] >= inside[-1]:
                 return ends[depth], [line[:ends[depth]]], inside[-1]
         return 0, [], list_indent
@@ -1095,7 +1095,7 @@ def container_prefix(line, list_indent, open_lists=None):
     """Put quote markers before list prefixes while retaining source offsets.
 
     Also return, per list marker, how many quote markers precede it and its content indent,
-    and the length of the quote prefix. open_lists, as (indent, quote depth) pairs, lets
+    and the length of the quote prefix. open_lists, as (indent, quote depth, footnote) triples, lets
     leading quotes use the list opened inside them; list_indent is the list ahead of them.
     """
     pos, quotes, inner = leading_quote(line, list_indent, open_lists)
@@ -1149,7 +1149,7 @@ def block_regions(result, eligible):
 
 
 def open_indent(lists):
-    """Return the content indent of the innermost open list item, or 0."""
+    """Return the content indent of the innermost item or footnote, or 0."""
     return lists[-1][0] if lists else 0
 
 
@@ -1174,7 +1174,7 @@ def markdown_text(lines, found=None):
     consumed, owner = 0, (0, 0)
     fence, raw = None, None
     paragraph, quote_depth = False, 0
-    lists = []  # (content indent, quote depth it opened at) of open list items, innermost last.
+    lists = []  # (content indent, opening quote depth, is footnote), innermost last.
     for line_index, ln in enumerate(lines):
         if line_index < consumed:
             result.append(blank(ln))
@@ -1190,14 +1190,14 @@ def markdown_text(lines, found=None):
                 result.append(ln)
                 continue
         column = indent_prefix(ln)[1]
-        if re.match(r'[ \t]*>', ln) and any(not quote_at and width > column for width, quote_at in lists):
+        if re.match(r'[ \t]*>', ln) and any(not quote_at and width > column for width, quote_at, _ in lists):
             # A quote marker left of an outer list item closes that item and everything inside it.
-            lists = [(width, quote_at) for width, quote_at in lists if not quote_at and width <= column]
+            lists = [(width, quote_at, note) for width, quote_at, note in lists if not quote_at and width <= column]
             if owner[1] > column:
                 fence, raw = None, None
             if quote_depth:  # The quote inside the closed item ends; this line starts another.
                 paragraph, quote_depth = False, 0
-        outer = [width for width, quote_at in lists if not quote_at]  # Only these sit ahead of the quote markers.
+        outer = [width for width, quote_at, _ in lists if not quote_at]  # Only these sit ahead of the quote markers.
         source = ln
         ln, nested, markers, quote_end = container_prefix(ln, outer[-1] if outer else 0, lists)
         quote = re.match(r'^(?: {0,3}>[ \t]?)+', ln)
@@ -1225,21 +1225,24 @@ def markdown_text(lines, found=None):
         if reopened and not (fence or raw is not None):
             paragraph, quote_depth = False, markers[0][0]  # The new item's quote is a new quote.
         lazy = None
+        if lists and paragraph and content.strip() and any(
+                note and (depth < quote_at or indentation < width) for width, quote_at, note in lists):
+            paragraph = False  # An outdented definition cannot lazily continue a footnote.
         if paragraph and depth < quote_depth and content.strip():
             # A lazy line keeps the quote open but sits outside the lists opened inside it.
             lazy = lists
-            lists = [(width, quote_at) for width, quote_at in lists if quote_at <= depth]
+            lists = [(width, quote_at, note) for width, quote_at, note in lists if quote_at <= depth]
         elif depth != quote_depth:
             if not nested:
                 # Leaving a quote keeps the items around it; entering one closes the items it interrupts.
                 keep = depth if depth < quote_depth else quote_depth - 1
-                lists = [(width, quote_at) for width, quote_at in lists if quote_at <= keep]
+                lists = [(width, quote_at, note) for width, quote_at, note in lists if quote_at <= keep]
             paragraph, quote_depth = False, depth
         sibling = indentation < open_indent(lists) or lazy is not None
         if sibling and content.strip():
             if lazy is None and paragraph:
                 lazy = lists  # Restored if the line continues the paragraph.
-            lists = [(width, quote_at) for width, quote_at in lists if width <= indentation]
+            lists = [(width, quote_at, note) for width, quote_at, note in lists if width <= indentation]
         list_indent = open_indent(lists)
         if list_indent:
             characters, columns = indent_prefix(content, list_indent)
@@ -1249,21 +1252,31 @@ def markdown_text(lines, found=None):
                 content = ln[prefix:]
         # A marker moved after the quotes can join the quoted text into a false thematic break.
         thematic = THEMATIC.fullmatch(content) and not reopened
-        marker = None if thematic else LIST_MARKER.match(content)
-        while (marker and not (fence or raw is not None) and
-               (not paragraph or sibling or list_interrupts(content, marker))):
-            end, list_indent, base_column, extra_indent = list_padding(content, marker, base_column)
-            quote_at, width = markers.pop(0) if markers else (depth, list_indent)
-            if not quote_at:  # Reordering moves a quote's padding after an enclosing marker; use the source indent.
-                list_indent = width
-            lists.append((list_indent, quote_at))
+        while not (fence or raw is not None):
+            indent = indent_prefix(content, start=base_column)[1] + extra_indent
+            if indent >= 4:
+                break
+            note = DEFINITION_START.match(content) if not paragraph else None
+            if note and re.fullmatch(r'\^\S+', note[1]) and valid_label(note[1]):
+                end = note.end()
+                if content[end:end + 1] in (' ', '\t'):
+                    end += 1
+                list_indent += 4
+                base_column = list_indent
+                lists.append((list_indent, depth, True))
+            else:
+                marker = None if thematic else LIST_MARKER.match(content)
+                if not marker or (paragraph and not sibling and not list_interrupts(content, marker)):
+                    break
+                end, list_indent, base_column, extra_indent = list_padding(content, marker, base_column)
+                quote_at, width = markers.pop(0) if markers else (depth, list_indent)
+                if not quote_at:  # Reordering moves a quote's padding after an enclosing marker.
+                    list_indent = width
+                lists.append((list_indent, quote_at, False))
             prefix += end
             content = ln[prefix:]
             paragraph = False
             thematic = THEMATIC.fullmatch(content)
-            indent = indent_prefix(content, start=base_column)[1] + extra_indent
-            marker = None if thematic or indent >= 4 else LIST_MARKER.match(content)
-        indent = indent_prefix(content, start=base_column)[1] + extra_indent
         mark = LINK_FENCE.match(content)
         if fence:
             result.append(blank(ln))
