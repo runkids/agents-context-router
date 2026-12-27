@@ -584,14 +584,18 @@ def headings(lines, frontmatter=False):
     return iter(page_headings('\n'.join(lines), frontmatter))
 
 
+def blank_frontmatter(lines):
+    """Keep original line indexes and reuse the input when no envelope closes."""
+    start = frontmatter_end(lines)
+    return [''] * start + lines[start:] if start else lines
+
+
 @functools.lru_cache(maxsize=16)
 def page_headings(text, frontmatter):
     """Scan one text once, however many topics select its sections."""
     lines = text.split('\n')
-    start = frontmatter_end(lines) if frontmatter else 0
     found = []
-    # Blank the envelope instead of slicing it off, so line indexes stay put.
-    markdown_text([''] * start + lines[start:], found)
+    markdown_text(blank_frontmatter(lines) if frontmatter else lines, found)
     return tuple(found)
 
 
@@ -1449,14 +1453,35 @@ def reference_label(text, start, end):
     return None
 
 
+def page_destinations(lines, modes):
+    """Scan both views only when routes disagree about a closed envelope."""
+    body = blank_frontmatter(lines) if True in modes else lines
+    if body is lines:
+        yield from link_destinations(lines)
+        return
+    shared = set()
+    if False in modes:
+        for pair in link_destinations(lines):
+            shared.add(pair)
+            yield pair
+    for pair in link_destinations(body):
+        if pair not in shared:
+            yield pair
+
+
 def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None):
     """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
     scope = scope or PhysicalPath(owner)
     excluded_roots = tuple(path if isinstance(path, PhysicalPath) else PhysicalPath(path)
                            for path in excluded_roots)
-    sources = {os.path.abspath(os.path.join(owner, s['path'].replace('\\', '/')))
-               for t in cfg['topics'].values() for s in t['sources']}
+    sources = {}
+    for topic in cfg['topics'].values():
+        for source in topic['sources']:
+            path = os.path.abspath(os.path.join(owner, source['path'].replace('\\', '/')))
+            skip = (source.get('stripFrontmatter', cfg.get('stripFrontmatter')) is True or
+                    ('heading' in source and source.get('frontmatter') is True))
+            sources.setdefault(path, set()).add(skip)
     wiki = cfg.get('wikiDir', 'wiki')
     skip_wiki = plain_path(wiki) if root is None else wiki
     router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
@@ -1469,9 +1494,13 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
         directory = os.path.realpath(os.path.dirname(path))
         if directory != os.path.realpath(os.path.dirname(kernel)):
             kernel = os.path.join(directory, os.path.basename(path))
-    paths = sources | {router}
+    paths = set(sources) | {router}
+    if router in sources:
+        sources[router].add(False)
     if root_text is not None:
         paths.add(kernel)
+        if kernel in sources:
+            sources[kernel].add(False)
     bad, indexed_paths = [], set()
     indexed = cfg.get('indexed', [])
     if isinstance(indexed, list) and indexed and all(isinstance(pattern, str) for pattern in indexed):
@@ -1549,7 +1578,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
         except (ValueError, OSError) as error:
             bad.append(Problem(f'{rel}: {error}', rel))
             continue
-        for line, raw in link_destinations(text.split('\n')):
+        for line, raw in page_destinations(text.split('\n'), sources.get(path, ())):
             dest = markdown_unescape(raw)
             if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', dest) or dest.startswith(('/', '\\', '#', '?')):
                 continue

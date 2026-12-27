@@ -412,6 +412,55 @@ class LinkCheckTests(unittest.TestCase):
                 lines = ['[^n]: ' + body[0]] + body[1:]
                 self.assertEqual(list(router.link_destinations(lines)), expected)
 
+    def test_frontmatter_link_scan_follows_source_selection(self):
+        source = self.cfg['topics']['guide']['sources'][0]
+        source.pop('heading')
+        self.cfg['stripFrontmatter'] = True
+        self.write('wiki/guide.md', '---\nexample: |\n  ```text\n---\n# Guide\n[More](lost.md)\n'
+                                    '# Other\n[Also](other.md)\n')
+
+        def check_lines(expected):
+            self.save_cfg()
+            result = self.cli('check', '--strict', '--json')
+            self.assertEqual(result.returncode, int(bool(expected)), result.stdout + result.stderr)
+            self.assertEqual([p['line'] for p in json.loads(result.stdout)['problems']], expected)
+
+        check_lines([6, 8])
+        source['stripFrontmatter'] = False
+        check_lines([])
+        del self.cfg['stripFrontmatter']
+        source.update(frontmatter=True, heading='Guide')
+        check_lines([6, 8])
+        del source['heading']
+        check_lines([])
+        source['stripFrontmatter'] = True
+        self.write('wiki/guide.md', '---\n[Unclosed](lost.md)\n')
+        check_lines([2])
+
+    def test_mixed_frontmatter_routes_check_both_views_once(self):
+        sources = self.cfg['topics']['guide']['sources']
+        sources[:] = [{'path': 'wiki/guide.md'}, {'path': 'wiki/guide.md', 'stripFrontmatter': True}]
+        self.write('wiki/guide.md', '---\n[id]: lost.md\n---\n[More][id]\n[Both](shared.md)\n')
+        errors = router.link_problems(self.cfg, root=str(self.root))
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn('lost.md', ' '.join(errors))
+        self.assertIn('shared.md', ' '.join(errors))
+        self.write('wiki/guide.md', '---\n```\n---\n[Hidden](hidden.md)\n')
+        self.assertIn('hidden.md', ' '.join(router.link_problems(self.cfg, root=str(self.root))))
+
+    def test_invalid_frontmatter_flags_keep_independent_link_errors(self):
+        self.write('wiki/README.md', '[Broken](lost.md)\n')
+        for flag in ('frontmatter', 'stripFrontmatter'):
+            with self.subTest(flag=flag):
+                self.cfg['topics']['guide']['sources'] = [{'path': 'wiki/guide.md', flag: 'yes'}]
+                self.save_cfg()
+                result = self.cli('check', '--strict', '--json')
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                problems = json.loads(result.stdout)['problems']
+                self.assertEqual([p['kind'] for p in problems], ['link', 'source'])
+                self.assertIn(flag + ': expected a boolean', problems[1]['message'])
+                self.assertEqual((problems[0]['file'], problems[0]['line']), ('wiki/README.md', 1))
+
     def test_cli_missing_link_outside_selected_heading(self):
         self.write('wiki/guide.md', '# Selected\nHello\n# Other\n[Retry](../notes/renamed.md)\n')
         result = self.cli('check')
