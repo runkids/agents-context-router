@@ -70,6 +70,7 @@ No dependencies beyond the Python 3.8+ standard library.
 """
 import difflib, fnmatch, functools, io, json, os, posixpath, re, stat, sys, time, unicodedata
 from collections import namedtuple
+from decimal import Decimal
 from urllib.parse import unquote
 from html import unescape
 from html.entities import html5
@@ -1655,6 +1656,10 @@ def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
     return warnings
 
 
+def duration(value, unit):
+    return f"{value} {unit}" if value == '1' else f"{value} {unit}s"
+
+
 def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_path, namespace=''):
     settings = cfg.get('warnings', {})
     if not settings:
@@ -1680,9 +1685,17 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
         if limit is not None and identity not in aged:
             aged.add(identity)
             age = time.time() - info.st_mtime
-            if age > limit * 86400:
+            limit_seconds = limit * 86400
+            if age > limit_seconds:
+                unit, seconds = ('hour', 3600) if age < 86400 else ('day', 86400)
+                threshold = Decimal(str(limit)) * (24 if unit == 'hour' else 1)
+                amount = f'{age / seconds:g}'
+                if Decimal(amount) < threshold:
+                    amount = str(age / seconds)
+                elapsed = duration(amount, unit)
+                cutoff = duration(f'{threshold.normalize():f}', unit)
                 warnings.append({'kind': 'age', 'file': path,
-                                 'message': f'{path}: last modified {int(age / 86400)} days ago (limit {limit})'})
+                                 'message': f'{path}: last modified about {elapsed} ago (exceeded limit of {cutoff})'})
         pages.append((identity, path, lines))
     found, repeats = set(), {}
     for identity, path, lines in pages:

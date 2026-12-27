@@ -2,10 +2,12 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from fixture_helpers import run_router, write_fixture
 
@@ -98,6 +100,30 @@ class WarningTests(unittest.TestCase):
         self.save(backtickedPaths=True)
         self.write('AGENTS.md', '`guide`\n`missing/outer.md`\n')
         self.assertEqual(self.last_line('--strict'), ('2 root(s) failed, 2 warning(s)', 1))
+
+    def test_fractional_age_limit(self):
+        router = runpy.run_path(str(self.script))
+        modified = 1_700_000_000
+        os.utime(self.root / 'wiki/guide.md', (modified, modified))
+        for limit, age, elapsed, unit, cutoff in (
+                (0.499999, 43199.95, '12', 'hours', '11.999976'),
+                (0.500001, 43200.1, '12.000027777751287', 'hours', '12.000024'),
+                (0.666, 15.9843 * 3600, '15.9843', 'hours', '15.984'),
+                (0.7, 18 * 3600, '18', 'hours', '16.8'),
+                (0.4999999999999, 18 * 3600, '18', 'hours', '11.9999999999976'),
+                (0.5, 18 * 3600, '18', 'hours', '12'),
+                (0.5, 30 * 3600, '1.25', 'days', '0.5'),
+                (0.5, 6 * 3600, None, None, None),
+                (0.5, 12 * 3600, None, None, None)):
+            with self.subTest(limit=limit, age=age):
+                self.cfg['warnings'] = {'sourceMaxAgeDays': limit}
+                with patch('time.time', return_value=modified + age):
+                    data = router['collect_check'](self.cfg, root=str(self.root))
+                if elapsed is None:
+                    self.assertEqual(data['warnings'], [])
+                    continue
+                warning, = data['warnings']
+                self.assertEqual(warning['message'], f'wiki/guide.md: last modified about {elapsed} {unit} ago (exceeded limit of {cutoff} {unit})')
 
     def test_age(self):
         self.cfg['topics']['guide']['sources'] += [{'path': 'wiki/guide.md', 'heading': 'Guide'},
