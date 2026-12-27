@@ -28,7 +28,7 @@ Empty or unset overrides use defaults. `AI_CONTEXT_ROOT` alone selects its defau
 
 ## Topic load log
 
-`AI_CONTEXT_LOG=<file>` appends one JSON line per requested topic. The directory must exist. Relative paths use cwd. Add `AI_CONTEXT_LOG_GROUP=1` for `"group":[position,count]`. In an intact single-writer log, `one two` logs `[1,2]` then `[2,2]`. Separate calls each log `[1,1]`.
+`AI_CONTEXT_LOG=<file>` appends one JSON line per requested topic. Add `AI_CONTEXT_LOG_GROUP=1` for `"group":[position,count]`. In an intact single-writer log, `one two` logs `[1,2]` then `[2,2]`. Separate calls each log `[1,1]`.
 
 After interruption, stop writers, copy the log and end any partial last line with a newline before resuming.
 
