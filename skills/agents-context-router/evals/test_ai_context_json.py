@@ -181,6 +181,20 @@ class JsonTests(unittest.TestCase):
         self.assertEqual(topic['sources'], [{'path': 'wiki/guide.md', 'heading': 'Guide'}])
         self.assertEqual(topic['cap'], 16384)
 
+    def test_comment_opener_in_attribute_after_closed_comment(self):
+        self.cfg['topics']['guide']['sources'][0]['heading'] = 'Guide'
+        self.save()
+        self.write('wiki/guide.md', '<!-- old --> <span title="<!--">\n'
+                   '# Guide\n[Bad](missing.md)\n# Next\n')
+        with self.subTest(command='guide'):
+            topic = run_router(self.script, 'guide')
+            self.assertEqual(topic.returncode, 0, topic.stderr)
+            self.assertEqual(topic.stdout, '<!-- wiki/guide.md § Guide -->\n# Guide\n[Bad](missing.md)\n')
+        with self.subTest(command='check'):
+            check = run_router(self.script, 'check', '--strict')
+            self.assertIn("FAIL wiki/guide.md:3: relative link 'missing.md'", check.stdout)
+            self.assertEqual(check.returncode, 1)
+
     def test_routed_fixture(self):
         fixture = Path(__file__).parent / 'fixtures/routed/scripts/ai-context.py'
         result = run_router(fixture, 'check', '--json')

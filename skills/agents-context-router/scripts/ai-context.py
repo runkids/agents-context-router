@@ -1295,7 +1295,7 @@ def markdown_text(lines, found=None):
             result.append(blank(ln))
             paragraph = False
         elif re.match(r'^ {0,3}(?:<!--|<\?|<![A-Z]|<!\[CDATA\[)', content):
-            raw = (r'-->(?!.*<!--)' if content.lstrip().startswith('<!--') else r'\?>' if content.lstrip().startswith('<?')
+            raw = (r'-->(?![ \t]*<!--)' if content.lstrip().startswith('<!--') else r'\?>' if content.lstrip().startswith('<?')
                    else r'\]\]>' if content.lstrip().startswith('<![CDATA[') else '>')
             owner = (depth, list_indent)
             if re.search(raw, content):
