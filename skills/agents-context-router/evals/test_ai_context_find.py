@@ -99,20 +99,6 @@ class FindTests(mounts.MountFixture):
         self.save_configs()
         self.assertEqual(self.cli('--find', 'guide').stdout, self.cli('guide', 'guide').stdout)
 
-    def test_invalid_local_sources_are_not_a_miss(self):
-        self.write('wiki/guide.md', '# Guide\nE_BLUE\n')
-        topic = self.cfg['topics']['guide']
-        sources = topic['sources']
-        topic['sources'] = {}
-        self.save_configs()
-        result = self.cli('--find', 'E_BLUE')
-        self.assert_failure(result, 'topics.guide.sources: expected a list')
-        self.assertEqual(result.stdout, '')
-        topic['sources'] = sources
-        self.save_configs()
-        result = self.cli('--find', 'absent')
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
-
     def test_best_effort_skips_failed_topics_and_mounts(self):
         self.cfg['topics']['old'] = {'sources': [{'path': 'wiki/guide.md', 'heading': 'Renamed'}]}
         self.cfg['mounts']['other'] = {'root': 'modules/missing'}
@@ -153,7 +139,16 @@ class FindTests(mounts.MountFixture):
         self.assertEqual(result.stdout, '')
 
     def test_json_failures_distinguish_topics_from_rejected_mounts(self):
-        self.cfg['topics']['broken'] = {'sources': {}}
+        self.write('wiki/guide.md', '# Guide\nE_BLUE\n')
+        guide = self.cfg['topics']['guide']
+        self.cfg['topics']['guide'] = dict(guide, sources={})
+        self.save_configs()
+        result = self.cli('--find', 'E_BLUE')
+        self.assert_failure(result, 'topics.guide.sources: expected a list')
+        self.assertEqual(result.stdout, '')
+
+        self.cfg['topics']['broken'] = self.cfg['topics']['guide']
+        self.cfg['topics']['guide'] = guide
         self.inner_cfg['topics']['broken'] = {'sources': {}}
         self.save_configs()
         result = self.cli('--find', '--json', 'Guide')
@@ -168,6 +163,7 @@ class FindTests(mounts.MountFixture):
         self.assertEqual((topic['kind'], topic['topic']), ('source', 'broken'))
         self.assertEqual((mount['kind'], mount['mount']), ('mount', 'kb'))
         for problem in data['problems']:
+            self.assertIn('topics.broken.sources: expected a list', problem['message'])
             self.assertIn(problem['message'], result.stderr)
 
     def test_nfc_compares_both_spellings_without_changing_labels(self):
@@ -181,7 +177,8 @@ class FindTests(mounts.MountFixture):
         for query, expected in [(composed, mounted), (decomposed, local)]:
             self.assertEqual(self.cli('--find', query).stdout, expected)
             self.assertEqual(self.cli('--find', '--nfc', query).stdout, local + mounted)
-        self.assertEqual(self.cli('--find', '--nfc', 'café').stdout, '')
+        result = self.cli('--find', '--nfc', 'café')
+        self.assertEqual((result.returncode, result.stderr, result.stdout), (0, '', ''))
 
     def test_bytes_match_individual_previews_without_logging(self):
         self.write('wiki/guide.md', '# Guide\nCafé\n# Details\nMore.\n')
@@ -216,15 +213,15 @@ class FindTests(mounts.MountFixture):
     def test_count_accepts_the_same_paths_as_plain_search(self):
         self.assert_search_path('wiki/guide.md/')
 
-    def test_count_accepts_a_long_symlink_chain(self):
-        page = target = self.root / 'wiki/guide.md'
-        for i in range(50):
-            link = self.root / f'wiki/link{i}'
-            self.symlink(link, target)
-            target = link
-        if target.resolve() != page.resolve():
-            self.skipTest('long symlink chains unsupported')
-        self.assert_search_path('wiki/link49')
+        with self.subTest(path='long symlink chain'):
+            page = target = self.root / 'wiki/guide.md'
+            for i in range(50):
+                link = self.root / f'wiki/link{i}'
+                self.symlink(link, target)
+                target = link
+            if target.resolve() != page.resolve():
+                self.skipTest('long symlink chains unsupported')
+            self.assert_search_path('wiki/link49')
 
     def assert_search_path(self, name):
         self.cfg['topics']['guide']['sources'] = [{'path': name}]
@@ -265,16 +262,22 @@ class FindTests(mounts.MountFixture):
         self.cfg['topics']['guide']['sources'].insert(0, {'path': 'wiki/alias.md', 'heading': 'Guide'})
         self.save_configs()
         read = mounts.router.source_lines
+        updated = '# Guide\nLocal. Updated.\n'
 
         def save_after_read(src, *args):
             result = read(src, *args)
             if src['path'] == save_after:
-                self.write('wiki/new.md', '# Guide\nLocal. Updated.\n').replace(page)
+                self.write('wiki/new.md', updated).replace(page)
+                saved_after.append(src['path'])
             return result
 
         for save_after in ('wiki/alias.md', 'wiki/guide.md'):
             with self.subTest(save_after=save_after), patch.object(mounts.router, 'source_lines', save_after_read):
+                self.write('wiki/guide.md', '# Guide\nLocal.\n')
+                saved_after = []
                 result = self.call_main('--find', '--count', 'Local.')
+                self.assertEqual(saved_after, [save_after])
+                self.assertEqual(page.read_text(encoding='utf-8'), updated)
                 self.assertEqual(result, (0, 'guide  wiki/alias.md:2  Guide  count=1\n', ''))
 
     def test_count_shared_lines_once_and_keep_first_alias(self):

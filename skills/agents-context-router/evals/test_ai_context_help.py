@@ -25,9 +25,12 @@ class HelpTests(unittest.TestCase):
                 with self.subTest(config=config, flag=flag):
                     result = run_router(SCRIPT, flag, overrides={'AI_CONTEXT_ROOT': str(self.root)})
                     self.assertEqual((result.returncode, result.stderr), (0, ''))
-                    for word in ['list', 'check', '--strict', '--find', '--json', '--best-effort',
-                                 '--nfc', '--bytes', '--count', '--version', '--dedupe', '--preview']:
+                    for word in ['list', 'check', '--strict', '--find [options] <text>', '--version',
+                                 '--dedupe', '--preview']:
                         self.assertIn(word, result.stdout)
+                    options = result.stdout.partition('options for --find')[2].split('\n\n', 1)[0]
+                    for flag_name in ['--json', '--best-effort', '--nfc', '--bytes', '--count']:
+                        self.assertIn(flag_name, options)
 
     def test_topic_with_the_same_name_loads(self):
         write_fixture(self.root, 'wiki/guide.md', 'Guide body.\n')

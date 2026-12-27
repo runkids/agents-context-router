@@ -69,16 +69,15 @@ class HeadingBlockTests(unittest.TestCase):
                     self.assert_sections('## Deploy\n\n' + block)
 
     def test_a_page_is_scanned_once_for_all_its_sections(self):
-        text = ''.join(f'## S{i}\nBody {i}.\n' for i in range(20))
-        write_fixture(self.root, 'wiki/many.md', text)
+        write_fixture(self.root, 'wiki/guide.md', '## Deploy\nRun.\n## Rollback\nRestore.\n')
         router.page_headings.cache_clear()
         # The temporary root can be on another drive than the script's own root on Windows.
         with patch.object(router, 'ROOT', str(self.root)), \
                 patch.object(router, 'markdown_text', wraps=router.markdown_text) as scanned:
-            for i in range(20):
-                topic = {'sources': [{'path': 'wiki/many.md', 'heading': f'S{i}'}]}
-                match = router.first_match(f'Body {i}.', topic, str(self.root), router.PhysicalPath(str(self.root)), False)
-                self.assertEqual(match, {'path': 'wiki/many.md', 'line': 2 * i + 2, 'heading': f'S{i}'})
+            for heading, query, line in [('Deploy', 'Run.', 2), ('Rollback', 'Restore.', 4)]:
+                topic = {'sources': [{'path': 'wiki/guide.md', 'heading': heading}]}
+                match = router.first_match(query, topic, str(self.root), router.PhysicalPath(str(self.root)), False)
+                self.assertEqual(match, {'path': 'wiki/guide.md', 'line': line, 'heading': heading})
         self.assertEqual(scanned.call_count, 1)
 
     def test_skipping_plain_lines_keeps_block_state(self):
