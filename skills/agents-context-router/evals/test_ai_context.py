@@ -1,5 +1,6 @@
 """Combined CLI regressions for indexing, shared installs, and relative links."""
 from contextlib import redirect_stdout
+import errno
 import importlib.util
 import io
 import itertools
@@ -411,6 +412,14 @@ class CheckTests(unittest.TestCase):
             stream.write.side_effect = OSError('write failed')
             with self.assertRaisesRegex(OSError, 'write failed'):
                 router.main(['ai-context.py', '--version'])
+
+    @patch.object(sys, 'platform', 'win32')
+    def test_invalid_argument_on_windows_file_propagates(self):
+        with tempfile.TemporaryFile() as output, patch.object(sys, 'stdout') as stream:
+            stream.fileno.return_value = output.fileno()
+            stream.flush.side_effect = OSError(errno.EINVAL, 'flush failed')
+            with self.assertRaisesRegex(OSError, 'flush failed'):
+                router.emit()
 
     def test_existing_commands_and_fixture(self):
         for args, expected in [(('list',), 'guide              Guide\n'),

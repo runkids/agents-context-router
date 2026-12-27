@@ -68,7 +68,7 @@ The file's directory must already exist; a relative path resolves from the invoc
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
 """
-import difflib, fnmatch, functools, json, os, posixpath, re, stat, sys, time, unicodedata
+import difflib, errno, fnmatch, functools, json, os, posixpath, re, stat, sys, time, unicodedata
 from collections import Counter, namedtuple
 from urllib.parse import unquote
 from html import unescape
@@ -1814,8 +1814,13 @@ def emit(text=None, *, file=None, end='\n'):
             sys.stdout.flush()
         else:
             print(text, file=file, end=end)
-    except BrokenPipeError:
+    except OSError as error:
         if file is sys.stderr:
+            raise
+        # Windows can report EINVAL when the reader closes a pipe.
+        if not isinstance(error, BrokenPipeError) and not (
+                sys.platform == 'win32' and error.errno == errno.EINVAL
+                and stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)):
             raise
         # Python retries a failed flush at shutdown, which would replace the exit status.
         with open(os.devnull, 'w') as sink:
