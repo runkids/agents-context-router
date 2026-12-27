@@ -100,6 +100,13 @@ class PreviewTests(mounts.MountFixture):
             self.assertEqual(result.stderr, '--max-bytes requires a nonnegative decimal integer\n')
         self.assertIn('> 0 B', self.cli('--max-bytes', '0', 'guide').stderr)
 
+    def test_limit_ignores_leading_zeros(self):
+        for run in (self.cli, self.preview):
+            with self.subTest(command=run.__name__):
+                result = run('--max-bytes', '0' * 4301 + '999', 'guide')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, run('guide').stdout)
+
     def test_whole_file_ranges_after_frontmatter_and_blank_lines(self):
         self.cfg['stripFrontmatter'] = True
         self.save_configs()
@@ -137,6 +144,39 @@ class PreviewTests(mounts.MountFixture):
         topics = json.loads(self.preview('--explain', 'guide', 'guide').stdout)['topics']
         self.assertNotIn('containedIn', topics[1]['sources'][0])
 
+    def test_containment_across_case_aliases_of_a_mount(self):
+        if not (self.root / 'modules/KB-CORE').is_dir():
+            self.skipTest('requires a case-insensitive filesystem')
+        self.cfg['mounts']['alias'] = {'root': 'modules/KB-CORE'}
+        self.save_configs()
+        result = self.preview('--explain', 'kb/guide', 'alias/guide')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        second = json.loads(result.stdout)['topics'][1]['sources'][0]
+        self.assertEqual(second.get('containedIn'), 'kb/guide')
+
+    def test_explain_kernel_replaced_between_topics(self):
+        kernel = self.root / 'AGENTS.md'
+        try:
+            os.link(kernel, self.root / 'old.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest('hard links unavailable: ' + str(error))
+        self.write('new.md', 'New kernel.')
+        self.cfg['topics']['after'] = {'sources': [{'path': 'old.md'}, {'path': 'AGENTS.md'}]}
+        self.save_configs()
+        render = mounts.router.render
+
+        def replace_after_first(cfg, name, **kwargs):
+            result = render(cfg, name, **kwargs)
+            if name == 'guide':
+                (self.root / 'new.md').replace(kernel)
+            return result
+
+        with patch.object(mounts.router, 'render', side_effect=replace_after_first):
+            code, out, err = self.call_main('--preview', '--json', '--explain', 'guide', 'after')
+        self.assertEqual(code, 0, err)
+        sources = json.loads(out)['topics'][1]['sources']
+        self.assertEqual([s.get('kernel') for s in sources], [None, True])
+
     def test_explain_uses_the_file_read_before_replacement(self):
         self.write('AGENTS.md', '# Guide\nLocal.\n')
         self.cfg['topics']['kernel'] = {'sources': [{'path': 'AGENTS.md'}]}
@@ -168,11 +208,6 @@ class PreviewTests(mounts.MountFixture):
             topics = json.loads(self.preview(*flags, 'guide', 'kb/guide').stdout)['topics']
             self.assertEqual([t['sources'][0].get('kernel') for t in topics],
                              [True, True] if flags else [None, None])
-        with patch.object(mounts.router, 'instructions_path', wraps=mounts.router.instructions_path) as lookup:
-            code, _, err = self.call_main('--preview', '--json', '--explain', '--dedupe',
-                                          'guide', 'kb/guide', 'guide', 'kb/guide')
-        self.assertEqual(code, 0, err)
-        self.assertCountEqual([call.args[1] for call in lookup.call_args_list], [None, str(self.module_root)])
         self.cfg['rootInstructions'] = []
         self.save_configs()
         self.assertNotIn('kernel', json.loads(self.preview('--explain', 'guide').stdout)['topics'][0]['sources'][0])

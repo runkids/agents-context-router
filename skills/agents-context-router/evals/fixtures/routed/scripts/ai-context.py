@@ -721,7 +721,7 @@ def kernel_identity(cfg, root):
 
 
 def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None,
-           ranges=None, requested=None, repeats=None, kernel=None):
+           ranges=None, requested=None, repeats=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     owner = ROOT if root is None else root
     pending = []
@@ -755,10 +755,10 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
             if 'heading' in s:
                 source['heading'] = s['heading']
             if ranges is not None:
-                if identity == kernel:
+                if identity == kernel_identity(cfg, root):
                     source['kernel'] = True
                 if not omitted and first is not None:
-                    file_key = (owner, identity)
+                    file_key = (file_identity(os.stat(owner)), identity)
                     for start_line, end_line, earlier in ranges.get(file_key, ()):
                         if start_line <= first and source['endLine'] <= end_line:
                             source['containedIn'] = earlier
@@ -2079,7 +2079,7 @@ def main(argv):
         try:
             if len(args) < 2 or not args[1].isascii() or not args[1].isdecimal():
                 raise ValueError
-            limit = int(args[1])
+            limit = int(args[1].lstrip('0') or '0')
         except ValueError:
             print('--max-bytes requires a nonnegative decimal integer', file=sys.stderr)
             return 1
@@ -2108,16 +2108,12 @@ def main(argv):
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)
             return 1
     rendered, topics, seen = [], [], set() if dedupe else None
-    kernels = {}
     ranges = {} if explain else None
     for requested, owner_cfg, topic, owner_root in selected:
         try:
             sources = [] if preview else None
-            owner_id = id(owner_cfg)
-            if explain and owner_id not in kernels:
-                kernels[owner_id] = kernel_identity(owner_cfg, owner_root)
             body = render(owner_cfg, topic, root=owner_root, sources=sources,
-                          ranges=ranges, requested=requested, kernel=kernels.get(owner_id),
+                          ranges=ranges, requested=requested,
                           display_root=ROOT if owner_root is not None else None, seen=seen)
             rendered.append((requested, body))
             if preview:
