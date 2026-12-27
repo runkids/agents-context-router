@@ -1277,22 +1277,22 @@ def markdown_text(lines, found=None):
                 content = ln[prefix:]
         # A marker moved after the quotes can join the quoted text into a false thematic break.
         thematic = THEMATIC.fullmatch(content) and not reopened
-        new_item = False
+        new_item, column = False, base_column
         while not (fence or raw is not None):
-            indent = indent_prefix(content, start=base_column)[1] + extra_indent
+            indent = indent_prefix(content, start=column)[1] + extra_indent
             if indent >= 4:
                 break
-            note = DEFINITION_START.match(content) if not paragraph else None
+            note = DEFINITION_START.match(content)
             if note and re.fullmatch(r'\^\S+', note[1]) and valid_label(note[1]):
                 end = note.end()
                 if content[end:end + 1] in (' ', '\t'):
                     end += 1
-                list_indent += 4
-                base_column = list_indent
+                list_indent = base_column = list_indent + 4
                 new_item = False
                 lists.append((list_indent, depth))
                 quote = QUOTE_PREFIX.match(content, end)
                 end = quote.end()
+                column = len(ln[:prefix + end].expandtabs(4))
                 depth += quote[0].count('>')
                 quote_depth = depth
             else:
@@ -1300,6 +1300,7 @@ def markdown_text(lines, found=None):
                 if not marker or (paragraph and not sibling and not list_interrupts(content, marker)):
                     break
                 end, list_indent, base_column, extra_indent = list_padding(content, marker, base_column)
+                column = base_column
                 quote_at, width = markers.pop(0) if markers else (depth, list_indent)
                 if not quote_at:  # Reordering moves a quote's padding after an enclosing marker.
                     list_indent = width
@@ -1309,8 +1310,8 @@ def markdown_text(lines, found=None):
             content = ln[prefix:]
             paragraph = False
             thematic = THEMATIC.fullmatch(content)
-        if table_width and lazy is not None:
-            # A table cannot continue lazily outside its enclosing item or quote.
+        if table_width and (lazy is not None or indent >= 4):
+            # Indented code and lazy continuations both end a table.
             paragraph, quote_depth = False, depth
         if not paragraph:
             table_width = 0
@@ -1324,10 +1325,9 @@ def markdown_text(lines, found=None):
                 table_width = len(header)
                 result.append(blank(ln))
                 continue
-        mark = LINK_FENCE.match(content)
         if fence:
             result.append(blank(ln))
-            if closes_fence(content, mark, fence):
+            if closes_fence(content, LINK_FENCE.match(content), fence):
                 fence = None
             paragraph = False
             continue
@@ -1519,6 +1519,16 @@ def page_destinations(lines, modes):
             yield pair
 
 
+def link_path(path):
+    """Keep lexical link bases unless collapsing .. changes the directory."""
+    normalized = os.path.abspath(path)
+    if os.name == 'posix' and '/../' in path:
+        directory = os.path.realpath(os.path.dirname(path))
+        if directory != os.path.realpath(os.path.dirname(normalized)):
+            return os.path.join(directory, os.path.basename(path))
+    return normalized
+
+
 def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None):
     """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
@@ -1528,21 +1538,16 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     sources = {}
     for topic in cfg['topics'].values():
         for source in topic['sources']:
-            path = os.path.abspath(os.path.join(owner, source['path'].replace('\\', '/')))
+            path = link_path(os.path.join(owner, source['path'].replace('\\', '/')))
             _, _, skip = source_frontmatter(source, cfg.get('stripFrontmatter', False))
             sources.setdefault(path, set()).add(skip)
     wiki = cfg.get('wikiDir', 'wiki')
     skip_wiki = plain_path(wiki) if root is None else wiki
     router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
-    path = os.path.join(owner, root_file if root is None else root_file.replace('\\', '/'))
-    kernel = os.path.abspath(path)
-    # The outer root opens its configured path verbatim. On POSIX, ".."
-    # after a symlink can reach a different directory than abspath selects.
-    if root is None and os.name == 'posix' and '..' in path.split(os.sep):
-        directory = os.path.realpath(os.path.dirname(path))
-        if directory != os.path.realpath(os.path.dirname(kernel)):
-            kernel = os.path.join(directory, os.path.basename(path))
+    # Only mounted kernels are normalized before opening.
+    kernel = (link_path(os.path.join(owner, root_file)) if root is None else
+              os.path.abspath(os.path.join(owner, root_file.replace('\\', '/'))))
     paths = set(sources) | {router}
     if router in sources:
         sources[router].add(False)
@@ -1581,9 +1586,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                     continue
                 rel = os.path.relpath(path, owner).replace(os.sep, '/')
                 if any(fnmatch.fnmatch(rel, pattern) for pattern in indexed):
-                    paths.add(rel)
                     indexed_paths.add(os.path.abspath(path))
-    paths = {os.path.abspath(os.path.join(owner, p)) for p in paths}
     wiki_paths = set()
     pending = [(os.path.join(owner, wiki.replace('\\', '/')), frozenset())]
     while pending:
@@ -1607,7 +1610,8 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                         wiki_paths.add(os.path.abspath(entry.path))
         except OSError as error:
             bad.append(Problem(f'{os.path.relpath(directory, owner).replace(os.sep, "/")}: cannot scan wiki directory: {error}', os.path.relpath(directory, owner).replace(os.sep, '/')))
-    for path in sorted(paths | wiki_paths):
+    paths.update(indexed_paths, wiki_paths)
+    for path in sorted(paths):
         valid_file = inside_root(path, scope) and os.path.isfile(path)
         if not valid_file:
             if path == router:

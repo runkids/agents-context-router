@@ -886,6 +886,25 @@ class MountCheckTests(MountFixture):
         self.save_configs()
         self.assertIn(f'{"kb/KERNEL.md":18} ', self.checked())
 
+    @unittest.skipUnless(os.name == 'posix', 'POSIX resolves symlinks before parent components')
+    def test_source_after_symlink_parent_strips_only_the_routed_page(self):
+        for root, cfg in [(self.root, self.cfg), (self.module_root, self.inner_cfg)]:
+            (root / 'docs/deep').mkdir(parents=True)
+            self.symlink(root / 'wiki/alias', root / 'docs/deep', directory=True)
+            self.write(root / 'docs/guide.md', '---\n  ```\n---\n[broken](lost.md)\n')
+            self.write(root / 'wiki/guide.md', '---\n[unrelated](other.md)\n---\nVisible\n')
+            cfg['unrouted'] = {'wiki/guide.md': 'standalone'}
+            cfg['topics']['guide']['sources'] = [{'path': 'wiki/alias/../guide.md', 'stripFrontmatter': True}]
+        self.save_configs()
+        for topic in ('guide', 'kb/guide'):
+            self.assertIn('[broken](lost.md)', self.cli(topic).stdout)
+        result = self.cli('check', '--strict', '--json')
+        data = json.loads(result.stdout)
+        for owner in (data, data['mounts'][0]):
+            with self.subTest(mount=owner.get('mount')):
+                self.assertEqual([(p['file'], p['line']) for p in owner['problems'] if p['kind'] == 'link'],
+                                 [('docs/guide.md', 4), ('wiki/guide.md', 2)])
+
     def test_budget_ownership(self):
         native = '<!-- wiki/guide.md -->\n# Guide\nModule.'
         self.assertEqual(len(native.encode('utf-8')), 38)

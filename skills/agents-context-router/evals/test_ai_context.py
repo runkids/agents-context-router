@@ -410,6 +410,18 @@ class LinkCheckTests(unittest.TestCase):
                 lines = ['[^n]: ' + body[0]] + body[1:]
                 self.assertEqual(list(router.link_destinations(lines)), expected)
 
+    def test_adjacent_footnotes_start_independent_blocks(self):
+        first = ['Wait.[^a] and [^b]', '', '[^a]: first']
+        for second, expected in [
+                (['[^b]: [id]: lost.md', '', '    [More][id]'], [(4, 'lost.md')]),
+                (['[^b]: ```text', '    [code](skip.md)', '    ```', '', '[go](end.md)'], [(8, 'end.md')])]:
+            with self.subTest(second=second):
+                self.assertEqual(list(router.link_destinations(first + second)), expected)
+
+    def test_footnote_padding_uses_the_opening_column(self):
+        lines = ['Wait.[^a] [^b]', '', '[^a]:    [x](four.md)', '', '[^b]: \t[x](tab.md)']
+        self.assertEqual(list(router.link_destinations(lines)), [(3, 'four.md'), (5, 'tab.md')])
+
     def test_frontmatter_link_scan_follows_source_selection(self):
         sources = self.cfg['topics']['guide']['sources']
         source = sources[0]
@@ -491,6 +503,14 @@ class LinkCheckTests(unittest.TestCase):
             'A | B | C', '- | - | -', '` | [go](lost.md) | `'])), [])
         self.assertEqual(list(router.link_destinations([
             '- [x] A | B', '  --- | ---', '  X | Y', '', '[x]: lost.md'])), [(5, 'lost.md')])
+
+    def test_indented_code_ends_a_table(self):
+        table = ['A | B', '---|---']
+        for tail, expected in [
+                (['    [Go](other.md)'], []),
+                (['    code', '[Go](go.md) | b | [Next](next.md)'], [(4, 'go.md'), (4, 'next.md')])]:
+            with self.subTest(tail=tail):
+                self.assertEqual(list(router.link_destinations(table + tail)), expected)
 
     def test_table_cells_bound_code_and_keep_link_offsets(self):
         lines = ['| A | B | C |', '|---|---|---|', '| ` | [Go](lost.md) | ` |']
