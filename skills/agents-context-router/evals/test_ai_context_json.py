@@ -42,6 +42,17 @@ class JsonTests(unittest.TestCase):
         self.assertEqual(data['version'], run_router(self.script, '--version').stdout.split()[-1])
         return data
 
+    def test_wiki_kernel_still_checked_independently(self):
+        (self.root / 'AGENTS.md').unlink()
+        self.cfg.update(rootInstructions='wiki/start.md', indexed=['wiki/start.md'],
+                        budgets={'rootInstructionsMaxBytes': 5})
+        self.write('wiki/start.md', '[Broken](missing.md)')
+        self.save()
+        problems = self.run_json('check')['problems']
+        self.assertCountEqual([p['kind'] for p in problems], ['orphan', 'budget', 'link', 'unlisted'])
+        self.assertIn('indexed page not named', next(p['message'] for p in problems
+                                                     if p['kind'] == 'orphan'))
+
     def test_success_and_list_descriptions(self):
         data = self.run_json('check')
         self.assertTrue(data['ok'])

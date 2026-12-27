@@ -935,8 +935,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                 if not history_indexed(path, rel, wiki, router_text, cfg, root=owner):
                     bad.append(Problem(f'{rel}: history file not indexed in {router}', rel))
             elif wiki_path(scanned, wiki):
-                if (scanned != router and identity not in routed
-                        and (root is None or scanned != root_file)):
+                if scanned not in (router, root_file) and identity not in routed:
                     bad.append(Problem(f'{rel}: wiki page no topic loads (map it, or list it under "unrouted" with a reason)', rel))
             elif f.lower() == 'agents.md' and scanned != root_file and identity not in routed:
                 bad.append(Problem(f'{rel}: scoped instructions no topic loads', rel))

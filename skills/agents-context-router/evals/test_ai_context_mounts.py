@@ -851,6 +851,19 @@ class MountBoundaryTests(MountFixture):
 
 
 class MountCheckTests(MountFixture):
+    def test_kernel_inside_wiki_alone_and_mounted(self):
+        (self.module_root / 'AGENTS.md').unlink()
+        self.inner_cfg['rootInstructions'] = 'wiki/start.md'
+        self.write('modules/kb-core/wiki/start.md', '`guide`')
+        self.save_configs()
+        for root in (self.root, self.module_root):
+            result = self.cli('check', '--strict', '--json', root=root,
+                              config=root / 'wiki/ai-context.json')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            data = json.loads(result.stdout)
+            report = data if root == self.module_root else data['mounts'][0]
+            self.assertEqual(report['rootInstructions']['bytes'], 7)
+
     def checked(self, failures=0):
         result = self.cli('check')
         self.assertEqual((result.returncode, result.stderr), (int(bool(failures)), ''),
@@ -1724,7 +1737,7 @@ class MountSurrogatePathTests(MountFixture):
 
 
 class LegacyInventoryPolicyTests(MountFixture):
-    def test_legacy_dot_wiki_skip_dirs_preserves_base_success(self):
+    def test_dot_wiki_checks_non_kernel_pages_despite_skip_dirs(self):
         shutil.rmtree(self.root / 'modules')
         self.cfg.update(wikiDir='.', routerFile='wiki/README.md',
                         historyDir='wiki/history', skipDirs=['generated'])
@@ -1734,18 +1747,12 @@ class LegacyInventoryPolicyTests(MountFixture):
                 self.cfg.pop('mounts', None)
                 if empty_mounts:
                     self.cfg['mounts'] = {}
-                self.cfg['skipDirs'] = ['generated']
-                self.write('wiki/ai-context.json', json.dumps(self.cfg))
-                with self.subTest(stage='base-success'):
+                for patterns in (['generated'], []):
+                    self.cfg['skipDirs'] = patterns
+                    self.write('wiki/ai-context.json', json.dumps(self.cfg))
                     result = self.cli('check')
-                    self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
-                    self.assertTrue(result.stdout.endswith('\nok\n'), result.stdout)
-                    self.assertNotIn('root(s)', result.stdout)
-                self.cfg['skipDirs'] = []
-                self.write('wiki/ai-context.json', json.dumps(self.cfg))
-                with self.subTest(stage='unskipped-negative'):
-                    self.assert_failure(self.cli('check'),
-                                        'FAIL generated/AGENTS.md: scoped instructions no topic loads')
+                    self.assert_failure(result, 'FAIL generated/AGENTS.md: wiki page no topic loads')
+                    self.assertEqual(result.stdout.count('FAIL'), 1, result.stdout)
                 self.cfg['topics']['guide']['sources'].append({'path': 'generated/AGENTS.md'})
                 self.write('wiki/ai-context.json', json.dumps(self.cfg))
                 with self.subTest(stage='explicit-route'):
