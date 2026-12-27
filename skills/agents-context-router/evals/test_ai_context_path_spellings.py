@@ -38,6 +38,29 @@ class PathSpellingTests(unittest.TestCase):
              {'historyDir': './wiki/history/'}, {'rootInstructions': './AGENTS.md'},
              {'routerFile': './wiki/README.md'}, {'source': './wiki/guide.md'}]
 
+    def test_linked_wiki_under_skipped_parent(self):
+        (self.root / 'docs').mkdir()
+        (self.root / 'wiki').rename(self.root / 'docs/wiki')
+        try:
+            (self.root / 'wiki').symlink_to('docs/wiki', target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        write_fixture(self.root, 'wiki/new.md', '# New')
+        result = self.check(skipDirs=['docs'])
+        self.assertEqual(result.stdout.count('FAIL'), 1, result.stdout)
+        self.assertIn('docs/wiki/new.md: wiki page no topic loads', result.stdout)
+        write_fixture(self.root, 'AGENTS.md', '`guide` `new`')
+        write_fixture(self.root, 'wiki/ai-context.json', json.dumps({
+            'skipDirs': ['docs'], 'topics': {name: {'sources': [{'path': f'wiki/{name}.md'}]}
+                                             for name in ('guide', 'new')}}))
+        result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_dot_wiki_keeps_skipped_subtree(self):
+        write_fixture(self.root, 'notes/new.md', '# New')
+        result = self.check(wikiDir='.', routerFile='wiki/README.md', skipDirs=['notes'])
+        self.assertIn('notes/new.md: wiki page no topic loads', result.stdout)
+
     def test_equivalent_spellings_pass(self):
         for fields in self.CASES:
             with self.subTest(fields=fields):
