@@ -55,9 +55,9 @@ After a change, render the affected topics and review their claims against those
 ## Adding or changing a topic
 
 1. Put the content in `wiki/<page>.md`. A topic should be a recognizable kind of work, not a single ticket or file.
-2. Map it in the active config. Reference exact headings for large pages. When topics start with different sections of the same page, give each its own `description`, such as “Start the service” and “Stop the service”. Otherwise both can inherit “Service tasks” from the page. Read `list` and check that you can tell which topic to load.
+2. Map it in the active config. Reference exact headings for large pages.
 3. Add a row to this root's local topic tables in `AGENTS.md` and `wiki/README.md`; mounted topics belong to their owner's tables.
-4. Run `python3 scripts/ai-context.py check`, then render the topic and read it as an agent would.
+4. Run `python3 scripts/ai-context.py check`, then render the topic and read it as an agent would. Give topics with the same first source page distinct `description` values.
 
 For a heading source, `"frontmatter": true` skips a closed leading envelope; default/false scans the whole page. First line must be `---` (optional BOM); closure is column-zero `---` or `...`. Trailing spaces/tabs are allowed. No YAML validation occurs. No closer means no envelope. Whole-file output keeps the envelope unless `stripFrontmatter` (source, or top-level default; source wins) is true: it drops a closed leading envelope from output and budgets and makes headings frontmatter-aware. Sections add no metadata. Detection reads delimiters only: a page starting `---`, `Intro`, `---` (a rule, then a setext heading) loses `Intro`. Under a top-level default, give such a page `"stripFrontmatter": false`.
 
