@@ -605,6 +605,15 @@ def source_path(src, root, scope):
     return path
 
 
+def display_path(src, root, scope):
+    name = src['path'].replace('\\', '/')
+    path = os.path.join(root, name)
+    # Keep local aliases, but relpath would collapse .. before following symlinks.
+    if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
+        path = source_path(src, root, scope or PhysicalPath(root))
+    return path
+
+
 def source_lines(src, root, scope):
     """Read a source within its owning root without transforming its contents."""
     path = source_path(src, root, scope)
@@ -689,22 +698,14 @@ def compact_path_links(body, source, root=None, display_root=None):
     return ''.join(pieces)
 
 
-def display_path(src, root, scope, display_root):
-    name = src['path'].replace('\\', '/')
-    path = os.path.join(root, name)
-    # Keep local aliases, but relpath would collapse .. before following symlinks.
-    if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
-        path = source_path(src, root, scope or PhysicalPath(root))
-    return owner_relative(path, display_root).replace(os.sep, '/')
-
-
 def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     out, current = [], set()
     for s in cfg['topics'][name]['sources']:
         where = s['path']
         if display_root is not None:
-            where = display_path(s, ROOT if root is None else root, scope, display_root)
+            path = display_path(s, ROOT if root is None else root, scope)
+            where = owner_relative(path, display_root).replace(os.sep, '/')
         # Validate even omitted sources. Use the same read for text and original line numbers.
         start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
         body = '\n'.join(lines).strip()
@@ -1815,8 +1816,8 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         item['bytes'] = size
         if size > cap:
             bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
-    bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
-                                  excluded_roots=excluded_roots, scope=scope, router_links=router_links)) + bad
+    bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root, router_links=router_links,
+                                  excluded_roots=excluded_roots, scope=scope)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
             'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace)}
@@ -1872,7 +1873,8 @@ def first_match(query, topic, root, scope, strip_default):
         index = next((i for i, line in enumerate(lines) if query in line), None)
         if index is None:
             continue
-        where = display_path(src, root, scope, ROOT)
+        path = display_path(src, root, scope)
+        where = owner_relative(path, ROOT).replace(os.sep, '/')
         title = ''
         # Only an unsliced page can still have a frontmatter envelope.
         if found is None:
