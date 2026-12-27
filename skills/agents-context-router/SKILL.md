@@ -114,6 +114,13 @@ For multi-topic loads with repeated sources, opt in with `python3 scripts/ai-con
 
 To estimate a load before requesting it, run `python3 scripts/ai-context.py --preview --json --dedupe <topic> <topic>`. Omit `--dedupe` to measure an ordinary load. The result gives total UTF-8 bytes and each source’s original line range, including omitted sources, without printing bodies or writing `AI_CONTEXT_LOG`. If both `--preview` and `--json` are local topic names, the pair loads them normally.
 
+### Check the copied templates
+
+- [ ] In the kernel, replace `<project>`, the paragraph starting with `<One paragraph:`, `<English>` and `<language>`. Check that `scripts/<area>/` and `data/<area>/` fit the project. Fill in or drop the sample `<Rule name>` and its explanation, the hard limits starting with `<Things that must never happen:` and `<build/test/lint commands>`.
+- [ ] In `wiki/README.md`, replace `<project>` and fill in or remove the `history/<milestone>.md` row. Replace the sample `<topic>` / `<one line>` row in both tables, including `<page>.md` and `<heading>` in the wiki. Keep command arguments like `<topic>` and `<text>`.
+- [ ] In the active config, remove `wiki/example-human-only.md` from `unrouted`. Leave `{}` if there are no exceptions. Keep `build-deploy` and `debugging` only if they describe real topics with real sources.
+- [ ] Run `check` again. It can pass with sample text still in place.
+
 ### 4b. Make drift fail the build
 
 Wire `check` into whatever the repo already runs on every change. Use the one that exists; do not add new tooling:
