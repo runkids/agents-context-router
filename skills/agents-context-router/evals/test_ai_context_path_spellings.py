@@ -56,6 +56,73 @@ class PathSpellingTests(unittest.TestCase):
         result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_outside_alias_reports_contained_kernel_name(self):
+        with tempfile.TemporaryDirectory() as outside:
+            alias = Path(outside) / 'alias'
+            try:
+                alias.symlink_to(self.root / 'docs', target_is_directory=True)
+            except OSError as error:
+                self.skipTest(str(error))
+            (self.root / 'AGENTS.md').unlink()
+            write_fixture(self.root, 'docs/start.md', '`guide` [Bad](missing.md)')
+            self.check(rootInstructions=str(alias / 'start.md'), budgets={'rootInstructionsMaxBytes': 1})
+            result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+            self.assertCountEqual([(p['kind'], p['file']) for p in json.loads(result.stdout)['problems']],
+                                  [('budget', 'docs/start.md'), ('link', 'docs/start.md')])
+
+    def test_indexed_check_shares_spelling_lookups(self):
+        cfg = {'indexed': ['wiki/*.md'], 'topics': {'guide': {'sources': [{'path': 'wiki/guide.md'}]}}}
+        with patch.object(router, 'ROOT', str(self.root)), patch.object(
+                router, 'disk_spelling', wraps=router.disk_spelling) as observed:
+            router.collect_check(cfg)
+        self.assertEqual(len({id(call.args[4]) for call in observed.call_args_list}), 1)
+
+    def test_absolute_project_wiki(self):
+        result = self.check(wikiDir=str(self.root), routerFile='wiki/README.md',
+                            historyDir='wiki/history')
+        self.assertIn('FAIL wikiDir:', result.stdout)
+
+    def test_linked_excluded_wiki(self):
+        (self.root / 'wiki').rename(self.root / '.docs')
+        try:
+            (self.root / 'wiki').symlink_to('.docs', target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        result = self.check(indexed=['.docs/guide.md'])
+        self.assertIn('FAIL wikiDir:', result.stdout)
+        self.assertIn('.docs', result.stdout)
+
+    @unittest.skipUnless(os.name == 'posix', 'literal backslash in filename')
+    def test_native_kernel_spelling(self):
+        (self.root / 'AGENTS.md').rename(self.root / r'wiki\start.md')
+        write_fixture(self.root, 'wiki/start.md', '# Extra')
+        result = self.check(rootInstructions=r'wiki\start.md')
+        self.assertIn('wiki/start.md: wiki page no topic loads', result.stdout)
+
+    def test_parent_components_and_duplicate_links(self):
+        if not (self.root / 'Wiki').exists():
+            self.skipTest('requires a case-insensitive filesystem')
+        (self.root / 'tmp').mkdir()
+        write_fixture(self.root, 'wiki/new.md', '# New')
+        write_fixture(self.root, 'wiki/guide.md', '[Broken](missing.md)')
+        result = self.check(wikiDir='tmp/../Wiki', source='wiki/Guide.md')
+        self.assertIn('wiki/new.md: wiki page no topic loads', result.stdout)
+        self.assertEqual(result.stdout.count('relative link'), 1, result.stdout)
+
+    def test_linked_target_spelling(self):
+        (self.root / 'Docs').mkdir()
+        if not (self.root / 'docs').exists():
+            self.skipTest('requires a case-insensitive filesystem')
+        (self.root / 'wiki').rename(self.root / 'Docs/wiki')
+        try:
+            (self.root / 'wiki').symlink_to('docs/wiki', target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        write_fixture(self.root, 'wiki/new.md', '# Extra')
+        result = self.check(skipDirs=['Docs'])
+        self.assertIn('Docs/wiki/new.md: wiki page no topic loads', result.stdout)
+        self.assertEqual(result.stdout.count('wiki page no topic loads'), 1, result.stdout)
+
     def test_default_wiki_case_mismatch_keeps_discovery(self):
         (self.root / 'wiki').rename(self.root / 'Wiki')
         if not (self.root / 'wiki').exists():

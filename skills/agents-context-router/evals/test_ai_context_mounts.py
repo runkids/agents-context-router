@@ -851,40 +851,6 @@ class MountBoundaryTests(MountFixture):
 
 
 class MountCheckTests(MountFixture):
-    def test_absolute_kernel_problem_files_keep_directory_alias(self):
-        (self.module_root / 'AGENTS.md').unlink()
-        kernel = self.write('modules/kb-core/docs/start.md', '`guide` [Broken](missing.md)')
-        self.symlink(self.module_root / 'alias', kernel.parent, directory=True)
-        absolute = str(self.module_root / 'alias/start.md')
-        self.inner_cfg.update(rootInstructions=absolute, budgets={'rootInstructionsMaxBytes': 10})
-        self.save_configs()
-        for kinds in (['budget', 'link'], ['root']):
-            for root in (self.module_root, self.root):
-                result = self.cli('check', '--json', root=root, config=root / 'wiki/ai-context.json')
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                data = json.loads(result.stdout)
-                report = data if root == self.module_root else data['mounts'][0]
-                self.assertEqual(report['rootInstructions']['path'], absolute)
-                problems = report['problems']
-                self.assertCountEqual([(p['kind'], p.get('file')) for p in problems
-                                       if p['kind'] != 'unlisted'],
-                                      [(kind, 'alias/start.md') for kind in kinds])
-            if kernel.exists():
-                kernel.unlink()
-
-    def test_kernel_inside_wiki_alone_and_mounted(self):
-        (self.module_root / 'AGENTS.md').unlink()
-        self.inner_cfg['rootInstructions'] = 'wiki/start.md'
-        self.write('modules/kb-core/wiki/start.md', '`guide`')
-        self.save_configs()
-        for root in (self.root, self.module_root):
-            result = self.cli('check', '--strict', '--json', root=root,
-                              config=root / 'wiki/ai-context.json')
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            data = json.loads(result.stdout)
-            report = data if root == self.module_root else data['mounts'][0]
-            self.assertEqual(report['rootInstructions']['bytes'], 7)
-
     def checked(self, failures=0):
         result = self.cli('check')
         self.assertEqual((result.returncode, result.stderr), (int(bool(failures)), ''),
@@ -1362,6 +1328,56 @@ class MountCheckTests(MountFixture):
         self.assertIn(f'{"kb/guide":18} ', out)
         self.assertIn(f'{"other/guide":18} ', out)
 
+    def test_absolute_kernel_problem_files_keep_directory_alias(self):
+        (self.module_root / 'AGENTS.md').unlink()
+        kernel = self.write('modules/kb-core/docs/start.md', '`guide` [Broken](missing.md)')
+        self.symlink(self.module_root / 'alias', kernel.parent, directory=True)
+        absolute = str(self.module_root / 'alias/start.md')
+        self.inner_cfg.update(rootInstructions=absolute, budgets={'rootInstructionsMaxBytes': 10})
+        self.save_configs()
+        for kinds in (['budget', 'link'], ['root']):
+            for root in (self.module_root, self.root):
+                result = self.cli('check', '--json', root=root, config=root / 'wiki/ai-context.json')
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                data = json.loads(result.stdout)
+                report = data if root == self.module_root else data['mounts'][0]
+                self.assertEqual(report['rootInstructions']['path'], absolute)
+                problems = report['problems']
+                self.assertCountEqual([(p['kind'], p.get('file')) for p in problems
+                                       if p['kind'] != 'unlisted'],
+                                      [(kind, 'alias/start.md') for kind in kinds])
+            if kernel.exists():
+                kernel.unlink()
+
+    def test_kernel_inside_wiki_alone_and_mounted(self):
+        (self.module_root / 'AGENTS.md').unlink()
+        for name in ('wiki/start.md', 'wiki/history/start.md'):
+            self.inner_cfg['rootInstructions'] = name
+            kernel = self.write('modules/kb-core/' + name, '`guide`')
+            self.save_configs()
+            for root in (self.root, self.module_root):
+                result = self.cli('check', '--strict', '--json', root=root,
+                                  config=root / 'wiki/ai-context.json')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                data = json.loads(result.stdout)
+                report = data if root == self.module_root else data['mounts'][0]
+                self.assertEqual(report['rootInstructions']['bytes'], 7)
+            kernel.unlink()
+
+    def test_absolute_warning_files_are_mount_relative(self):
+        source = self.module_root / 'wiki/guide.md'
+        os.utime(source, (1, 1))
+        self.write('modules/kb-core/AGENTS.md', '`guide` `missing.md` @wiki/guide.md')
+        self.inner_cfg['topics']['guide']['sources'][0]['path'] = str(source)
+        self.inner_cfg.update(rootInstructions=str(self.module_root / 'AGENTS.md'),
+                              routerFile=str(self.module_root / 'wiki/README.md'),
+                              warnings=dict(sourceMaxAgeDays=1, backtickedPaths=True,
+                                            importedFiles=True, routerTopics=True))
+        self.save_configs()
+        report = json.loads(self.cli('check', '--strict', '--json').stdout)['mounts'][0]
+        self.assertCountEqual([(w['kind'], w['file']) for w in report['warnings']],
+                              [('path', 'AGENTS.md'), ('import', 'AGENTS.md'),
+                               ('age', 'wiki/guide.md'), ('router', 'wiki/README.md')])
 
 class MountCompatibilityTests(MountFixture):
     def test_absent_and_empty_mounts_match(self):

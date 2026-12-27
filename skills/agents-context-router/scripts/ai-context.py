@@ -777,38 +777,39 @@ def child_dir(base, name):
     return name if base == '.' else f'{base}/{name}'
 
 
-def selected_name(path, owner):
+def selected_name(path, owner, observed=None):
     """Resolve parent aliases but retain the selected file's own name."""
-    path = os.path.join(owner, path.replace('\\', '/'))
+    path = os.path.join(owner, path)
     parent = os.path.dirname(path)
     if not inside_root(parent, owner, allow_root=True):
         return plain_path(path)
-    path = os.path.join(os.path.realpath(parent), os.path.basename(path))
+    resolved = os.path.realpath(parent)
+    if observed and resolved != parent:
+        resolved = observed(resolved)
+    path = os.path.join(resolved, os.path.basename(path))
     return owner_relative(path, owner, preserve_name=True).replace(os.sep, '/')
 
 
-def inventory_exemptions(paths, owner):
-    return {os.path.normcase(name(path, owner)).replace(os.sep, '/')
-            for path in paths for name in (inventory_name, selected_name)}
-
-
-def directory_name(path, owner, scope):
-    if inside_root(os.path.join(owner, path.replace('\\', '/')), scope, allow_root=True):
-        return inventory_name(path, owner)
-    return plain_path(path)
+def diagnostic_file(path, owner):
+    """Keep contained lexical names unless an outside alias would produce ../."""
+    if not os.path.isabs(path):
+        return path
+    relative = owner_relative(path, owner, preserve_name=True).replace(os.sep, '/')
+    if relative.startswith('../'):
+        return owner_relative(os.path.realpath(path), owner).replace(os.sep, '/')
+    return relative
 
 
 def history_indexed(path, rel, wiki, router_text, cfg, root=None):
     references = [os.path.relpath(rel, wiki).replace(os.sep, '/'), rel]
-    if root is not None:
-        configured_wiki = cfg.get('wikiDir', 'wiki')
-        configured_history = cfg.get('historyDir', f'{configured_wiki}/history')
-        lexical_wiki, lexical_history = (os.path.abspath(os.path.join(root, name.replace('\\', '/')))
-                                         for name in (configured_wiki, configured_history))
-        lexical = os.path.join(lexical_history, owner_relative(path, lexical_history))
-        relative = owner_relative(lexical, root)
-        references += [os.path.relpath(relative, owner_relative(lexical_wiki, root)).replace(os.sep, '/'),
-                       relative.replace(os.sep, '/')]
+    configured_wiki = cfg.get('wikiDir', 'wiki')
+    configured_history = cfg.get('historyDir', f'{configured_wiki}/history')
+    lexical_wiki, lexical_history = (os.path.abspath(os.path.join(root, name.replace('\\', '/')))
+                                     for name in (configured_wiki, configured_history))
+    lexical = os.path.join(lexical_history, owner_relative(path, lexical_history))
+    relative = owner_relative(lexical, root)
+    references += [os.path.relpath(relative, owner_relative(lexical_wiki, root)).replace(os.sep, '/'),
+                   relative.replace(os.sep, '/')]
     return any(reference in router_text for reference in references)
 
 
@@ -821,22 +822,27 @@ class Problem(str):
 
 def disk_spelling(value, owner, scope, excluded_roots, entries, mismatches):
     """Keep exact entries distinct, even when two names share an inode."""
-    path = os.path.join(owner, value.replace('\\', '/'))
-    if '..' in path.replace(os.sep, '/').split('/') or not inside_root(path, scope, allow_root=True):
-        return value
+    path = os.path.join(owner, value)
+    if not inside_root(path, scope, allow_root=True):
+        return path
+    if '..' in path.replace(os.sep, '/').split('/'):
+        if os.path.basename(path) in ('', '.', '..'):
+            path = os.path.realpath(path)
+        else:
+            path = os.path.join(owner, selected_name(path, owner))
     relative = owner_relative(path, owner, preserve_name=True)
     if relative == '..' or relative.startswith('..' + os.sep):
-        return value
+        return path
     directory = owner
     for part in relative.split(os.sep):
         if directory not in entries:
             if excluded_path(directory, excluded_roots) or not inside_root(directory, scope, allow_root=True):
-                return value
+                return path
             try:
                 with os.scandir(directory) as listing:
                     entries[directory] = {entry.name for entry in listing}
             except OSError:
-                return value
+                return path
         names = entries[directory]
         candidate = os.path.join(directory, part)
         if part not in names:
@@ -853,41 +859,74 @@ def disk_spelling(value, owner, scope, excluded_roots, entries, mismatches):
     return directory
 
 
-def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
+class Discovery:
+    """Shared scan inputs, keeping lexical link bases separate from inventory names."""
+    def __init__(self, cfg, owner, root, scope, excluded_roots):
+        entries, mismatches = {}, {}
+        def observed(path):
+            return disk_spelling(path, owner, scope, excluded_roots, entries, mismatches)
+
+        def physical(path):
+            if not inside_root(path, scope, allow_root=True):
+                return plain_path(path)
+            target = os.path.realpath(path)
+            if target != path:
+                target = observed(target)
+            return os.path.normcase(owner_relative(target, owner)).replace(os.sep, '/')
+
+        def selected(path):
+            return selected_name(path, owner, observed)
+
+        wiki = cfg.get('wikiDir', 'wiki')
+        history = cfg.get('historyDir', f'{wiki}/history')
+        self.router = observed(cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/'))
+        self.kernel = observed(kernel_link_path(cfg.get('rootInstructions', 'AGENTS.md'), owner, root))
+        self.sources = {observed(s['path'].replace('\\', '/')) for topic in cfg['topics'].values()
+                        for s in topic['sources']}
+        self.wiki = observed(wiki.replace('\\', '/'))
+        history = observed(history.replace('\\', '/'))
+        self.inventory, self.history = physical(self.wiki), physical(history)
+        name = selected if root is None else physical
+        self.routed = {name(path) for path in self.sources}
+        self.router_name = name(self.router)
+        if root is None:
+            self.exemptions = {selected(self.kernel)}
+        else:
+            self.exemptions = {physical(self.kernel), self.router_name}
+            for path in (self.kernel, self.router):
+                self.exemptions.add(os.path.normcase(selected(path)).replace(os.sep, '/'))
+        indexed = cfg.get('indexed', [])
+        self.indexed = None
+        if isinstance(indexed, list) and all(isinstance(p, str) for p in indexed):
+            self.indexed = [discovery_pattern(p) for p in indexed]
+        self.prefixes = indexed_prefixes(self.indexed or [])
+        self.skip_dirs = skip_patterns(cfg)
+        self.problems = list(mismatches.values())
+
+
+def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, discovery=None):
     """Docs that exist on disk but that no agent can reach through the router."""
     owner = ROOT if root is None else root
     scope = scope or PhysicalPath(owner)
     excluded_roots = tuple(path if isinstance(path, PhysicalPath) else PhysicalPath(path)
                            for path in excluded_roots)
-    indexed = cfg.get('indexed', [])
-    if not isinstance(indexed, list) or any(not isinstance(p, str) for p in indexed):
-        return [Problem('indexed: expected a list of strings', kind='config')]
-    indexed = [discovery_pattern(p) for p in indexed]
-    skip_dirs = skip_patterns(cfg)
-    if skip_dirs is None:
-        return [Problem('skipDirs: expected a list of strings', kind='config')]
-    wiki = cfg.get('wikiDir', 'wiki')
-    okf = cfg.get('okfReservedPages', False)
-    history = cfg.get('historyDir', f'{wiki}/history')
-    router = cfg.get('routerFile', f'{wiki}/README.md')
-    root_file = cfg.get('rootInstructions', 'AGENTS.md')
-    routed = {s['path'].replace('\\', '/') for t in cfg['topics'].values() for s in t['sources']}
+    configured_wiki = cfg.get('wikiDir', 'wiki')
     if root is not None:
         try:
-            for field, value in [('wikiDir', wiki), ('historyDir', history)]:
+            for field, value in [('wikiDir', configured_wiki),
+                                 ('historyDir', cfg.get('historyDir', f'{configured_wiki}/history'))]:
                 configured_path(value, owner, field, allow_root=True)
         except ValueError as error:
             return [Problem(str(error), kind='config')]
-    entries, mismatches = {}, {}
-    def observed(value):
-        return disk_spelling(value, owner, scope, excluded_roots, entries, mismatches)
-    wiki, history, root_file = map(observed, (wiki, history, root_file))
-    routed = {observed(path) for path in sorted(routed)}
-    router_path = observed(router)
-    if root is not None:
-        exemptions = inventory_exemptions((root_file, router_path), owner)
-        routed = {inventory_name(path, owner) for path in routed}
-        root_file = inventory_name(root_file, owner)
+    scan = discovery or Discovery(cfg, owner, root, scope, excluded_roots)
+    indexed, skip_dirs, prefixes = scan.indexed, scan.skip_dirs, scan.prefixes
+    if indexed is None:
+        return [Problem('indexed: expected a list of strings', kind='config')]
+    if skip_dirs is None:
+        return [Problem('skipDirs: expected a list of strings', kind='config')]
+    wiki, history, routed = scan.inventory, scan.history, scan.routed
+    okf = cfg.get('okfReservedPages', False)
+    router = cfg.get('routerFile', f'{configured_wiki}/README.md')
     allowed = [(discovery_pattern(p.replace('\\', '/')), reason)
                for p, reason in cfg.get('unrouted', {}).items()]
     try:
@@ -895,16 +934,16 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
     except (ValueError, OSError):
         router_text = ''  # link_problems reports the invalid or unreadable router.
     reference_text += '\n' + router_text
-    router = router_path
-    if root is not None:
-        router = inventory_name(router, owner)
-    else:
-        router, root_file = (selected_name(path, owner) for path in (router, root_file))
-        routed = {selected_name(path, owner) for path in routed}
-    wiki, history = (directory_name(path, owner, scope) for path in (wiki, history))
-    bad = list(mismatches.values())
-    skip = {'.git', 'node_modules', 'dist', 'build', 'vendor', '.venv', 'target'}
-    prefixes = indexed_prefixes(indexed)
+    router = scan.router_name
+    bad = list(scan.problems)
+    def builtin_skip(name):
+        return name.startswith('.') or name in ('node_modules', 'dist', 'build', 'vendor', 'target')
+    if root is None:
+        if wiki == '.' and os.path.isabs(configured_wiki):
+            bad.append(Problem('wikiDir: cannot scan the absolute project root for orphans', kind='config'))
+        elif (wiki != '.' and any(map(builtin_skip, wiki.split('/')))
+              and os.path.abspath(scan.wiki) != os.path.realpath(scan.wiki)):
+            bad.append(Problem(f'wikiDir: linked wiki resolves to excluded directory {wiki}', kind='config'))
     def walk_error(error):
         rel = os.path.relpath(error.filename or owner, owner).replace(os.sep, '/')
         bad.append(Problem(f'{rel}: cannot scan directory: {error}', rel))
@@ -914,7 +953,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                    not excluded_path(os.path.join(d, x), excluded_roots) and
                    (root is None or inside_root(os.path.join(d, x), scope, allow_root=True)) and
                    ((root is not None and wiki_path(child_dir(base, x), wiki, traversing=True, root=root)) or
-                    (x not in skip and not x.startswith('.')) or
+                    not builtin_skip(x) or
                     may_hold_indexed(child_dir(base, x), prefixes)) and
                    not skipped_dir(child_dir(base, x), skip_dirs, wiki, traversing=True, root=root)]
         if base != '.' and skipped_dir(base, skip_dirs, wiki, root=root):
@@ -935,10 +974,10 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                     and not any(isinstance(reason, str) and reason.strip() for reason in reasons)):
                 bad.append(Problem(f'{rel}: indexed page not named (name it in a topic page, route it, or list it under "unrouted" with a reason)', rel))
             if (reasons or (not (root is not None and wiki_path(scanned, wiki, root=root))
-                            and any(x in skip or x.startswith('.') for x in rel.split('/')[:-1]))):
+                            and any(map(builtin_skip, rel.split('/')[:-1])))):
                 continue
             # Membership and exemptions follow the scanned path, not its target.
-            if root is not None and scanned in exemptions:
+            if scanned in scan.exemptions:
                 continue
             if okf and f in ('index.md', 'log.md') and wiki_path(scanned, wiki, root=root):
                 continue
@@ -946,9 +985,9 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                 if not history_indexed(path, rel, wiki, router_text, cfg, root=owner):
                     bad.append(Problem(f'{rel}: history file not indexed in {router}', rel))
             elif wiki_path(scanned, wiki, root=root):
-                if scanned not in (router, root_file) and identity not in routed:
+                if scanned != router and identity not in routed:
                     bad.append(Problem(f'{rel}: wiki page no topic loads (map it, or list it under "unrouted" with a reason)', rel))
-            elif f.lower() == 'agents.md' and scanned != root_file and identity not in routed:
+            elif f.lower() == 'agents.md' and identity not in routed:
                 bad.append(Problem(f'{rel}: scoped instructions no topic loads', rel))
     return bad
 
@@ -1509,28 +1548,21 @@ def kernel_link_path(root_file, owner, root):
     return kernel
 
 
-def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None):
+def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None, discovery=None):
     """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
     scope = scope or PhysicalPath(owner)
     excluded_roots = tuple(path if isinstance(path, PhysicalPath) else PhysicalPath(path)
                            for path in excluded_roots)
-    sources = {os.path.abspath(os.path.join(owner, s['path'].replace('\\', '/')))
-               for t in cfg['topics'].values() for s in t['sources']}
-    wiki = cfg.get('wikiDir', 'wiki')
-    router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
-    root_file = cfg.get('rootInstructions', 'AGENTS.md')
-    kernel = kernel_link_path(root_file, owner, root)
+    scan = discovery or Discovery(cfg, owner, root, scope, excluded_roots)
+    sources, router, kernel = scan.sources, scan.router, scan.kernel
     paths = sources | {router}
     if root_text is not None:
         paths.add(kernel)
     bad, indexed_paths = [], set()
-    indexed = cfg.get('indexed', [])
-    if isinstance(indexed, list) and indexed and all(isinstance(pattern, str) for pattern in indexed):
-        indexed = [discovery_pattern(p) for p in indexed]
-        observed = disk_spelling(wiki, owner, scope, excluded_roots, {}, {})
-        skip_wiki = directory_name(observed, owner, scope)
-        prefixes, skip_dirs = indexed_prefixes(indexed), skip_patterns(cfg) or []
+    indexed = scan.indexed
+    if indexed:
+        skip_wiki, prefixes, skip_dirs = scan.inventory, scan.prefixes, scan.skip_dirs or []
         def walk_error(error):
             rel = os.path.relpath(error.filename or owner, owner).replace(os.sep, '/')
             bad.append(Problem(f'{rel}: cannot scan indexed directory: {error}', rel))
@@ -1562,7 +1594,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                     indexed_paths.add(os.path.abspath(path))
     paths = {os.path.abspath(os.path.join(owner, p)) for p in paths}
     wiki_paths = set()
-    pending = [(os.path.join(owner, wiki.replace('\\', '/')), frozenset())]
+    pending = [(scan.wiki, frozenset())]
     while pending:
         directory, ancestors = pending.pop()
         if excluded_path(directory, excluded_roots):
@@ -1598,7 +1630,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             rel = os.path.relpath(path, owner).replace(os.sep, '/')
             bad.append(Problem(f'{rel}: {role} is not a file inside repo', rel))
             continue
-        rel = owner_relative(path, owner, preserve_name=True).replace(os.sep, '/')
+        rel = diagnostic_file(path, owner)
         try:
             text = root_text if path == kernel and root_text is not None else read_text(path, owner, scope=scope)
         except (ValueError, OSError) as error:
@@ -1717,6 +1749,7 @@ def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
             text = read_text(os.path.join(owner, router), owner, scope=scope)
         except (OSError, ValueError):
             return warnings  # link_problems reports the router file.
+        router = diagnostic_file(router, owner)
         for name in cfg['topics']:
             if f'`{name}`' not in text:
                 warnings.append({'kind': 'router', 'topic': namespace + name, 'file': router,
@@ -1745,6 +1778,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
             info = os.stat(os.path.join(owner, path))
         except (ValueError, OSError):
             continue  # render already reports the source as FAIL source
+        path = diagnostic_file(path, owner)
         identity = (info.st_dev, info.st_ino)
         if limit is not None and identity not in aged:
             aged.add(identity)
@@ -1797,11 +1831,10 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     budgets = cfg.get('budgets', {})
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
     root_cap = budgets.get('rootInstructionsMaxBytes', 8192)
+    discovery = Discovery(cfg, owner, root, scope, excluded_roots)
     problem_file = root_file
-    if os.path.isabs(root_file):
-        kernel = kernel_link_path(root_file, owner, root)
-        if inside_root(kernel, scope):
-            problem_file = owner_relative(kernel, owner, preserve_name=True).replace(os.sep, '/')
+    if os.path.isabs(root_file) and inside_root(discovery.kernel, scope):
+        problem_file = diagnostic_file(discovery.kernel, owner)
     root_result = {'path': root_file, 'bytes': None, 'cap': root_cap}
     root_text = None
     path = os.path.join(owner, root_file.replace('\\', '/'))
@@ -1820,7 +1853,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     except (ValueError, OSError) as error:
         bad.append({'kind': 'root', 'file': problem_file, 'message': f'{root_file}: {error}'})
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
-                                       scope=scope, root_text=root_text)) + bad
+                                       scope=scope, root_text=root_text, discovery=discovery)) + bad
     root_text = root_text or ''
     reference_text, topics, sources = [root_text], [], []
     for name, t in cfg['topics'].items():
@@ -1847,10 +1880,10 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         if size > cap:
             bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
     bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
-                                  excluded_roots=excluded_roots, scope=scope)) + bad
+                                  excluded_roots=excluded_roots, scope=scope, discovery=discovery)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
-            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace)}
+            'warnings': warning_records(cfg, owner, scope, problem_file, root_text, sources, path, namespace)}
 
 
 def check_failed(result, strict):
