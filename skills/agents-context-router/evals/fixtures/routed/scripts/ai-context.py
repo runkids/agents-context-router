@@ -1846,8 +1846,9 @@ def first_match(query, topic, root, scope, strip_default, nfc=False, count=False
         where = owner_relative(path, ROOT).replace(os.sep, '/')
         title = ''
         if count:
-            locations.add((where, start + index + 1))
-            locations.update((where, start + i + 1) for i in indices)
+            info = os.stat(path)
+            locations.add((info.st_dev, info.st_ino, start + index + 1))
+            locations.update((info.st_dev, info.st_ino, start + i + 1) for i in indices)
             if match is not None:
                 continue
         has_heading = False
@@ -1869,7 +1870,13 @@ def first_match(query, topic, root, scope, strip_default, nfc=False, count=False
     return match
 
 
-def find_topics(query, cfg, entries, options):
+def local_topics(cfg, namespaces):
+    for name, topic in cfg['topics'].items():
+        if name.split('/', 1)[0] not in namespaces or '/' not in name:
+            yield name, topic
+
+
+def find_topics(query, cfg, entries, namespaces, options):
     matches, problems = [], []
     best_effort = '--best-effort' in options
     nfc = '--nfc' in options
@@ -1888,7 +1895,8 @@ def find_topics(query, cfg, entries, options):
                 return 1
             problems.append({'kind': 'mount', 'mount': entry.name, 'message': str(error)})
             continue
-        for name, topic in owner['topics'].items():
+        topics = local_topics(cfg, namespaces) if entry is None else owner['topics'].items()
+        for name, topic in topics:
             label = prefix + name
             try:
                 if entry is None:
@@ -1922,9 +1930,8 @@ def find_topics(query, cfg, entries, options):
 
 
 def list_items(cfg, entries, namespaces):
-    for name, topic in cfg['topics'].items():
-        if name.split('/', 1)[0] not in namespaces or '/' not in name:
-            yield 'topics', {'name': name, 'description': topic_description(topic, ROOT)}
+    for name, topic in local_topics(cfg, namespaces):
+        yield 'topics', {'name': name, 'description': topic_description(topic, ROOT)}
     for entry in entries:
         try:
             mounted = load_mount(entry)
@@ -2018,7 +2025,7 @@ def main(argv):
         if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort', '--nfc', '--bytes', '--count'}:
             print('--find requires one nonempty query', file=sys.stderr)
             return 1
-        return find_topics(args[-1], cfg, entries, options)
+        return find_topics(args[-1], cfg, entries, namespaces, options)
     if args == ['list']:
         sections = {'topics': [], 'notices': [], 'problems': []}
         for section, item in list_items(cfg, entries, namespaces):

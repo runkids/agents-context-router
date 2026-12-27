@@ -124,6 +124,14 @@ class FindTests(mounts.MountFixture):
         self.assert_failure(result, 'old', 'kb/guide', 'other')
         self.assertEqual(result.stdout, '')
 
+    def test_best_effort_excludes_local_topics_shadowed_by_a_mount(self):
+        self.cfg['topics']['kb/debug'] = self.cfg['topics']['guide']
+        self.save_configs()
+        result = self.cli('--find', '--best-effort', '--bytes', '--json', 'Local.')
+        self.assert_failure(result, 'mount kb:', 'collision')
+        matches = json.loads(result.stdout)['matches']
+        self.assertEqual([match['topic'] for match in matches], ['guide'])
+
     def test_json_fields_and_literal_last_argument(self):
         self.write('wiki/two  words.md', '--json\n# Team  Guide\nE_BLUE\n')
         self.cfg['topics']['guide']['sources'] = [{'path': 'wiki/two  words.md'}]
@@ -191,6 +199,15 @@ class FindTests(mounts.MountFixture):
             self.assertEqual(self.call_main('--find', 'Guide')[0], 0)
             self.assertEqual(self.call_main('--find', '--bytes', 'absent')[0], 0)
             render.assert_not_called()
+
+    def test_count_shared_lines_once_and_keep_first_alias(self):
+        self.write('wiki/guide.md', '# Guide\nE_RATE\nE_RATE\n')
+        self.symlink(self.root / 'wiki/alias.md', self.root / 'wiki/guide.md')
+        self.cfg['topics']['guide']['sources'].insert(0, {'path': 'wiki/alias.md'})
+        self.save_configs()
+        result = self.cli('--find', '--count', 'E_RATE')
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual(result.stdout, 'guide  wiki/alias.md:2  Guide  count=2\n')
 
     def test_count_distinct_selected_lines_and_keep_first_hit(self):
         self.write('wiki/guide.md', '# Summary\nE_RATE E_RATE Café\n# Recovery\nE_RATE: Retry. Cafe\u0301\n'
