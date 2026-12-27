@@ -233,12 +233,14 @@ class JsonTests(unittest.TestCase):
         relpath = os.path.relpath
 
         def cross_drive(path, start=os.curdir):
-            if path == external:
+            if os.fspath(path) == external:
                 raise ValueError('path is on another drive')
             return relpath(path, start)
 
         with tempfile.TemporaryFile('w+') as output, patch('os.path.relpath', cross_drive), \
                 patch('sys.stdout', output), patch('sys.stderr', output):
+            with self.assertRaisesRegex(ValueError, 'another drive'):
+                os.path.relpath(Path(external), self.root)
             self.assertEqual(router['main'](['ai-context', 'check', '--json']), 0)
             output.seek(0)
             self.assertEqual(json.load(output)['rootInstructions']['path'], external)

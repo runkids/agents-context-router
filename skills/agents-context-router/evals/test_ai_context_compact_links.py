@@ -217,6 +217,21 @@ class CompactPathLinksTests(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
                     self.assertEqual(result.stdout.split('\n', 1)[1], expected)
 
+        base = self.root / 'directory'
+        if (base / 'alias/..').resolve() != base / 'real':
+            self.skipTest('platform resolves .. before following directory symlinks')
+        link = '[directory/run.md](run.md)\n'
+        write_fixture(base, 'real/steps.md', link)
+        self.configure(sources=[{'path': 'directory/alias/../steps.md'}])
+        result = run_router(self.script, 'guide')
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual(result.stdout.split('\n', 1)[1], link)
+
+        self.configure(sources=[{'path': 'wiki/guide.md'}])
+        links = ('[directory/run.md](../directory/alias/../run.md) '
+                 '[directory/alias/../run.md](../directory/run.md)\n')
+        self.assertOut(self.guide(links), links)
+
     def test_aliased_root_keeps_symlinked_source_directory(self):
         alias = self.root.parent / (self.root.name + '-root-alias')
         os.symlink(self.root, alias)
