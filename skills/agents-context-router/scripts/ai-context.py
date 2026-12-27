@@ -822,7 +822,7 @@ class Problem(str):
 
 def disk_spelling(value, owner, scope, excluded_roots, entries, mismatches):
     """Keep exact entries distinct, even when two names share an inode."""
-    path = os.path.join(owner, value)
+    path = os.path.join(owner, value.replace('/', os.sep))
     if not inside_root(path, scope, allow_root=True):
         return path
     if '..' in path.replace(os.sep, '/').split('/'):

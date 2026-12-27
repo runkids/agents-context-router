@@ -42,7 +42,7 @@ class PathSpellingTests(unittest.TestCase):
         (self.root / 'docs').mkdir()
         (self.root / 'wiki').rename(self.root / 'docs/wiki')
         try:
-            (self.root / 'wiki').symlink_to('docs/wiki', target_is_directory=True)
+            (self.root / 'wiki').symlink_to(Path('docs') / 'wiki', target_is_directory=True)
         except OSError as error:
             self.skipTest(str(error))
         write_fixture(self.root, 'wiki/new.md', '# New')
@@ -115,7 +115,7 @@ class PathSpellingTests(unittest.TestCase):
             self.skipTest('requires a case-insensitive filesystem')
         (self.root / 'wiki').rename(self.root / 'Docs/wiki')
         try:
-            (self.root / 'wiki').symlink_to('docs/wiki', target_is_directory=True)
+            (self.root / 'wiki').symlink_to(Path('docs') / 'wiki', target_is_directory=True)
         except OSError as error:
             self.skipTest(str(error))
         write_fixture(self.root, 'wiki/new.md', '# Extra')
