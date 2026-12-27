@@ -513,6 +513,10 @@ class LinkCheckTests(unittest.TestCase):
             self.assertEqual(list(router.link_destinations([
                 'A | B | C', delimiter, '` | [No](code.md) | `'])), [])
 
+    def test_table_pipe_after_two_backslashes_stays_in_the_cell(self):
+        lines = ['A | B', '---|---', r'| `a\\|b` | [go](lost4.md) |']
+        self.assertEqual(list(router.link_destinations(lines)), [(3, 'lost4.md')])
+
     def test_table_rows_and_list_interruptions(self):
         self.assertEqual(list(router.link_destinations([
             'A | B', '--- | ---', 'a | b', '[read', 'more](lost.md)'])), [])

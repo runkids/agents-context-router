@@ -1141,7 +1141,7 @@ def container_prefix(line, list_indent, open_lists=None):
 
 def table_cells(line, header=False):
     """Return cell offsets, keeping empty cells between unescaped pipes."""
-    pipes = [m.start() for m in re.finditer(r'\\.|[|]', line) if m[0] == '|']
+    pipes = [m.start() for m in re.finditer(r'(?<!\\)\|', line)]
     if not pipes:
         return [] if header else [(0, len(line))]
     cells = list(zip([0] + [p + 1 for p in pipes], pipes + [len(line)]))
