@@ -517,6 +517,23 @@ class LinkCheckTests(unittest.TestCase):
         self.assertEqual(list(router.link_destinations([
             '[^n]: - [x] [go](lost.md)', '', '[x]: box.md'])), [(1, 'lost.md')])
 
+    def test_bare_destinations_allow_nonbreaking_spaces_but_not_ascii_controls(self):
+        name = 'Go\xa0Now.md'
+        links = [f'[Go]({name})', f'[Go](<{name}>)', '[More][id]', '', f'[id]: {name}']
+        self.assertEqual(list(router.link_destinations(links)), [(1, name), (2, name), (5, name)])
+        self.write('wiki/guide.md', '# Selected\n' + '\n'.join(links))
+        result = self.cli('check', '--strict', '--json')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual([p['line'] for p in json.loads(result.stdout)['problems']], [2, 3, 6])
+        self.write('wiki/' + name, 'Present\n')
+        self.cfg['unrouted'] = {'wiki/' + name: 'Link target'}
+        self.save_cfg()
+        result = self.cli('check', '--strict')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(router.link_destinations([
+            '[Go](Go Now.md)', '[Go](lost.md\x7f)', '[Go](lost.md\f)', '[Go](<lost.md>\f)'])),
+            [(4, 'lost.md')])
+
     def test_cli_missing_link_outside_selected_heading(self):
         self.write('wiki/guide.md', '# Selected\nHello\n# Other\n[Retry](../notes/renamed.md)\n')
         result = self.cli('check')

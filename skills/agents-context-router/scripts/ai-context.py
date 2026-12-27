@@ -929,8 +929,10 @@ def destination(text, start, end=None):
             if char in '<\n':
                 break
         else:
-            if char.isspace() or (char == ')' and depth == 0):
+            if char in ' \t\r\n' or (char == ')' and depth == 0):
                 return (text[begin:pos], pos) if depth == 0 else None
+            if char < ' ' or char == '\x7f':
+                return None
             if char == '(':
                 depth += 1
             elif char == ')':
