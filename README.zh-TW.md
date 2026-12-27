@@ -225,7 +225,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 在 topic 參數前加上 `--preview --json`，例如 `python3 scripts/ai-context.py --preview --json --dedupe a b`，即可查看一次請求會載入什麼。`bytes` 是完整輸出的 UTF-8 位元組數，包含掛載路徑、分隔內容和結尾換行；拿掉 `--dedupe` 則會把重複的來源也計算在內。`topics` 保留請求的順序與重複項目。每個 topic 有 `name` 和 `sources`，每個來源包含顯示的 `path`、指定標題時才有的 `heading`、原始檔案中的 `startLine` 和 `endLine`（從 1 開始計數，頭尾兩行都包含在內；內文為空時兩者皆為 null），以及表示是否因 `--dedupe` 而省略的 `omitted`。預覽不輸出內文，也不寫入 `AI_CONTEXT_LOG`；只要有一個請求的來源失敗，就不輸出 JSON。如果 `--preview` 和 `--json` 都是本機 topic 名稱，則照常載入這兩個 topic。
 
-每個來源的 `bytes` 包含標記、換行和轉換後的內文，省略時為 0。分隔符號和結尾換行只計入總數。總數超過 N 位元組時，`--max-bytes N` 會在輸出或寫入日誌前停止預覽或載入。同名的本機主題優先於選項。例如，使用 LF 換行時，`--dedupe` 可將一次 481 位元組的載入縮減至 286 位元組，符合 320 位元組的限制。
+每個來源的 `bytes` 包含標記、換行和轉換後的內文，省略時為 0。分隔符號和結尾換行只計入總數。`--max-bytes N` 接受以 ASCII 數字表示的非負十進位整數。前置零不計入有效位數，Python 目前的整數轉換限制適用於有效位數。總數超過 N 位元組時，預覽和載入都會將實際位元組數和允許的上限寫入 stderr，以狀態碼 1 結束，不向 stdout 輸出，也不寫入日誌。同名的本機主題優先於選項。例如，使用 LF 換行時，`--dedupe` 可將一次 481 位元組的載入縮減至 286 位元組，符合 320 位元組的限制。
 
 ```sh
 python3 scripts/ai-context.py --preview --json --explain --dedupe --max-bytes 320 a b

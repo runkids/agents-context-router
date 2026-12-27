@@ -255,7 +255,9 @@ If both `--preview` and `--json` are local topic names, the pair loads them norm
 
 Each source’s `bytes` counts its marker, newline and transformed body, or zero
 if omitted. Only the total includes separators and the final newline.
-`--max-bytes N` accepts a nonnegative decimal integer. If the load exceeds N,
+`--max-bytes N` accepts a nonnegative decimal integer written in ASCII digits.
+Leading zeros are ignored. Python’s active integer conversion limit applies
+to the significant digits. If the load exceeds N,
 preview and load both exit 1 with the actual and allowed sizes on stderr,
 without printing to stdout or logging. Local topic names take precedence.
 
