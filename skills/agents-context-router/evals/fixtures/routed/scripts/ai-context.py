@@ -349,7 +349,7 @@ KNOWN_KEYS = {
                'rootInstructions', 'routerFile', 'skipDirs', 'stripFrontmatter', 'topics', 'unrouted',
                'warnings', 'wikiDir'},
     'budgets': {'rootInstructionsMaxBytes', 'defaultTopicMaxBytes'},
-    'warnings': {'sourceMaxAgeDays', 'backtickedPaths', 'repeatedLines', 'shadowedInstructions',
+    'warnings': {'sourceMaxAgeDays', 'backtickedPaths', 'repeatedLines', 'shadowedInstructions', 'scopedOverrides',
                  'importedFiles', 'missingImports', 'unknownKeys', 'routerTopics'},
     'topic': {'description', 'maxBytes', 'sources'},
     'source': {'path', 'heading', 'frontmatter', 'stripFrontmatter'},
@@ -1616,12 +1616,40 @@ def imported_files(path, scope):
                     yield current, line, target, None
 
 
-def shadowing_files(cfg, owner, scope, kernel):
-    """Yield (file, reason) for instruction files that an agent may read instead of the kernel."""
+def instruction_files(settings, owner, scope, root_file, kernel, sources):
+    """Check the kernel and only the scoped instructions named by topics."""
+    if settings.get('shadowedInstructions'):
+        yield kernel, root_file, True
+    if not settings.get('scopedOverrides'):
+        return
+    seen = {os.path.realpath(os.path.dirname(kernel))}
+    for source in sources:
+        rel = source['path'].replace('\\', '/')
+        folder, name = os.path.split(os.path.join(owner, rel))
+        if name != 'AGENTS.md':
+            continue
+        try:
+            directory = os.path.realpath(folder)
+            if directory in seen or not inside_root(directory, scope, allow_root=True):
+                continue
+            source_path(source, owner, scope)
+        except (OSError, ValueError):
+            continue
+        seen.add(directory)
+        # relpath collapses '..' before following symlinks. Keep the actual neighbor.
+        if '..' in rel.split('/'):
+            folder = directory
+        yield os.path.join(folder, name), rel, False
+
+
+def shadowing_files(cfg, owner, scope, kernel, check_claude):
+    """Yield (file, reason) for instruction files that an agent may read instead of the named instructions."""
     folder, name = os.path.split(kernel)
     # Claude Code loads all its files together, so one that leads to the kernel is enough.
     # Codex does not expand imports, so its override has to be the kernel itself.
-    groups = [(True, ('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'))]
+    groups = []
+    if check_claude:
+        groups.append((True, ('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md')))
     if name == 'AGENTS.md':
         groups.append((False, ('AGENTS.override.md',)))
     exceptions = [pattern.replace('\\', '/') for pattern, reason in cfg.get('unrouted', {}).items()
@@ -1640,17 +1668,17 @@ def shadowing_files(cfg, owner, scope, kernel):
                 yield rel, f'import it there with @{target}, remove {rel},' if imports else 'remove the override'
 
 
-def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
+def config_warnings(cfg, owner, scope, root_file, kernel, sources, namespace):
     """Warnings about the config and instruction files rather than routed text."""
     settings, warnings = cfg.get('warnings', {}), []
     if settings.get('unknownKeys'):
         for key, similar in unknown_keys(cfg):
             hint = f' (did you mean {similar}?)' if similar else ''
             warnings.append({'kind': 'key', 'message': f'config: unknown key {diagnostic(key)}{hint}'})
-    if settings.get('shadowedInstructions'):
-        for rel, remedy in shadowing_files(cfg, owner, scope, kernel):
+    for instructions, label, check_claude in instruction_files(settings, owner, scope, root_file, kernel, sources):
+        for rel, remedy in shadowing_files(cfg, owner, scope, instructions, check_claude):
             warnings.append({'kind': 'shadow', 'file': rel,
-                             'message': f'{rel}: agents may read it instead of {root_file} '
+                             'message': f'{rel}: agents may read it instead of {label} '
                                         f'({remedy} or list it under "unrouted" with a reason)'})
     if settings.get('importedFiles') or settings.get('missingImports'):
         root_path = os.path.realpath(kernel)
@@ -1682,7 +1710,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
     settings = cfg.get('warnings', {})
     if not settings:
         return []
-    warnings = config_warnings(cfg, owner, scope, root_file, kernel_path, namespace)
+    warnings = config_warnings(cfg, owner, scope, root_file, kernel_path, sources, namespace)
     limit = settings.get('sourceMaxAgeDays')
     if limit is None and not settings.get('backtickedPaths') and not settings.get('repeatedLines'):
         return warnings  # The rest reads every source again.

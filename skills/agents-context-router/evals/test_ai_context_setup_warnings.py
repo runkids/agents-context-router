@@ -46,7 +46,8 @@ class SetupWarningTests(unittest.TestCase):
         self.assertEqual(self.warnings(), [])
 
     def test_values_must_be_booleans(self):
-        for name in ['shadowedInstructions', 'importedFiles', 'missingImports', 'unknownKeys', 'routerTopics']:
+        for name in ['shadowedInstructions', 'scopedOverrides', 'importedFiles', 'missingImports',
+                     'unknownKeys', 'routerTopics']:
             with self.subTest(name=name):
                 self.cfg['warnings'] = {name: 1}
                 self.write('wiki/ai-context.json', json.dumps(self.cfg))
@@ -72,6 +73,64 @@ class SetupWarningTests(unittest.TestCase):
                 path.write_text('@' + os.path.relpath(self.root / 'AGENTS.md', path.parent).replace(os.sep, '/'))
                 self.assertEqual(self.shadows(), [])
                 path.unlink()
+
+    def test_scoped_overrides_follow_only_named_instructions(self):
+        self.write('pkg/AGENTS.md', '# Guide\nUse A.\n')
+        self.write('pkg/CLAUDE.md', 'Other.\n')
+        self.write('other/AGENTS.override.md', 'Unrelated.')
+        self.write('other/notes.md', 'Notes.')
+        self.cfg['unrouted'] = {}
+        self.cfg['topics']['guide']['sources'].extend([
+            {'path': 'pkg\\AGENTS.md', 'heading': 'Guide'}, {'path': 'pkg/AGENTS.md'},
+            {'path': 'AGENTS.md'}, {'path': 'other/notes.md'}])
+        override = self.write('AGENTS.override.md', 'Use B.\n')
+        self.assertEqual(self.warnings('scopedOverrides'), [])
+        self.assertEqual(self.shadows(), ['AGENTS.override.md'])
+        override.rename(self.root / 'pkg/AGENTS.override.md')
+        self.assertEqual(self.shadows(), [])
+        self.assertEqual(self.warnings('scopedOverrides'), [
+            {'kind': 'shadow', 'file': 'pkg/AGENTS.override.md',
+             'message': 'pkg/AGENTS.override.md: agents may read it instead of pkg/AGENTS.md '
+                        '(remove the override or list it under "unrouted" with a reason)'}])
+        self.cfg['unrouted']['pkg/AGENTS.override.md'] = ' '
+        self.assertEqual(len(self.warnings('scopedOverrides')), 1)
+        for pattern in ['pkg/AGENTS.override.md', '*/AGENTS.override.md']:
+            self.cfg['unrouted'][pattern] = 'Local rules.'
+            self.assertEqual(self.warnings('scopedOverrides'), [])
+            del self.cfg['unrouted'][pattern]
+
+    def test_scoped_override_uses_the_named_folder_for_symlinks(self):
+        self.cfg['topics']['guide']['sources'].append({'path': 'pkg/AGENTS.md'})
+        override = self.write('pkg/AGENTS.override.md', 'Other.\n')
+        try:
+            (override.parent / 'AGENTS.md').symlink_to('../wiki/guide.md')
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks unavailable')
+        self.assertEqual([w['file'] for w in self.warnings('scopedOverrides')], ['pkg/AGENTS.override.md'])
+        override.unlink()
+        override.symlink_to('AGENTS.md')
+        self.assertEqual(self.warnings('scopedOverrides'), [])
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX resolves symlinks before parent steps')
+    def test_scoped_override_after_a_directory_symlink_and_parent_step(self):
+        self.write('pkg/sub/notes.md', 'Notes.')
+        self.write('pkg/AGENTS.md', 'Rules.')
+        self.write('pkg/AGENTS.override.md', 'Other.')
+        try:
+            (self.root / 'alias').symlink_to('pkg/sub', target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks unavailable')
+        self.cfg['topics']['guide']['sources'].extend([{'path': 'alias/../AGENTS.md'}, {'path': 'pkg/AGENTS.md'}])
+        self.assertEqual([w['file'] for w in self.warnings('scopedOverrides')], ['pkg/AGENTS.override.md'])
+
+    def test_scoped_folder_must_be_inside_even_if_its_source_points_back(self):
+        override = self.write('../outside/AGENTS.override.md', 'Other.')
+        try:
+            (override.parent / 'AGENTS.md').symlink_to(self.root / 'wiki/guide.md')
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks unavailable')
+        self.cfg['topics']['guide']['sources'].append({'path': '../outside/AGENTS.md'})
+        self.assertEqual(self.warnings('scopedOverrides'), [])
 
     def test_one_claude_file_that_reaches_the_kernel_is_enough(self):
         self.write('CLAUDE.local.md', 'Mine.\n')
@@ -226,16 +285,18 @@ class SetupWarningTests(unittest.TestCase):
         self.write('modules/kb/AGENTS.md', '`inner`\n')
         self.write('modules/kb/CLAUDE.md', 'Rules.\n')
         self.write('modules/kb/wiki/README.md', '# Router\n')
-        self.write('modules/kb/wiki/inner.md', '# Inner\n')
+        self.write('modules/kb/pkg/AGENTS.md', '# Inner\n')
+        self.write('modules/kb/pkg/AGENTS.override.md', 'Override.\n')
         self.write('modules/kb/wiki/ai-context.json', json.dumps({
-            'topics': {'inner': {'sources': [{'path': 'wiki/inner.md'}]}},
-            'warnings': {'shadowedInstructions': True, 'routerTopics': True}}))
+            'topics': {'inner': {'sources': [{'path': 'pkg/AGENTS.md'}]}},
+            'warnings': {'shadowedInstructions': True, 'scopedOverrides': True, 'routerTopics': True}}))
         self.write('wiki/ai-context.json', json.dumps(self.cfg))
         result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
         data = json.loads(result.stdout)
         self.assertEqual(data['warnings'], [])
         self.assertEqual([(item['kind'], item['file'], item.get('topic')) for item in data['mounts'][0]['warnings']],
-                         [('shadow', 'CLAUDE.md', None), ('router', 'wiki/README.md', 'kb/inner')])
+                         [('shadow', 'CLAUDE.md', None), ('shadow', 'pkg/AGENTS.override.md', None),
+                          ('router', 'wiki/README.md', 'kb/inner')])
 
 
 if __name__ == '__main__':
