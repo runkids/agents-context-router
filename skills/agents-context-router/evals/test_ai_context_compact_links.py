@@ -84,6 +84,33 @@ class CompactPathLinksTests(unittest.TestCase):
                        f'`before`{sep}{code}{sep}{code}{sep}`after`\n')
         self.assertOut(self.guide(f'{link}{link}\n'), f'{code}{sep}{code}\n')
 
+    def test_separators_must_not_make_a_short_link_larger(self):
+        self.cfg['topics']['guide']['sources'] = [{'path': 'wiki/a.md'}]
+        link = '[wiki/a.md](a.md)'
+        text = f'`A`{link}`B`\n'
+        expected = '<!-- wiki/a.md -->\n' + text
+        self.configure(maxBytes=len(expected.rstrip('\n').encode()))
+        write_fixture(self.root, 'wiki/a.md', text)
+        self.assertEqual(run_router(self.script, 'guide').stdout, expected)
+        result = run_router(self.script, 'check')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        preview = run_router(self.script, '--preview', '--json', 'guide')
+        self.assertEqual(json.loads(preview.stdout)['bytes'], len(expected.replace('\n', os.linesep).encode()))
+
+    def test_adjacent_links_use_the_previous_rendered_delimiter(self):
+        self.configure()
+        link = '[wiki/a.md](a.md)'
+        self.assertOut(self.guide(f'{link}{link}{link}\n'), f'`wiki/a.md`{link}`wiki/a.md`\n')
+
+    def test_mounted_path_cost_counts_utf8_bytes(self):
+        inner = self.root / '資料庫'
+        write_fixture(inner, 'wiki/guide.md', '[wiki/a.md](a.md)\n')
+        write_fixture(inner, 'wiki/ai-context.json', json.dumps(dict(self.cfg, compactPathLinks=True)))
+        self.cfg['mounts'] = {'kb': {'root': '資料庫'}}
+        self.configure(None)
+        result = run_router(self.script, 'kb/guide')
+        self.assertEqual(result.stdout, '<!-- 資料庫/wiki/guide.md -->\n[wiki/a.md](a.md)\n')
+
     def test_bom_prefixed_blocks_hide_links_from_check_and_compaction(self):
         self.configure()
         for opening, closing in [('<!--', '-->'), ('```md', '```')]:
@@ -181,7 +208,7 @@ class CompactPathLinksTests(unittest.TestCase):
 
     def test_symlinked_sources_resolve_links_like_check(self):
         # The validator resolves a link beside the configured path, not beside the symlink's target.
-        for mount in ('', 'modules/kb'):
+        for mount in ('', 'kb'):
             for kind in ('file', 'directory'):
                 with self.subTest(mount=mount, kind=kind):
                     base = self.root / mount / kind

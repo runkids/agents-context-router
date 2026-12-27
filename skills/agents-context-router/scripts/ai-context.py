@@ -681,9 +681,14 @@ def compact_path_links(body, source, root=None, display_root=None):
         if '`' in path:
             continue  # A mount directory name with a backtick cannot print as a plain code span.
         pieces.append(body[last:start])
+        replacement = f'`{path}`'
+        # Count the separators needed to keep adjacent code delimiters distinct.
         if ''.join(pieces[-2:]).endswith('`'):
-            pieces.append('<!-- -->')  # Keep adjacent code delimiters distinct.
-        pieces.append(f'`{path}`' + '<!-- -->' * (body[end:end + 1] == '`'))
+            replacement = '<!-- -->' + replacement
+        if body[end:end + 1] == '`':
+            replacement += '<!-- -->'
+        original = match.group()
+        pieces.append(replacement if len(replacement.encode()) <= len(original.encode()) else original)
         last = end
     pieces.append(body[last:])
     return ''.join(pieces)
