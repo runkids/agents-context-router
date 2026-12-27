@@ -193,10 +193,14 @@ class PhysicalPath:
             current, depth = parent, depth + 1
 
 
-def read_text(path, root=None, outside='outside repo', scope=None):
+def open_text(path, root, outside, scope):
     if root is not None and not inside_root(path, scope or root):
         raise ValueError(outside)
-    with open(path, encoding='utf-8') as document:
+    return open(path, encoding='utf-8')
+
+
+def read_text(path, root=None, outside='outside repo', scope=None):
+    with open_text(path, root, outside, scope) as document:
         return document.read()
 
 
@@ -603,17 +607,17 @@ def source_path(src, root, scope):
     path = os.path.realpath(os.path.join(root, src['path'].replace('\\', '/')))
     if not inside_root(path, scope):
         raise ValueError(f'{src["path"]}: outside repo')
-    info = os.stat(path)
-    if not stat.S_ISREG(info.st_mode):
+    if not stat.S_ISREG(os.stat(path).st_mode):
         raise ValueError(f'{src["path"]}: expected a regular file')
-    return path, (info.st_dev, info.st_ino)
+    return path
 
 
 def source_lines(src, root, scope):
     """Read a source within its owning root without transforming its contents."""
-    path, identity = source_path(src, root, scope)
-    lines = read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
-    return lines, path, identity
+    path = source_path(src, root, scope)
+    with open_text(path, root, f'{src["path"]}: outside repo', scope) as document:
+        info = os.fstat(document.fileno())
+        return document.read().split('\n'), path, (info.st_dev, info.st_ino)
 
 
 def section_lines(src, root=None, scope=None, strip_default=False):
@@ -1832,17 +1836,22 @@ def output_bytes(output):
     return len(output.replace('\n', os.linesep).encode('utf-8'))
 
 
-def first_match(query, topic, root, scope, strip_default, nfc=False, count=False, selections=None):
+def first_match(query, topic, root, scope, strip_default, options=(), selections=None):
     """Keep one location, but validate every source even after a hit."""
     match = None
-    locations = set() if count else None
+    count = '--count' in options
+    if count:
+        locations, identities = set(), {}
     for src in topic['sources']:
         start, lines, found, resolved, identity = select_section(src, root, scope, strip_default)
         if selections is not None:
             selections.append((start, lines))
-        if match is not None and not count:
+        if count:
+            # An atomic save between selections can change the inode at the same path.
+            identity = identities.setdefault(resolved, identity)
+        elif match is not None:
             continue
-        candidates = (unicodedata.normalize('NFC', line) for line in lines) if nfc else lines
+        candidates = (unicodedata.normalize('NFC', line) for line in lines) if '--nfc' in options else lines
         index = None
         for i, line in enumerate(candidates):
             if query not in line:
@@ -1856,8 +1865,8 @@ def first_match(query, topic, root, scope, strip_default, nfc=False, count=False
             continue
         name = src['path'].replace('\\', '/')
         path = os.path.join(root, name)
-        # Keep local aliases, but relpath would collapse .. before following symlinks.
-        if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
+        # Keep local aliases in text. JSON needs the path an editor can open.
+        if '--json' in options or '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
             path = resolved
         where = owner_relative(path, ROOT).replace(os.sep, '/')
         match = {'path': where, 'line': start + index + 1}
@@ -1884,8 +1893,7 @@ def local_topics(cfg, namespaces):
 def find_topics(query, cfg, entries, namespaces, options):
     matches, problems = [], []
     best_effort = '--best-effort' in options
-    nfc = '--nfc' in options
-    if nfc:
+    if '--nfc' in options:
         query = unicodedata.normalize('NFC', query)
     for entry in [None, *entries]:
         root = ROOT if entry is None else entry.root
@@ -1908,7 +1916,7 @@ def find_topics(query, cfg, entries, namespaces, options):
                     validate_topic_shape(owner, name)
                 selections = [] if '--bytes' in options else None
                 match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False),
-                                    nfc=nfc, count='--count' in options, selections=selections)
+                                    options, selections)
                 if match is not None:
                     if selections is not None:
                         body = render(owner, name, root=None if entry is None else root,

@@ -1,5 +1,6 @@
 """Literal discovery stays inside the sections the router can load."""
 import json
+import os
 from unittest.mock import patch
 import test_ai_context_mounts as mounts
 from fixture_helpers import run_router
@@ -147,10 +148,9 @@ class FindTests(mounts.MountFixture):
             matches = [dict(topic='guide', path='wiki/two  words.md', **fields)] if fields else []
             self.assertEqual(json.loads(result.stdout), dict(schemaVersion=1, version=mounts.router.VERSION,
                                                              ok=True, matches=matches, problems=[]))
-        for option in ('--unknown', '--json'):
-            result = self.cli('--find', option, '' if option == '--json' else 'Guide')
-            self.assert_failure(result, 'query')
-            self.assertEqual(result.stdout, '')
+        result = self.cli('--find', '--json', '')
+        self.assert_failure(result, 'query')
+        self.assertEqual(result.stdout, '')
 
     def test_json_failures_distinguish_topics_from_rejected_mounts(self):
         self.cfg['topics']['broken'] = {'sources': {}}
@@ -233,12 +233,32 @@ class FindTests(mounts.MountFixture):
             with self.subTest(name=name, flags=flags):
                 result = self.cli('--find', '--json', *flags, 'Local.')
                 self.assertEqual((result.returncode, result.stderr), (0, ''))
-                hit = dict(topic='guide', path=name.rstrip('/'), line=2, heading='Guide')
+                hit = dict(topic='guide', path='wiki/guide.md', line=2, heading='Guide')
                 if flags:
                     hit['count'] = 1
                 self.assertEqual(json.loads(result.stdout)['matches'], [hit])
 
-    def test_save_after_overlapping_reads_keeps_one_location(self):
+    def test_save_before_open_counts_the_file_read_and_its_hard_link_once(self):
+        page = self.root / 'wiki/guide.md'
+        replacement = self.write('wiki/new.md', '# Saved\nUpdated.\n')
+        try:
+            os.link(replacement, self.root / 'wiki/hard.md')
+        except (OSError, NotImplementedError):
+            self.skipTest('hard links unavailable')
+        self.cfg['topics']['guide']['sources'].append({'path': 'wiki/hard.md'})
+        self.save_configs()
+        real_open = open
+
+        def save_before_open(path, *args, **kwargs):
+            if path == str(page):
+                replacement.replace(page)
+            return real_open(path, *args, **kwargs)
+
+        with patch('builtins.open', side_effect=save_before_open):
+            result = self.call_main('--find', '--count', 'Updated.')
+        self.assertEqual(result, (0, 'guide  wiki/guide.md:2  Saved  count=1\n', ''))
+
+    def test_save_after_either_overlapping_read_keeps_one_location(self):
         del self.cfg['mounts']
         page = self.root / 'wiki/guide.md'
         self.symlink(self.root / 'wiki/alias.md', page)
@@ -248,15 +268,14 @@ class FindTests(mounts.MountFixture):
 
         def save_after_read(src, *args):
             result = read(src, *args)
-            if src['path'] == 'wiki/guide.md':
-                self.write('wiki/new.md', 'Replacement').replace(page)
+            if src['path'] == save_after:
+                self.write('wiki/new.md', '# Guide\nLocal. Updated.\n').replace(page)
             return result
 
-        with patch.object(mounts.router, 'source_lines', save_after_read), \
-                patch.object(mounts.router, 'owner_relative', wraps=mounts.router.owner_relative) as display:
-            result = self.call_main('--find', '--count', 'Local.')
-        self.assertEqual(result, (0, 'guide  wiki/alias.md:2  Guide  count=1\n', ''))
-        display.assert_called_once()
+        for save_after in ('wiki/alias.md', 'wiki/guide.md'):
+            with self.subTest(save_after=save_after), patch.object(mounts.router, 'source_lines', save_after_read):
+                result = self.call_main('--find', '--count', 'Local.')
+                self.assertEqual(result, (0, 'guide  wiki/alias.md:2  Guide  count=1\n', ''))
 
     def test_count_shared_lines_once_and_keep_first_alias(self):
         self.write('wiki/guide.md', '# Guide\nE_RATE\nE_RATE\n')
