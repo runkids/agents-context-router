@@ -1,5 +1,6 @@
 {
   "rootInstructions": "AGENTS.md",
+  "skipDirs": [],
   "budgets": {
     "rootInstructionsMaxBytes": 8192,
     "defaultTopicMaxBytes": 16384
