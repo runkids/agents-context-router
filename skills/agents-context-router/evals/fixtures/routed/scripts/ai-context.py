@@ -1844,12 +1844,13 @@ def first_match(query, topic, root, scope, strip_default, nfc=False, count=False
         if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
             path = source_path(src, root, scope)
         where = owner_relative(path, ROOT).replace(os.sep, '/')
+        title = ''
         if count:
             locations.add((where, start + index + 1))
             locations.update((where, start + i + 1) for i in indices)
             if match is not None:
                 continue
-        match = {'path': where, 'line': start + index + 1}
+        has_heading = False
         # Only an unsliced page can still have a frontmatter envelope.
         if found is None:
             found = [(start + i, level, text) for i, level, text in
@@ -1858,7 +1859,11 @@ def first_match(query, topic, root, scope, strip_default, nfc=False, count=False
             if i > start + index:
                 break
             if i >= start:
-                match['heading'] = text
+                title = text
+                has_heading = True
+        match = {'path': where, 'line': start + index + 1}
+        if has_heading:
+            match['heading'] = title
     if count and match is not None:
         match['count'] = len(locations)
     return match
