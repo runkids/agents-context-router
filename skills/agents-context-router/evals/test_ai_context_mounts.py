@@ -1394,7 +1394,7 @@ class MountAliasTests(MountFixture):
     def alias_membership(self, owner, cfg, mounted):
         prefix = 'FAIL mount kb: ' if mounted else 'FAIL '
         cases = [('wiki/extra.md', 'docs/unlisted.md', '', 'wiki page no topic loads'),
-                 ('wiki/history/alias.md', 'wiki/guide.md', '', 'history file not indexed'),
+                 ('wiki/history/alias.md', 'wiki/guide.md', '[Guide](guide.md)', 'history file not indexed'),
                  ('wiki/extra.md', 'wiki/history/log.md', 'history/log.md\n',
                   'wiki page no topic loads'),
                  ('wiki/extra.md', 'wiki/README.md', '', 'wiki page no topic loads'),
@@ -1418,7 +1418,7 @@ class MountAliasTests(MountFixture):
                         self.checked_alias(0)
                         cfg['unrouted'].pop(alias_name)
                     if reason == 'history file not indexed':
-                        self.write(str(owner / 'wiki/README.md'), '# Router\nhistory/alias.md\n')
+                        self.write(str(owner / 'wiki/README.md'), '# Router\n[Alias](history/alias.md)\n')
                     else:
                         cfg['topics']['guide']['sources'].append({'path': alias_name})
                         self.write(str(owner / 'wiki/ai-context.json'), json.dumps(cfg))

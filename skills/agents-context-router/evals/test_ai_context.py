@@ -77,7 +77,11 @@ class CheckTests(unittest.TestCase):
         self.cfg['indexed'] = ['docs/*.md']
         self.write('docs/run.md', 'Current')
         self.write('old-docs/run.md', 'Old')
-        for text, code in [('[old](../old-docs/run.md)', 1), ('[current](../docs/run.md)', 0),
+        self.write('archive/docs/run.md', 'Archived')
+        self.write('docs/run.md.bak', 'Backup')
+        for text, code in [('[archive](../archive/docs/run.md)', 1), ('[backup](../docs/run.md.bak)', 1),
+                           ('**docs/run.md**', 0), ('|docs/run.md|', 0), ('See ./docs/run.md.', 0),
+                           ('[old](../old-docs/run.md)', 1), ('[current](../docs/run.md)', 0),
                            ('docs/run.md', 0), ('See `docs/run.md`', 0)]:
             with self.subTest(text=text):
                 self.write('wiki/guide.md', text)
@@ -136,6 +140,17 @@ class CheckTests(unittest.TestCase):
                 problems = json.loads(result.stdout)['problems']
                 self.assertEqual([p['message'] for p in problems],
                                  [f'wiki/history/Week One.md: history file not indexed in {index}'] if code else [])
+
+    def test_history_case_alias(self):
+        self.cfg.pop('indexed')
+        self.write('wiki/history/Week One.md', 'Week')
+        self.write('wiki/README.md', '[Week](history/week%20one.md)')
+        lower = self.root / 'wiki/history/week one.md'
+        if lower.exists():
+            self.check(0)
+        else:
+            os.link(self.root / 'wiki/history/Week One.md', lower)
+            self.assertIn('Week One.md: history file not indexed', self.check(1))
 
     def test_selected_heading_only(self):
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Selected'
@@ -1114,6 +1129,35 @@ class LinkCheckTests(unittest.TestCase):
         (self.root / 'docs/edition/lost.md').unlink()
         self.assert_link_check([('docs/edition/guide.md', 2, 'lost.md'),
                                 ('wiki/README.md', 1, '../docs/current/../lost.md')])
+
+    def test_alias_after_parent_step(self):
+        self.directory_alias('docs/current', 'docs/edition/sub')
+        self.directory_alias('docs/edition/guides', 'shared/pages')
+        self.write('shared/pages/page.md', '[Target](../target.md)')
+        self.write('shared/target.md', '')
+        self.cfg['topics']['guide']['sources'].append({'path': 'docs/current/../guides/page.md'})
+        self.assert_link_check([('docs/edition/guides/page.md', 1, '../target.md')])
+
+    def test_native_parent_step(self):
+        self.directory_alias('wiki/latest', 'wiki/v2/sub')
+        self.write('wiki/steps.md', 'Old')
+        self.write('wiki/v2/steps.md', '[wiki/run.md](run.md)')
+        self.write('wiki/v2/run.md', '')
+        self.cfg.update(compactPathLinks=True, unrouted={'wiki/v2/run.md': 'reference'})
+        self.cfg['topics']['guide']['sources'].append({'path': 'wiki/latest/../steps.md'})
+        self.save_cfg()
+        self.assertIn('[wiki/run.md](run.md)', self.cli('guide').stdout)
+        problems = json.loads(self.cli('check', '--strict', '--json').stdout)['problems']
+        self.assertEqual([p['file'] for p in problems], ['wiki/steps.md'])
+
+    def test_compact_parent_step(self):
+        self.directory_alias('docs/current', 'docs/edition/sub')
+        self.write('docs/edition/run.md', '')
+        link = '[docs/run.md](../docs/current/../run.md)'
+        self.write('wiki/guide.md', '# Selected\n' + link)
+        self.cfg['compactPathLinks'] = True
+        self.assert_link_check([])
+        self.assertIn(link, self.cli('guide').stdout)
 
     def test_wiki_and_router_parent_after_directory_alias(self):
         self.directory_alias('latest', 'v2/sub')

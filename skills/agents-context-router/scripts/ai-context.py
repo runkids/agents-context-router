@@ -605,12 +605,12 @@ def source_path(src, root, scope):
     return path
 
 
-def display_path(src, root, scope):
+def display_path(src, root):
     name = src['path'].replace('\\', '/')
     path = os.path.join(root, name)
     # Keep local aliases, but relpath would collapse .. before following symlinks.
     if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
-        path = source_path(src, root, scope or PhysicalPath(root))
+        path = os.path.realpath(path)
     return path
 
 
@@ -657,6 +657,31 @@ def section(src, root=None, scope=None, strip_default=False):
     return '\n'.join(lines).strip()
 
 
+def link_page_path(path):
+    """Preserve directory aliases after the last parent step as link bases."""
+    if os.name == 'posix' and '/../' in path:
+        prefix, _, tail = path.rpartition('/../')
+        prefix += '/..'
+        directory = os.path.realpath(prefix)
+        if directory != os.path.realpath(os.path.abspath(prefix)):
+            path = os.path.join(directory, tail.lstrip('/'))
+    return os.path.abspath(path)
+
+
+def link_target(page, dest):
+    # Leading dot steps refer to the configured page, even through a directory alias.
+    # Leave the rest to the filesystem, including internal alias/.. and trailing slashes.
+    base = os.path.dirname(page)
+    if os.altsep:
+        dest = dest.replace(os.altsep, os.sep)
+    while dest.startswith(('.' + os.sep, '..' + os.sep)):
+        step, _, dest = dest.partition(os.sep)
+        if step == '..':
+            base = os.path.dirname(base)
+        dest = dest.lstrip(os.sep)
+    return os.path.join(base, dest)
+
+
 # A plain relative path: no spaces, escapes, entities, percent-encoding or code
 # markers, so the text is the path it names.
 PATH_LINK = re.compile(r'\[([A-Za-z0-9._~/+-]+)\]\(([A-Za-z0-9._~/+-]+)\)')
@@ -666,8 +691,7 @@ PATH_LINK = re.compile(r'\[([A-Za-z0-9._~/+-]+)\]\(([A-Za-z0-9._~/+-]+)\)')
 def compact_path_links(body, source, root=None, display_root=None):
     """Print parser-recognized plain path links as their root-relative paths."""
     owner = ROOT if root is None else root
-    base = owner_relative(os.path.dirname(os.path.abspath(os.path.join(owner, source.replace('\\', '/')))),
-                          owner).replace(os.sep, '/')
+    page = link_page_path(os.path.join(owner, source.replace('\\', '/')))
     lines = body.split('\n')
     # Map spans back to the original text, including the BOM and container tabs.
     offsets, offset = [], 0
@@ -681,10 +705,12 @@ def compact_path_links(body, source, root=None, display_root=None):
         if not match:
             continue
         path, dest = match.groups()
-        if (path.startswith('/') or
-                posixpath.normpath(path) != posixpath.normpath(posixpath.join(base, dest))):
+        if path.startswith('/') or dest.startswith('/'):
             continue
         path = posixpath.normpath(path)
+        target = link_page_path(link_target(page, dest))
+        if path != owner_relative(target, owner).replace(os.sep, '/'):
+            continue
         if display_root is not None:
             path = os.path.relpath(os.path.join(owner, path), display_root).replace(os.sep, '/')
         if '`' in path:
@@ -702,12 +728,12 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     out, current = [], set()
     for s in cfg['topics'][name]['sources']:
-        where = s['path']
-        if display_root is not None:
-            path = display_path(s, ROOT if root is None else root, scope)
-            where = owner_relative(path, display_root).replace(os.sep, '/')
         # Validate even omitted sources. Use the same read for text and original line numbers.
         start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
+        where = s['path']
+        if display_root is not None:
+            path = display_path(s, ROOT if root is None else root)
+            where = owner_relative(path, display_root).replace(os.sep, '/')
         body = '\n'.join(lines).strip()
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
@@ -799,9 +825,21 @@ class RouterLinks:
         return text.count(reference) > sum(raw.count(reference) for raw in self.destinations)
 
 
-def history_indexed(path, rel, wiki, router_text, links, cfg, root=None):
-    if links.targets and inventory_name(path, ROOT if root is None else root) in links.targets:
+def history_indexed(path, rel, files, wiki, router_text, links, cfg, root=None):
+    name = os.path.normcase(rel).replace(os.sep, '/')
+    if name in links.targets:
         return True
+    # A case alias can name the same entry, but separate leaf names still need their own links.
+    owner = ROOT if root is None else root
+    for target in links.targets:
+        if not case_alias_candidate(name, target):
+            continue
+        leaf = os.path.basename(target)
+        if leaf != os.path.basename(name) and leaf in files:
+            continue
+        other = os.path.join(owner, target)
+        if same_file(path, other) and same_file(os.path.dirname(path), os.path.dirname(other)):
+            return True
     references = [os.path.relpath(rel, wiki).replace(os.sep, '/'), rel]
     if root is not None:
         configured_wiki = cfg.get('wikiDir', 'wiki')
@@ -861,7 +899,8 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, ro
     else:
         # Compare spellings such as "wiki/" and "./wiki" as the paths os.walk reports.
         wiki, history, router, root_file = map(plain_path, (wiki, history, router, root_file))
-        routed = {plain_path(path) for path in routed}
+        routed = {owner_relative(link_page_path(os.path.join(owner, path)), owner).replace(os.sep, '/')
+                  for path in routed}
     bad = []
     skip = {'.git', 'node_modules', 'dist', 'build', 'vendor', '.venv', 'target'}
     prefixes = indexed_prefixes(indexed)
@@ -892,7 +931,9 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, ro
                        if rel == pattern or fnmatch.fnmatchcase(rel, pattern)]
             if (any(fnmatch.fnmatch(rel, pattern) for pattern in indexed)
                     and identity not in routed
-                    and not re.search(r"(?<![^/\s'\"`\[({<])" + re.escape(rel), reference_text)
+                    and (rel not in reference_text or not re.search(
+                        r"(?<![^\s'\"`\[({<|*])(?:\.{1,2}/)*" + re.escape(rel)
+                        + r"(?=\.?($|[\s'\"`\])}>|*,:;!?#]))", reference_text))
                     and not any(isinstance(reason, str) and reason.strip() for reason in reasons)):
                 bad.append(Problem(f'{rel}: indexed page not named (name it in a topic page, route it, or list it under "unrouted" with a reason)', rel))
             if (reasons or (not (root is not None and wiki_path(scanned, wiki, root=root))
@@ -904,7 +945,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, ro
             if okf and f in ('index.md', 'log.md') and wiki_path(scanned, wiki, root=root):
                 continue
             if scanned.startswith(history + '/') or (root is not None and history == '.'):
-                if not history_indexed(path, rel, wiki, router_text, router_links, cfg, root=root):
+                if not history_indexed(path, rel, files, wiki, router_text, router_links, cfg, root=root):
                     bad.append(Problem(f'{rel}: history file not indexed in {router}', rel))
             elif scanned.startswith(wiki + '/') or (root is not None and wiki == '.'):
                 if (scanned != router and identity not in routed
@@ -1459,30 +1500,6 @@ def reference_label(text, start, end):
     return None
 
 
-def link_page_path(path):
-    """Preserve the configured link base unless shortening it changes directories."""
-    short = os.path.abspath(path)
-    if os.name == 'posix' and '..' in path.split(os.sep):
-        directory = os.path.realpath(os.path.dirname(path))
-        if directory != os.path.realpath(os.path.dirname(short)):
-            return os.path.join(directory, os.path.basename(path))
-    return short
-
-
-def link_target(page, dest):
-    # Leading dot steps refer to the configured page, even through a directory alias.
-    # Leave the rest to the filesystem, including internal alias/.. and trailing slashes.
-    base = os.path.dirname(page)
-    if os.altsep:
-        dest = dest.replace(os.altsep, os.sep)
-    while dest.startswith(('.' + os.sep, '..' + os.sep)):
-        step, _, dest = dest.partition(os.sep)
-        if step == '..':
-            base = os.path.dirname(base)
-        dest = dest.lstrip(os.sep)
-    return os.path.join(base, dest)
-
-
 def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None, router_links=None):
     """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
@@ -1591,7 +1608,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None,
             if target.endswith(os.sep) or not inside_root(target, scope) or not os.path.isfile(target):
                 bad.append(Problem(f'{rel}:{line}: relative link {raw!r} is not a file inside repo', rel, line))
             elif path == router and router_links is not None:
-                router_links.targets.add(inventory_name(target, owner))
+                router_links.targets.update(inventory_exemptions([target], owner))
     return bad
 
 
@@ -1874,7 +1891,7 @@ def first_match(query, topic, root, scope, strip_default):
         index = next((i for i, line in enumerate(lines) if query in line), None)
         if index is None:
             continue
-        path = display_path(src, root, scope)
+        path = display_path(src, root)
         where = owner_relative(path, ROOT).replace(os.sep, '/')
         title = ''
         # Only an unsliced page can still have a frontmatter envelope.
