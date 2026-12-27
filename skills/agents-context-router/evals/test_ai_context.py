@@ -113,6 +113,30 @@ class CheckTests(unittest.TestCase):
                 self.cfg['topics']['guide']['sources'] = sources
                 self.check(1 if surface in ['basename', 'relative'] else 0)
 
+    def test_history_links_from_the_configured_router(self):
+        self.cfg.pop('indexed')
+        self.write('wiki/history/Week One.md', 'Week')
+        self.write('other/history/Week One.md', 'Other')
+        for index, text, code in [
+                ('wiki/README.md', '[Week](history/Week%20One.md)', 0),
+                ('wiki/README.md', '[Week](<history/Week One.md>)', 0),
+                ('wiki/README.md', 'history/Week One.md', 0),
+                ('wiki/README.md', '[Week](<../other/history/Week One.md>)', 1),
+                ('wiki/README.md', '[Week](<../other/history/Week One.md>)\nhistory/Week One.md', 0),
+                ('docs/index.md', '[Week](../wiki/history/Week%20One.md)', 0),
+                ('docs/index.md', '[Week](<../other/history/Week One.md>)', 1)]:
+            with self.subTest(index=index, text=text):
+                if index != 'wiki/README.md':
+                    (self.root / 'wiki/README.md').unlink(missing_ok=True)
+                    self.write('wiki/guide.md', '[Week](history/Week%20One.md)')
+                self.cfg['routerFile'] = index
+                self.write(index, text)
+                result = self.run_cli('check', '--strict', '--json')
+                self.assertEqual(result.returncode, code, result.stdout)
+                problems = json.loads(result.stdout)['problems']
+                self.assertEqual([p['message'] for p in problems],
+                                 [f'wiki/history/Week One.md: history file not indexed in {index}'] if code else [])
+
     def test_selected_heading_only(self):
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Selected'
         for selected, other, code in [('Read this.', PAGE, 1), (PAGE, 'Read this.', 0)]:

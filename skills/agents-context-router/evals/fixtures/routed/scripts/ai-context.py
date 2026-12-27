@@ -788,7 +788,19 @@ def inventory_exemptions(paths, owner):
     return exemptions
 
 
-def history_indexed(path, rel, wiki, router_text, cfg, root=None):
+class RouterLinks:
+    def __init__(self):
+        self.targets = set()
+        self.destinations = []
+
+    def mentioned(self, reference, text):
+        # A spelling inside a destination counts only via its validated target.
+        return text.count(reference) > sum(raw.count(reference) for raw in self.destinations)
+
+
+def history_indexed(path, rel, wiki, router_text, links, cfg, root=None):
+    if links.targets and inventory_name(path, ROOT if root is None else root) in links.targets:
+        return True
     references = [os.path.relpath(rel, wiki).replace(os.sep, '/'), rel]
     if root is not None:
         configured_wiki = cfg.get('wikiDir', 'wiki')
@@ -799,7 +811,7 @@ def history_indexed(path, rel, wiki, router_text, cfg, root=None):
         relative = owner_relative(lexical, root)
         references += [os.path.relpath(relative, owner_relative(lexical_wiki, root)).replace(os.sep, '/'),
                        relative.replace(os.sep, '/')]
-    return any(reference in router_text for reference in references)
+    return any(links.mentioned(reference, router_text) for reference in references)
 
 
 class Problem(str):
@@ -809,7 +821,7 @@ class Problem(str):
         return result
 
 
-def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
+def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, router_links=None):
     """Docs that exist on disk but that no agent can reach through the router."""
     owner = ROOT if root is None else root
     scope = scope or PhysicalPath(owner)
@@ -841,6 +853,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
         router_text = section({'path': router}, root=root, scope=scope)
     except (ValueError, OSError):
         router_text = ''  # link_problems reports the invalid or unreadable router.
+    router_links = router_links or RouterLinks()
     reference_text += '\n' + router_text
     if root is not None:
         router = inventory_name(router, owner)
@@ -890,7 +903,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
             if okf and f in ('index.md', 'log.md') and wiki_path(scanned, wiki, root=root):
                 continue
             if scanned.startswith(history + '/') or (root is not None and history == '.'):
-                if not history_indexed(path, rel, wiki, router_text, cfg, root=root):
+                if not history_indexed(path, rel, wiki, router_text, router_links, cfg, root=root):
                     bad.append(Problem(f'{rel}: history file not indexed in {router}', rel))
             elif scanned.startswith(wiki + '/') or (root is not None and wiki == '.'):
                 if (scanned != router and identity not in routed
@@ -1445,7 +1458,7 @@ def reference_label(text, start, end):
     return None
 
 
-def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None):
+def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None, router_links=None):
     """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
     scope = scope or PhysicalPath(owner)
@@ -1546,6 +1559,8 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             bad.append(Problem(f'{rel}: {error}', rel))
             continue
         for line, raw in link_destinations(text.split('\n')):
+            if path == router and router_links is not None:
+                router_links.destinations.append(raw)
             dest = markdown_unescape(raw)
             if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', dest) or dest.startswith(('/', '\\', '#', '?')):
                 continue
@@ -1558,6 +1573,8 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                 target = ''
             if not inside_root(target, scope) or not os.path.isfile(target):
                 bad.append(Problem(f'{rel}:{line}: relative link {raw!r} is not a file inside repo', rel, line))
+            elif path == router and router_links is not None:
+                router_links.targets.add(inventory_name(target, owner))
     return bad
 
 
@@ -1754,8 +1771,9 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'budget', 'file': root_file, 'message': f'{root_file} {root_size} B > {root_cap}'})
     except (ValueError, OSError) as error:
         bad.append({'kind': 'root', 'file': root_file, 'message': f'{root_file}: {error}'})
+    router_links = RouterLinks()
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
-                                       scope=scope, root_text=root_text)) + bad
+                                       scope=scope, root_text=root_text, router_links=router_links)) + bad
     root_text = root_text or ''
     reference_text, topics, sources = [root_text], [], []
     for name, t in cfg['topics'].items():
@@ -1782,7 +1800,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         if size > cap:
             bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
     bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
-                                  excluded_roots=excluded_roots, scope=scope)) + bad
+                                  excluded_roots=excluded_roots, scope=scope, router_links=router_links)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
             'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace)}
