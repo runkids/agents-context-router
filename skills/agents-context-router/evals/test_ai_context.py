@@ -69,6 +69,25 @@ class CheckTests(unittest.TestCase):
         for directory in ('wiki', 'docs'):
             self.assertIn(f'{directory}/NEWS.MD:1: relative link', output)
 
+    def test_leading_dot_discovery_patterns(self):
+        self.write('build/page.md', '[broken](gone.md)')
+        self.write('wiki/extra.md', '# Extra')
+        self.write('cache/AGENTS.md', 'Generated')
+        for prefix in ('', './', '././'):
+            with self.subTest(prefix=prefix):
+                self.cfg.update(indexed=[prefix + 'build/*.md'], skipDirs=[prefix + 'cache'],
+                                unrouted={prefix + 'wiki/extra.md': 'Draft'})
+                output = self.check(1)
+                self.assertEqual(output.count('FAIL'), 2, output)
+                self.assertIn('build/page.md: indexed page not named', output)
+                self.assertIn('build/page.md:1: relative link', output)
+
+    def test_coincident_unrouted_patterns_keep_all_reasons(self):
+        self.cfg['unrouted'] = {PAGE: 'Manual', './' + PAGE: ' '}
+        self.check(0)
+        self.cfg['unrouted'] = {'./' + PAGE: 'Manual', PAGE: ' '}
+        self.check(0)
+
     def test_indexed_opt_in(self):
         for patterns, code in [(None, 0), ([], 0), (['projects/*/*-runbook.md'], 1)]:
             with self.subTest(patterns=patterns):

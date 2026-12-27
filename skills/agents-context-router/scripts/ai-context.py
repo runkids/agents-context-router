@@ -737,12 +737,18 @@ def may_hold_indexed(rel_dir, prefixes):
     return any(path.startswith(p) or p.startswith(path) for p in prefixes)
 
 
+def discovery_pattern(pattern):
+    while pattern.startswith('./'):
+        pattern = pattern[2:]
+    return pattern
+
+
 def skip_patterns(cfg):
     """Configured skipDirs as forward-slash patterns, or None when the value is invalid."""
     value = cfg.get('skipDirs', [])
     if not isinstance(value, list) or any(not isinstance(p, str) for p in value):
         return None
-    return [p.replace('\\', '/').rstrip('/') for p in value]
+    return [discovery_pattern(p.replace('\\', '/').rstrip('/')) for p in value]
 
 
 def plain_path(path):
@@ -853,6 +859,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
     indexed = cfg.get('indexed', [])
     if not isinstance(indexed, list) or any(not isinstance(p, str) for p in indexed):
         return [Problem('indexed: expected a list of strings', kind='config')]
+    indexed = [discovery_pattern(p) for p in indexed]
     skip_dirs = skip_patterns(cfg)
     if skip_dirs is None:
         return [Problem('skipDirs: expected a list of strings', kind='config')]
@@ -878,7 +885,8 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
         exemptions = inventory_exemptions((root_file, router_path), owner)
         routed = {inventory_name(path, owner) for path in routed}
         root_file = inventory_name(root_file, owner)
-    allowed = {p.replace('\\', '/'): reason for p, reason in cfg.get('unrouted', {}).items()}
+    allowed = [(discovery_pattern(p.replace('\\', '/')), reason)
+               for p, reason in cfg.get('unrouted', {}).items()]
     try:
         router_text = section({'path': router}, root=root, scope=scope)
     except (ValueError, OSError):
@@ -917,7 +925,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                 continue
             scanned = rel if root is None else os.path.normcase(rel).replace(os.sep, '/')
             identity = scanned if root is None else inventory_name(path, owner)
-            reasons = [reason for pattern, reason in allowed.items()
+            reasons = [reason for pattern, reason in allowed
                        if rel == pattern or fnmatch.fnmatchcase(rel, pattern)]
             if (any(fnmatch.fnmatch(rel, pattern) for pattern in indexed)
                     and identity not in routed and rel not in reference_text
@@ -1511,6 +1519,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     bad, indexed_paths = [], set()
     indexed = cfg.get('indexed', [])
     if isinstance(indexed, list) and indexed and all(isinstance(pattern, str) for pattern in indexed):
+        indexed = [discovery_pattern(p) for p in indexed]
         observed = disk_spelling(wiki, owner, scope, excluded_roots, {}, {})
         skip_wiki = directory_name(observed, owner, scope)
         prefixes, skip_dirs = indexed_prefixes(indexed), skip_patterns(cfg) or []
@@ -1661,7 +1670,8 @@ def shadowing_files(cfg, owner, scope, kernel):
     groups = [(True, ('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'))]
     if name == 'AGENTS.md':
         groups.append((False, ('AGENTS.override.md',)))
-    exceptions = [pattern.replace('\\', '/') for pattern, reason in cfg.get('unrouted', {}).items()
+    exceptions = [discovery_pattern(pattern.replace('\\', '/'))
+                  for pattern, reason in cfg.get('unrouted', {}).items()
                   if isinstance(reason, str) and reason.strip()]
     for imports, names in groups:
         paths = [path for path in (os.path.join(folder, name) for name in names) if os.path.isfile(path)]
