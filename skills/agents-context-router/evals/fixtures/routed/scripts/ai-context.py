@@ -691,16 +691,19 @@ def compact_path_links(body, source, root=None, display_root=None):
     return ''.join(pieces)
 
 
-def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None):
+def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None, sections=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     out, current = [], set()
-    for s in cfg['topics'][name]['sources']:
+    for index, s in enumerate(cfg['topics'][name]['sources']):
         where = s['path']
         if display_root is not None:
             where = os.path.relpath(os.path.join(ROOT if root is None else root,
                                                where.replace('\\', '/')), display_root).replace(os.sep, '/')
         # Validate even omitted sources. Use the same read for text and original line numbers.
-        start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
+        if sections is None:
+            start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
+        else:
+            start, lines = sections[index]
         body = '\n'.join(lines).strip()
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
@@ -1825,12 +1828,14 @@ def output_bytes(output):
     return len(output.replace('\n', os.linesep).encode('utf-8'))
 
 
-def first_match(query, topic, root, scope, strip_default, nfc=False, count=False):
+def first_match(query, topic, root, scope, strip_default, nfc=False, count=False, sections=None):
     """Keep one location, but validate every source even after a hit."""
     match = None
     locations = set() if count else None
     for src in topic['sources']:
         start, lines, found = select_section(src, root, scope, strip_default)
+        if sections is not None:
+            sections.append((start, lines))
         if match is not None and not count:
             continue
         candidates = (unicodedata.normalize('NFC', line) for line in lines) if nfc else lines
@@ -1844,14 +1849,13 @@ def first_match(query, topic, root, scope, strip_default, nfc=False, count=False
         if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
             path = source_path(src, root, scope)
         where = owner_relative(path, ROOT).replace(os.sep, '/')
-        title = ''
         if count:
             info = os.stat(path)
             locations.add((info.st_dev, info.st_ino, start + index + 1))
             locations.update((info.st_dev, info.st_ino, start + i + 1) for i in indices)
             if match is not None:
                 continue
-        has_heading = False
+        match = {'path': where, 'line': start + index + 1}
         # Only an unsliced page can still have a frontmatter envelope.
         if found is None:
             found = [(start + i, level, text) for i, level, text in
@@ -1860,11 +1864,7 @@ def first_match(query, topic, root, scope, strip_default, nfc=False, count=False
             if i > start + index:
                 break
             if i >= start:
-                title = text
-                has_heading = True
-        match = {'path': where, 'line': start + index + 1}
-        if has_heading:
-            match['heading'] = title
+                match['heading'] = text
     if count and match is not None:
         match['count'] = len(locations)
     return match
@@ -1901,12 +1901,13 @@ def find_topics(query, cfg, entries, namespaces, options):
             try:
                 if entry is None:
                     validate_topic_shape(owner, name)
+                sections = [] if '--bytes' in options else None
                 match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False),
-                                    nfc=nfc, count='--count' in options)
+                                    nfc=nfc, count='--count' in options, sections=sections)
                 if match is not None:
-                    if '--bytes' in options:
+                    if sections is not None:
                         body = render(owner, name, root=None if entry is None else root,
-                                      display_root=None if entry is None else ROOT, scope=scope)
+                                      display_root=None if entry is None else ROOT, sections=sections)
                         match['bytes'] = output_bytes(body + '\n')
                     matches.append(dict(topic=label, **match))
             except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:

@@ -133,12 +133,12 @@ class FindTests(mounts.MountFixture):
         self.assertEqual([match['topic'] for match in matches], ['guide'])
 
     def test_json_fields_and_literal_last_argument(self):
-        self.write('wiki/two  words.md', '--json\n# Team  Guide\nE_BLUE\n')
+        self.write('wiki/two  words.md', '--json\n# Team  Guide\nE_BLUE\n#\nE_EMPTY\n')
         self.cfg['topics']['guide']['sources'] = [{'path': 'wiki/two  words.md'}]
         self.save_configs()
         self.assertEqual(self.cli('--find', '--json').stdout, 'guide  wiki/two  words.md:1\n')
         for query, fields in [('--json', {'line': 1}), ('E_BLUE', {'line': 3, 'heading': 'Team  Guide'}),
-                              ('absent', None)]:
+                              ('E_EMPTY', {'line': 5, 'heading': ''}), ('absent', None)]:
             result = self.cli('--find', '--json', query)
             self.assertEqual((result.returncode, result.stderr), (0, ''))
             matches = [dict(topic='guide', path='wiki/two  words.md', **fields)] if fields else []
@@ -199,6 +199,17 @@ class FindTests(mounts.MountFixture):
             self.assertEqual(self.call_main('--find', 'Guide')[0], 0)
             self.assertEqual(self.call_main('--find', '--bytes', 'absent')[0], 0)
             render.assert_not_called()
+
+    def test_bytes_use_the_same_read_as_the_hit(self):
+        del self.cfg['mounts']
+        self.save_configs()
+        size = json.loads(self.cli('--preview', '--json', 'guide').stdout)['bytes']
+        revisions = [['# Guide', 'Local.', ''], ['Replacement text.']]
+        with patch.object(mounts.router, 'source_lines', side_effect=revisions) as read:
+            code, output, errors = self.call_main('--find', '--bytes', 'Local.')
+        self.assertEqual((code, errors), (0, ''))
+        self.assertEqual(output, f'guide  wiki/guide.md:2  Guide  bytes={size}\n')
+        read.assert_called_once()
 
     def test_count_shared_lines_once_and_keep_first_alias(self):
         self.write('wiki/guide.md', '# Guide\nE_RATE\nE_RATE\n')
