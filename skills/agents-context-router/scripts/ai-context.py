@@ -2113,10 +2113,11 @@ def main(argv):
     for requested, owner_cfg, topic, owner_root in selected:
         try:
             sources = [] if preview else None
-            if explain and owner_root not in kernels:
-                kernels[owner_root] = kernel_identity(owner_cfg, owner_root)
+            owner_id = id(owner_cfg)
+            if explain and owner_id not in kernels:
+                kernels[owner_id] = kernel_identity(owner_cfg, owner_root)
             body = render(owner_cfg, topic, root=owner_root, sources=sources,
-                          ranges=ranges, requested=requested, kernel=kernels.get(owner_root),
+                          ranges=ranges, requested=requested, kernel=kernels.get(owner_id),
                           display_root=ROOT if owner_root is not None else None, seen=seen)
             rendered.append((requested, body))
             if preview:

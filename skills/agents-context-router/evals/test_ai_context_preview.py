@@ -187,6 +187,26 @@ class PreviewTests(mounts.MountFixture):
             sources = json.loads(self.preview('--explain', 'guide').stdout)['topics'][0]['sources']
             self.assertEqual([s.get('kernel') for s in sources], [None, True])
 
+    def test_explain_kernel_for_mounts_sharing_a_root(self):
+        self.write('modules/kb-core/OTHER.md', '`guide`\n')
+        self.cfg['mounts'] = {}
+        self.inner_cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md'}, {'path': 'OTHER.md'}]
+        for name, kernel in [('one', 'AGENTS.md'), ('two', 'OTHER.md')]:
+            config = f'wiki/{name}.json'
+            self.cfg['mounts'][name] = {'root': 'modules/kb-core', 'config': config}
+            self.write(f'modules/kb-core/{config}', json.dumps(dict(self.inner_cfg, rootInstructions=kernel)))
+        self.save_configs()
+
+        for names in [('one/guide', 'two/guide'), ('two/guide', 'one/guide')]:
+            with self.subTest(names=names):
+                topics = json.loads(self.preview('--explain', *names).stdout)['topics']
+                self.assertEqual([topic['name'] for topic in topics], list(names))
+                for topic in topics:
+                    sources = topic['sources']
+                    index = {'one/guide': 0, 'two/guide': 1}[topic['name']]
+                    self.assertNotIn('kernel', sources[1 - index])
+                    self.assertIs(sources[index]['kernel'], True)
+
     def test_no_partial_preview_or_log_on_late_failure(self):
         (self.module_root / 'wiki/guide.md').write_bytes(b'\xff')
         for args, error in [(('guide', 'kb/guide'), 'utf-8'), (('guide', 'missing'), 'missing'),
