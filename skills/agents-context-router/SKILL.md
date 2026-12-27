@@ -20,6 +20,7 @@ wiki/<topic pages>.md     how-to / reference, one per task seam
 wiki/history/*.md         milestone logs, verbatim, never loaded by default
 README.md                 humans: what it is, quickstart, doc map
 ```
+For an existing Open Knowledge Format bundle, use the `agents-context-router-okf` skill.
 
 An agent reads the kernel, picks the one topic that matches its task, and runs `python3 scripts/ai-context.py <topic>` to print only those sections, each marked `<!-- path § heading -->`, so it knows where to edit.
 

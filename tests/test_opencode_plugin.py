@@ -35,25 +35,26 @@ console.log(JSON.stringify({ id: plugin.default.id, added, v1, v2 }));
 
 @unittest.skipUnless(shutil.which('node'), 'node is not installed')
 class OpenCodePluginTests(unittest.TestCase):
-    def test_registers_the_skill_on_both_hosts(self):
+    def test_registers_both_skills_on_both_hosts(self):
         result = subprocess.run(['node', '--input-type=module', '-e', SCRIPT, str(ROOT)],
                                 capture_output=True, encoding='utf-8')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, '')
         out = json.loads(result.stdout)
-        skill_md = ROOT / 'skills' / 'agents-context-router' / 'SKILL.md'
-        text = skill_md.read_text(encoding='utf-8')
         self.assertEqual(out['id'], 'agents-context-router')
-        # OpenCode 2.x: one native skill, read from the repository's own SKILL.md.
-        self.assertEqual(len(out['added']), 1)
-        skill = out['added'][0]
-        self.assertEqual((skill['id'], skill['name']), ('agents-context-router', 'agents-context-router'))
-        self.assertEqual(Path(skill['path']), skill_md)
-        self.assertTrue(skill['description'])
-        self.assertIn(f"description: {skill['description']}\n", text)
-        content = skill['content'].replace('\r\n', '\n')  # a Windows checkout may use CRLF
-        self.assertTrue(content.lstrip().startswith('# '))
-        self.assertTrue(text.endswith(content))
+        # OpenCode 2.x registers each SKILL.md, in filesystem order.
+        self.assertCountEqual([skill['id'] for skill in out['added']],
+                              ['agents-context-router', 'agents-context-router-okf'])
+        for skill in out['added']:
+            skill_md = ROOT / 'skills' / skill['id'] / 'SKILL.md'
+            text = skill_md.read_text(encoding='utf-8')
+            self.assertEqual(skill['name'], skill['id'])
+            self.assertEqual(Path(skill['path']), skill_md)
+            self.assertTrue(skill['description'])
+            self.assertIn(f"description: {skill['description']}\n", text)
+            content = skill['content'].replace('\r\n', '\n')  # a Windows checkout may use CRLF
+            self.assertTrue(content.lstrip().startswith('# '))
+            self.assertTrue(text.endswith(content))
         # OpenCode 1.x: the skills folder is a search path, added once; a 2.x config is left alone.
         self.assertEqual([Path(p) for p in out['v1']['skills']['paths']], [ROOT / 'skills'])
         self.assertEqual(out['v2'], {'skills': []})

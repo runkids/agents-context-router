@@ -13,6 +13,10 @@
       {
         "id": "agents-context-router",
         "path": "skills/agents-context-router/SKILL.md"
+      },
+      {
+        "id": "agents-context-router-okf",
+        "path": "skills/agents-context-router-okf/SKILL.md"
       }
     ],
     "commands": [],
