@@ -156,13 +156,14 @@ class MountRoutingTests(MountFixture):
     def test_topic_hint_stays_in_the_selected_namespace(self):
         self.cfg['mounts']['other'] = {'root': 'modules/other'}
         self.cfg['topics']['other/hidden'] = self.cfg['topics']['guide']
+        self.inner_cfg['topics']['handbook'] = self.inner_cfg['topics']['guide']
         for topics in (self.cfg['topics'], self.inner_cfg['topics']):
             for name in ['check', 'list', '--version', 'CLI', 'client']:
                 topics[name] = topics['guide']
         self.save_configs()
         for name, hint in [('guid', 'guide'), ('kb/guid', 'kb/guide'), ('othe/hidden', None), ('distant', None),
                            ('chek', None), ('lis', None), ('--versio', None), ('kb/chek', 'kb/check'),
-                           ('cli', 'CLI'), ('kb/cli', 'kb/CLI')]:
+                           ('cli', 'CLI'), ('kb/cli', 'kb/CLI'), ('kb/handbok', 'kb/handbook')]:
             with self.subTest(name=name):
                 result = self.cli(name)
                 self.assertEqual((result.returncode, result.stdout), (1, ''))
