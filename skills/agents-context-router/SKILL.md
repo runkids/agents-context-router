@@ -108,7 +108,7 @@ Some text changes buckets. A lesson belongs in its task topic unless an agent wo
    python3 scripts/ai-context.py check --json
    ```
 
-   `check --json` records `strict` and each mount’s `ok`.
+   `check --json` records `strict` and each mount’s `ok`. Use `--diagnose` to verify paths and mount topic counts as JSON without reading pages.
 
    Mount names reserve `name/` against local topic collisions and allow no slash, backslash, whitespace, controls, `.` or `..`. Roots must be strict physical descendants; config/content/checked relative links stay inside their owner after symlinks. Relative roots use the outer root; relative config/docs use the inner root. Contained absolute paths work, without tilde/variable expansion. Inner mounts must be absent or empty. The router reads existing data and neither fetches a module nor executes it.
 

@@ -1386,6 +1386,28 @@ class RouterTests(unittest.TestCase):
                           {'AI_CONTEXT_ROOT': '', 'AI_CONTEXT_CONFIG': ''}]:
             self.assert_commands(overrides, script=self.local_script)
 
+    def test_diagnose_reports_independent_path_choices(self):
+        self.local_script.parent.mkdir()
+        shutil.copyfile(SCRIPT, self.local_script)
+        other = self.other_repo()
+        self.save_config()
+        self.write('wiki/guide.md', 'Alpha')
+        write_fixture(other, 'wiki/guide.md', 'Bravo')
+        log = self.cwd / 'loads'
+        for root in ('', 'other'):
+            for config in ('', 'repo/wiki/ai-context.json'):
+                env = {'AI_CONTEXT_ROOT': root, 'AI_CONTEXT_CONFIG': config, 'AI_CONTEXT_LOG': str(log)}
+                result = self.run_cli('--diagnose', env, self.local_script)
+                self.assertEqual((result.returncode, result.stderr), (0, ''))
+                data = json.loads(result.stdout)
+                selected = other if root else self.root
+                self.assertEqual(data['root'], str(selected))
+                self.assertEqual(data['rootSource'], 'AI_CONTEXT_ROOT' if root else 'script')
+                self.assertEqual(data['config'], str(self.cwd / config if config else selected / 'wiki/ai-context.json'))
+                self.assertEqual(data['configSource'], 'AI_CONTEXT_CONFIG' if config else 'default')
+                self.assertEqual(data['mounts'], [])
+        self.assertFalse(log.exists())
+
     def test_shared_root_and_external_config(self):
         self.assert_commands({'AI_CONTEXT_ROOT': str(self.root)})
         description = 'Read the externally configured guide.'
@@ -1446,6 +1468,8 @@ class RouterTests(unittest.TestCase):
         link = self.link_script(self.cwd / 'bin' / 'ai-context')
         for overrides in [{}, {'AI_CONTEXT_ROOT': ''}, {'AI_CONTEXT_CONFIG': ''}]:
             self.assert_commands(overrides, script=link)
+            data = json.loads(self.run_cli('--diagnose', overrides, link).stdout)
+            self.assertEqual((data['root'], data['rootSource']), (str(self.root), 'symlinkTarget'))
 
     def test_symlink_with_config_only_keeps_link_root(self):
         link = self.link_script(self.cwd / 'bin' / 'ai-context')

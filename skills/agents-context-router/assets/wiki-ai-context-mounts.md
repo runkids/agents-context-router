@@ -4,6 +4,12 @@ Run `python3 scripts/ai-context.py ai-context-mounts` for this page. It holds th
 
 Each root can set `"warnings": {"duplicateKeys": true}` to flag repeated keys in a JSON object during `check`. Loads keep the last value.
 
+## Inspect the selected paths
+
+`python3 scripts/ai-context.py --diagnose` prints JSON without reading pages or logging loads. A local topic named `--diagnose` takes precedence. The canonical paths `root` and `config` can identify your machine. Check before sharing. `rootSource` is `script`, `symlinkTarget` or `AI_CONTEXT_ROOT`. `configSource` is `default` or `AI_CONTEXT_CONFIG`.
+
+`mounts` lists declarations in order, for example `{"mount":"kb","root":"modules/kb","topicCount":0}`. Each root is relative to the outer root or null if unresolved. An unavailable mount has a null count. As with `list --json`, missing roots add notices, while problems set `ok` to false and exit status to 1.
+
 ## Mount an existing contained router
 
 To consume an independent router tree already inside the project, add this optional field to the active outer config:

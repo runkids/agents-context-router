@@ -26,7 +26,7 @@ Use the same environment and script path for `list`, topic commands and CI/hooks
 
 ## Mounted roots (optional)
 
-The `"mounts"` config field adds an existing router tree inside this project, selected as `kb/guide`. Edit a mounted topic in its own root. Before adding or changing a mount, or fixing a mount failure, load the `ai-context-mounts` topic.
+Use `"mounts"` for nested routers (`kb/guide`). Edit each in its own root. Load `ai-context-mounts` for setup, repairs and `--diagnose`.
 
 ## When docs must change
 

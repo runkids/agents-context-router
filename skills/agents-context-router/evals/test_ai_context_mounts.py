@@ -170,6 +170,34 @@ class MountRoutingTests(MountFixture):
             self.assertEqual((result.returncode, result.stdout), (1, ''))
             self.assertIn(f'unknown topic {name!r}; rerun this script with list', result.stderr)
 
+    def test_diagnose_inventory_skips_pages(self):
+        before = self.cli('list', '--json').stdout
+        self.cfg['mounts']['empty'] = {'root': 'empty'}
+        self.write('empty/wiki/ai-context.json', '{"topics":{}}')
+        self.save_configs()
+        self.assertEqual(self.cli('list', '--json').stdout, before)
+        self.cfg['mounts']['missing'] = {'root': 'missing'}
+        self.save_configs()
+        with patch.object(router, 'topic_description', side_effect=AssertionError), \
+                patch.object(router, 'collect_check', side_effect=AssertionError):
+            code, out, err = self.call_main('--diagnose')
+        self.assertEqual((code, err), (0, ''))
+        data = json.loads(out)
+        self.assertTrue(data['ok'])
+        self.assertEqual(data['notices'][0]['mount'], 'missing')
+        self.assertEqual(data['mounts'], [
+            {'mount': 'kb', 'root': 'modules/kb-core', 'topicCount': 1},
+            {'mount': 'empty', 'root': 'empty', 'topicCount': 0},
+            {'mount': 'missing', 'root': 'missing', 'topicCount': None}])
+        self.cfg['mounts'] = {'bad': {}, **self.cfg['mounts']}
+        self.save_configs()
+        result = self.cli('--diagnose')
+        failed = json.loads(result.stdout)
+        self.assertEqual((result.returncode, failed['ok']), (1, False))
+        self.assertEqual(failed['problems'][0]['mount'], 'bad')
+        self.assertEqual(failed['mounts'][0], {'mount': 'bad', 'root': None, 'topicCount': None})
+        self.assertEqual(failed['mounts'][1:], data['mounts'])
+
     def test_paths_and_overrides(self):
         external = self.parent / 'outer.json'
         nested = self.root / 'one/two/three'
@@ -559,6 +587,16 @@ class MountOwnershipRegressionTests(MountFixture):
         self.cfg['mounts']['a']['root'] = 'parent-alias'
         self.save_configs()
         self.assert_failure(self.cli('check'), 'ancestor/descendant overlap')
+
+    def test_diagnose_case_alias_of_outer_root(self):
+        alias = self.parent / 'PROJECT/modules/kb-core'
+        if not alias.exists():
+            self.skipTest('requires a case-insensitive filesystem')
+        self.cfg['mounts']['kb']['root'] = str(alias)
+        self.save_configs()
+        result = self.cli('--diagnose')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['mounts'][0]['root'], 'modules/kb-core')
 
     def test_case_alias_mount_owns_its_tree(self):
         alias = self.root / 'Modules/KB-Core'

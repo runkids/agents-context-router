@@ -25,12 +25,12 @@ class HelpTests(unittest.TestCase):
                 with self.subTest(config=config, flag=flag):
                     result = run_router(SCRIPT, flag, overrides={'AI_CONTEXT_ROOT': str(self.root)})
                     self.assertEqual((result.returncode, result.stderr), (0, ''))
-                    for word in ['list', 'check', '--strict', '--find', '--version', '--dedupe', '--preview']:
+                    for word in ['list', 'check', '--strict', '--diagnose', '--find', '--version', '--dedupe', '--preview']:
                         self.assertIn(word, result.stdout)
 
     def test_topic_with_the_same_name_loads(self):
         write_fixture(self.root, 'wiki/guide.md', 'Guide body.\n')
-        for flag in ['--help', '-h']:
+        for flag in ['--help', '-h', '--diagnose']:
             with self.subTest(flag=flag):
                 write_fixture(self.root, 'wiki/ai-context.json', json.dumps(
                     {'topics': {flag: {'sources': [{'path': 'wiki/guide.md'}]}}}))

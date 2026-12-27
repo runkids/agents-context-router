@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Print only the doc sections a task needs.
 
-usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
+usage: ai-context.py list [--json] | check [--json] [--strict] | --diagnose | --version | --help
        ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
 usage: ai-context.py --find <text>
 Search routed lines for a case-sensitive literal and print the first location
 per topic. An empty result is still a success.
 
-JSON output (schemaVersion 1) has schemaVersion, version, ok, topics, problems.
+--diagnose prints schemaVersion, version, ok, root, rootSource, config, configSource,
+mounts [{mount, root, topicCount}], notices and problems as JSON. Counts are null
+for unavailable mounts.
+
+list and check JSON output (schemaVersion 1) has schemaVersion, version, ok, topics, problems.
 check adds strict, warnings, rootInstructions {path, bytes, cap} and mounts [{mount, root, ok,
 rootInstructions, topics, problems, warnings}]; its topics have name, description, bytes,
 cap and sources [{path, heading?}]. list topics have name and description, plus
@@ -78,18 +82,23 @@ VERSION = '0.8.0'  # x-release-please-version
 
 
 def script_root():
-    """The script's parent's parent, or its symlink target's when that is the only way to a config."""
+    """Select the root and identify the override, script or symlink target that supplied it."""
+    if os.environ.get('AI_CONTEXT_ROOT'):
+        return os.environ['AI_CONTEXT_ROOT'], 'AI_CONTEXT_ROOT'
     path = os.path.abspath(__file__)
     root = os.path.dirname(os.path.dirname(path))
     if (os.path.islink(path) and not os.environ.get('AI_CONTEXT_CONFIG')
             and os.path.basename(os.path.dirname(path)).lower() != 'scripts'
             and not os.path.exists(os.path.join(root, 'wiki', 'ai-context.json'))):
-        root = os.path.dirname(os.path.dirname(os.path.realpath(path)))
-    return root
+        return os.path.dirname(os.path.dirname(os.path.realpath(path))), 'symlinkTarget'
+    return root, 'script'
 
 
-ROOT = os.path.realpath(os.environ.get('AI_CONTEXT_ROOT') or script_root())
-CFG_PATH = os.path.realpath(os.environ.get('AI_CONTEXT_CONFIG') or os.path.join(ROOT, 'wiki', 'ai-context.json'))
+ROOT, ROOT_SOURCE = script_root()
+ROOT = os.path.realpath(ROOT)
+CONFIG_OVERRIDE = os.environ.get('AI_CONTEXT_CONFIG')
+CFG_PATH = os.path.realpath(CONFIG_OVERRIDE or os.path.join(ROOT, 'wiki', 'ai-context.json'))
+CONFIG_SOURCE = 'AI_CONTEXT_CONFIG' if CONFIG_OVERRIDE else 'default'
 HEAD = re.compile(r'^ {0,3}(#{1,6})([ \t].*)?$')
 LINK_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 BLOCK_HTML = re.compile(r'^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|/?>|$)', re.I)
@@ -1817,11 +1826,15 @@ def show_check(result, summary=True, strict=False):
     return int(check_failed(result, strict))
 
 
+def mount_origin(entry):
+    return owner_relative(entry.root, ROOT).replace(os.sep, '/') if entry.root is not None else None
+
+
 def check_results(cfg, entries, detail, duplicates):
     excluded = [entry.root for entry in entries if entry.root is not None]
     yield collect_check(cfg, excluded_roots=excluded, detail=detail, duplicates=duplicates)
     for entry in entries:
-        origin = os.path.relpath(entry.root, ROOT).replace(os.sep, '/') if entry.root is not None else None
+        origin = mount_origin(entry)
         try:
             duplicates = []
             mounted = load_mount(entry, duplicates)
@@ -1890,16 +1903,25 @@ def list_items(cfg, entries, namespaces):
     for name, topic in cfg['topics'].items():
         if name.split('/', 1)[0] not in namespaces or '/' not in name:
             yield 'topics', {'name': name, 'description': topic_description(topic, ROOT)}
+    yield from mount_items(entries)
+
+
+def mount_items(entries, diagnose=False):
     for entry in entries:
+        mounted = None
         try:
             mounted = load_mount(entry)
         except MissingMount as error:
             yield 'notices', {'mount': entry.name, 'message': str(error)}
-            continue
         except (OSError, ValueError) as error:
             yield 'problems', {'kind': 'mount', 'mount': entry.name, 'message': str(error)}
+        origin = mount_origin(entry)
+        if diagnose:
+            yield 'mounts', {'mount': entry.name, 'root': origin,
+                             'topicCount': len(mounted['topics']) if mounted is not None else None}
             continue
-        origin = os.path.relpath(entry.root, ROOT).replace(os.sep, '/')
+        if mounted is None:
+            continue
         for name, topic in mounted['topics'].items():
             yield 'topics', {'name': entry.name + '/' + name,
                              'description': topic_description(topic, entry.root),
@@ -1927,6 +1949,7 @@ Print only the doc sections a task needs.
 commands:
   list [--json]              list topics and descriptions (the default)
   check [--json] [--strict]  check topics, links, budgets and orphans; --strict also fails on warnings
+  --diagnose                 show selected paths and mount topic counts as JSON
   --find <text>              print the first routed line per topic that contains the text
   --version                  print the version of this copy
   -h, --help                 print this help
@@ -1977,9 +2000,17 @@ def main(argv):
             print('--find requires one nonempty query', file=sys.stderr)
             return 1
         return find_topics(args[1], cfg, entries)
-    if args == ['list']:
-        sections = {'topics': [], 'notices': [], 'problems': []}
-        for section, item in list_items(cfg, entries, namespaces):
+    diagnose = args == ['--diagnose'] and '--diagnose' not in cfg['topics']
+    if args == ['list'] or diagnose:
+        if diagnose:
+            as_json = True
+            sections = dict(root=ROOT, rootSource=ROOT_SOURCE, config=CFG_PATH, configSource=CONFIG_SOURCE,
+                            mounts=[], notices=[], problems=[])
+            items = mount_items(entries, diagnose=True)
+        else:
+            sections = {'topics': [], 'notices': [], 'problems': []}
+            items = list_items(cfg, entries, namespaces)
+        for section, item in items:
             sections[section].append(item)
             if not as_json:
                 if section == 'topics':
