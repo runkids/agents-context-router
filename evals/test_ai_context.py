@@ -50,6 +50,12 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result.stderr, '')
         return result.stdout
 
+    @unittest.skipIf(os.name == 'nt', 'Windows forbids newlines in filenames')
+    def test_unrouted_page_stays_on_one_failure_line(self):
+        self.write('wiki/a\nb\u2028c.md', '# Unrouted')
+        output = self.check(1)
+        self.assertIn(r'FAIL wiki/a\x0ab\u2028c.md: wiki page no topic loads', output.splitlines())
+
     def test_kernel_counts_crlf_bytes_but_topic_counts_rendered_text(self):
         kernel = b'`guide`\r\n' + b'x' * 7986 + b'\r\n' * 100
         (self.root / 'AGENTS.md').write_bytes(kernel)

@@ -123,8 +123,9 @@ def validate_check(cfg):
 
 def diagnostic(value):
     """Keep a diagnostic on one line without changing ordinary Unicode."""
+    text = str(value).replace('\u2028', r'\u2028').replace('\u2029', r'\u2029')
     return ''.join(f'\\x{ord(c):02x}' if unicodedata.category(c) == 'Cc' else c
-                   for c in str(value)).encode('utf-8', 'backslashreplace').decode('utf-8')
+                   for c in text).encode('utf-8', 'backslashreplace').decode('utf-8')
 
 
 def resolve(name):
@@ -203,7 +204,7 @@ def page_description(lines):
 def topic_description(topic):
     try:
         if 'description' in topic:
-            return topic['description']
+            return diagnostic(topic['description'])
         return page_description(read_text(topic['sources'][0]['path']).split('\n'))
     except (OSError, ValueError, RuntimeError, TypeError, LookupError, AttributeError):
         return ''
