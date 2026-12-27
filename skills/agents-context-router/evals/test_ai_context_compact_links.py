@@ -98,6 +98,16 @@ class CompactPathLinksTests(unittest.TestCase):
             with self.subTest(opening=opening, command='guide'):
                 self.assertOut(self.guide(text), hidden + '`docs/run.md`\n')
 
+    def test_quoted_fence_in_a_footnote_hides_links_from_check_and_compaction(self):
+        self.configure()
+        hidden = 'Hi[^m]\n\n[^m]: > ```text\n    > [docs/lost7.md](../docs/lost7.md)\n    > ```\n'
+        text = hidden + '\n[docs/run.md](../docs/run.md)\n'
+        with self.subTest(command='check'):
+            result = self.guide(text, 'check', '--strict')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with self.subTest(command='guide'):
+            self.assertOut(self.guide(text), hidden + '\n`docs/run.md`\n')
+
     def test_container_prefixes_preserve_token_offsets(self):
         self.configure()
         # The tab line comes first so its width must carry into the lines after it.

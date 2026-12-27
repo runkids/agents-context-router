@@ -389,10 +389,18 @@ class LinkCheckTests(unittest.TestCase):
     def test_footnotes_keep_body_links_and_following_definitions(self):
         self.assertEqual(self.problems('Wait.[^when]\n\n[^when]: TBD'), [])
         self.assertEqual(list(router.link_destinations([
-            '[^note]: TBD', '[id]: missing.md', '', '[More][id]'])), [(2, 'missing.md')])
+            '[^note]: TBD', '', '[id]: missing.md', '', '[More][id]'])), [(3, 'missing.md')])
         self.assertEqual(list(router.link_destinations([
             '[^note]: [More](lost.md)', '', '[^two words]: other.md', '', '[^two words]'])),
             [(1, 'lost.md'), (3, 'other.md')])
+
+    def test_outdented_line_can_finish_a_footnote_link(self):
+        lines = ['Hi[^n]', '', '[^n]: here [go', 'now](lost6.md)']
+        self.assertEqual(list(router.link_destinations(lines)), [(3, 'lost6.md')])
+
+    def test_definition_cannot_interrupt_a_footnote_paragraph(self):
+        lines = ['Hi[^z]', '', '[^z]: TBD', '[id]: lost8.md', '', '[id]']
+        self.assertEqual(list(router.link_destinations(lines)), [])
 
     def test_footnote_continuations_keep_paragraphs_but_skip_code(self):
         lines = ['Wait.[^n]', '', '[^n]: Details', '    [Next](first.md)', '',

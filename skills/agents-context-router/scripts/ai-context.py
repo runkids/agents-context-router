@@ -91,6 +91,7 @@ def script_root():
 ROOT = os.path.realpath(os.environ.get('AI_CONTEXT_ROOT') or script_root())
 CFG_PATH = os.path.realpath(os.environ.get('AI_CONTEXT_CONFIG') or os.path.join(ROOT, 'wiki', 'ai-context.json'))
 HEAD = re.compile(r'^ {0,3}(#{1,6})([ \t].*)?$')
+QUOTE_PREFIX = re.compile(r'(?: {0,3}>[ \t]?)*')
 LINK_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 BLOCK_HTML = re.compile(r'^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|/?>|$)', re.I)
 THEMATIC = re.compile(r' {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})')
@@ -1013,8 +1014,7 @@ def definition_candidate(lines, index, content, depth, list_indent):
     def following():
         for following_index in range(index + 1, len(lines)):
             line = container_prefix(lines[following_index], list_indent)[0]
-            quote = re.match(r'^(?: {0,3}>[ \t]?)+', line)
-            end = quote.end() if quote else 0
+            end = QUOTE_PREFIX.match(line).end()
             text = line[end:]
             if line[:end].count('>') != depth or not text.strip():
                 return
@@ -1087,7 +1087,7 @@ def leading_quote(line, list_indent, open_lists=None):
         # Try the deepest split first: k outer quotes, then a list's spaces, then another '>'.
         for depth in range(len(ends) - 1, 0, -1):
             space = re.match(r'[ \t]+(?=>)', line[ends[depth]:])
-            inside = [width for width, quote_at, _ in open_lists if quote_at == depth]
+            inside = [width for width, quote_at in open_lists if quote_at == depth]
             if space and inside and indent_prefix(space.group())[1] >= inside[-1]:
                 quotes = [line[ends[i]:ends[i + 1]] for i in range(depth)]
                 return ends[depth], quotes, inside[-1]
@@ -1102,7 +1102,7 @@ def container_prefix(line, list_indent, open_lists=None):
     """Put quote markers before list prefixes while retaining source offsets.
 
     Also return, per list marker, how many quote markers precede it and its content indent,
-    and the length of the quote prefix. open_lists, as (indent, quote depth, footnote) triples, lets
+    and the length of the quote prefix. open_lists, as (indent, quote depth) pairs, lets
     leading quotes use the list opened inside them; list_indent is the list ahead of them.
     """
     pos, quotes, inner = leading_quote(line, list_indent, open_lists)
@@ -1199,7 +1199,7 @@ def markdown_text(lines, found=None):
     consumed, owner = 0, (0, 0)
     fence, raw = None, None
     paragraph, quote_depth = False, 0
-    lists = []  # (content indent, opening quote depth, is footnote), innermost last.
+    lists = []  # (content indent, opening quote depth), innermost last.
     for line_index, ln in enumerate(lines):
         if line_index < consumed:
             result.append(blank(ln))
@@ -1215,19 +1215,18 @@ def markdown_text(lines, found=None):
                 result.append(ln)
                 continue
         column = indent_prefix(ln)[1]
-        if re.match(r'[ \t]*>', ln) and any(not quote_at and width > column for width, quote_at, _ in lists):
+        if re.match(r'[ \t]*>', ln) and any(not quote_at and width > column for width, quote_at in lists):
             # A quote marker left of an outer list item closes that item and everything inside it.
-            lists = [(width, quote_at, note) for width, quote_at, note in lists if not quote_at and width <= column]
+            lists = [(width, quote_at) for width, quote_at in lists if not quote_at and width <= column]
             if owner[1] > column:
                 fence, raw = None, None
             if quote_depth:  # The quote inside the closed item ends; this line starts another.
                 paragraph, quote_depth = False, 0
-        outer = [width for width, quote_at, _ in lists if not quote_at]  # Only these sit ahead of the quote markers.
+        outer = [width for width, quote_at in lists if not quote_at]  # Only these sit ahead of the quote markers.
         source = ln
         ln, nested, markers, quote_end = container_prefix(ln, outer[-1] if outer else 0, lists)
-        quote = re.match(r'^(?: {0,3}>[ \t]?)+', ln)
         # The regex would read a moved list indent as the optional space after a bare '>'.
-        prefix = quote_end if nested else quote.end() if quote else 0
+        prefix = quote_end if nested else QUOTE_PREFIX.match(ln).end()
         depth = ln[:prefix].count('>')
         if fence or raw is not None:
             block = ln if owner[0] else source  # A '>' inside a code block outside quotes is literal.
@@ -1250,24 +1249,21 @@ def markdown_text(lines, found=None):
         if reopened and not (fence or raw is not None):
             paragraph, quote_depth = False, markers[0][0]  # The new item's quote is a new quote.
         lazy = None
-        if lists and paragraph and content.strip() and any(
-                note and (depth < quote_at or indentation < width) for width, quote_at, note in lists):
-            paragraph = False  # An outdented definition cannot lazily continue a footnote.
         if paragraph and depth < quote_depth and content.strip():
             # A lazy line keeps the quote open but sits outside the lists opened inside it.
             lazy = lists
-            lists = [(width, quote_at, note) for width, quote_at, note in lists if quote_at <= depth]
+            lists = [(width, quote_at) for width, quote_at in lists if quote_at <= depth]
         elif depth != quote_depth:
             if not nested:
                 # Leaving a quote keeps the items around it; entering one closes the items it interrupts.
                 keep = depth if depth < quote_depth else quote_depth - 1
-                lists = [(width, quote_at, note) for width, quote_at, note in lists if quote_at <= keep]
+                lists = [(width, quote_at) for width, quote_at in lists if quote_at <= keep]
             paragraph, quote_depth = False, depth
         sibling = indentation < open_indent(lists) or lazy is not None
         if sibling and content.strip():
             if lazy is None and paragraph:
                 lazy = lists  # Restored if the line continues the paragraph.
-            lists = [(width, quote_at, note) for width, quote_at, note in lists if width <= indentation]
+            lists = [(width, quote_at) for width, quote_at in lists if width <= indentation]
         list_indent = open_indent(lists)
         if list_indent:
             characters, columns = indent_prefix(content, list_indent)
@@ -1290,7 +1286,11 @@ def markdown_text(lines, found=None):
                 list_indent += 4
                 base_column = list_indent
                 new_item = False
-                lists.append((list_indent, depth, True))
+                lists.append((list_indent, depth))
+                quote = QUOTE_PREFIX.match(content, end)
+                end = quote.end()
+                depth += quote[0].count('>')
+                quote_depth = depth
             else:
                 marker = None if thematic else LIST_MARKER.match(content)
                 if not marker or (paragraph and not sibling and not list_interrupts(content, marker)):
@@ -1300,7 +1300,7 @@ def markdown_text(lines, found=None):
                 if not quote_at:  # Reordering moves a quote's padding after an enclosing marker.
                     list_indent = width
                 new_item = quote_at == depth
-                lists.append((list_indent, quote_at, False))
+                lists.append((list_indent, quote_at))
             prefix += end
             content = ln[prefix:]
             paragraph = False
