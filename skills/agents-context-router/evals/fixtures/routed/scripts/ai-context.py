@@ -4,10 +4,10 @@
 usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
        ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
-usage: ai-context.py --find [--json] [--best-effort] [--nfc] [--bytes] <text>
+usage: ai-context.py --find [--json] [--best-effort] [--nfc] [--bytes] [--count] <text>
 Search routed lines for a case-sensitive literal and print the first location
 per topic. The final argument is the literal query. A complete miss succeeds.
---find --json returns matches [{topic, path, line, heading?}] instead of topics.
+--find --json returns matches [{topic, path, line, heading?, count?, bytes?}] instead of topics.
 With --best-effort, skipped topics or mounts give problems, ok=false and status 1.
 
 JSON output (schemaVersion 1) has schemaVersion, version, ok, topics, problems.
@@ -1825,15 +1825,17 @@ def output_bytes(output):
     return len(output.replace('\n', os.linesep).encode('utf-8'))
 
 
-def first_match(query, topic, root, scope, strip_default, nfc=False):
+def first_match(query, topic, root, scope, strip_default, nfc=False, count=False):
     """Keep one location, but validate every source even after a hit."""
     match = None
+    locations = set() if count else None
     for src in topic['sources']:
         start, lines, found = select_section(src, root, scope, strip_default)
-        if match is not None:
+        if match is not None and not count:
             continue
         candidates = (unicodedata.normalize('NFC', line) for line in lines) if nfc else lines
-        index = next((i for i, line in enumerate(candidates) if query in line), None)
+        indices = (i for i, line in enumerate(candidates) if query in line)
+        index = next(indices, None)
         if index is None:
             continue
         name = src['path'].replace('\\', '/')
@@ -1842,6 +1844,11 @@ def first_match(query, topic, root, scope, strip_default, nfc=False):
         if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
             path = source_path(src, root, scope)
         where = owner_relative(path, ROOT).replace(os.sep, '/')
+        if count:
+            locations.add((where, start + index + 1))
+            locations.update((where, start + i + 1) for i in indices)
+            if match is not None:
+                continue
         match = {'path': where, 'line': start + index + 1}
         # Only an unsliced page can still have a frontmatter envelope.
         if found is None:
@@ -1852,6 +1859,8 @@ def first_match(query, topic, root, scope, strip_default, nfc=False):
                 break
             if i >= start:
                 match['heading'] = text
+    if count and match is not None:
+        match['count'] = len(locations)
     return match
 
 
@@ -1879,7 +1888,8 @@ def find_topics(query, cfg, entries, options):
             try:
                 if entry is None:
                     validate_topic_shape(owner, name)
-                match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False), nfc=nfc)
+                match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False),
+                                    nfc=nfc, count='--count' in options)
                 if match is not None:
                     if '--bytes' in options:
                         body = render(owner, name, root=None if entry is None else root,
@@ -1899,8 +1909,9 @@ def find_topics(query, cfg, entries, options):
             fields = [match['topic'], f"{match['path']}:{match['line']}"]
             if 'heading' in match:
                 fields.append(match['heading'])
-            if 'bytes' in match:
-                fields.append(f"bytes={match['bytes']}")
+            for key in ('count', 'bytes'):
+                if key in match:
+                    fields.append(f'{key}={match[key]}')
             print('  '.join(map(diagnostic, fields)))
     return int(bool(problems))
 
@@ -1955,6 +1966,7 @@ options for --find (in any order before the final nonempty literal query):
   --best-effort              skip failed topics or mounts, report errors on stderr and exit 1 if any fail
   --nfc                      compare query and routed lines in Unicode NFC, matching case
   --bytes                    show UTF-8 bytes for loading each matching topic alone
+  --count                    count distinct matching source lines per topic and keep the first location
 
 options for loading topics:
   --dedupe                   print a source shared by several topics only once
@@ -1998,7 +2010,7 @@ def main(argv):
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
     if args[0] == '--find' and '--find' not in cfg['topics']:
         options = set(args[1:-1])
-        if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort', '--nfc', '--bytes'}:
+        if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort', '--nfc', '--bytes', '--count'}:
             print('--find requires one nonempty query', file=sys.stderr)
             return 1
         return find_topics(args[-1], cfg, entries, options)

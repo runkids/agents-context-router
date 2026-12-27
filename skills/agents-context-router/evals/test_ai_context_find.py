@@ -191,3 +191,21 @@ class FindTests(mounts.MountFixture):
             self.assertEqual(self.call_main('--find', 'Guide')[0], 0)
             self.assertEqual(self.call_main('--find', '--bytes', 'absent')[0], 0)
             render.assert_not_called()
+
+    def test_count_distinct_selected_lines_and_keep_first_hit(self):
+        self.write('wiki/guide.md', '# Summary\nE_RATE E_RATE Café\n# Recovery\nE_RATE: Retry. Cafe\u0301\n'
+                   '# Archive\nE_RATE Café\n')
+        self.cfg['topics']['guide']['sources'] = [
+            {'path': 'wiki/guide.md', 'heading': heading} for heading in ('Summary', 'Recovery', 'Summary')]
+        self.save_configs()
+        first = 'guide  wiki/guide.md:2  Summary'
+        self.assertEqual(self.cli('--find', 'E_RATE').stdout, first + '\n')
+        self.assertEqual(self.cli('--find', '--count', 'E_RATE').stdout, first + '  count=2\n')
+        size = json.loads(self.cli('--preview', '--json', 'guide').stdout)['bytes']
+        self.assertEqual(self.cli('--find', '--bytes', '--count', 'E_RATE').stdout,
+                         f'{first}  count=2  bytes={size}\n')
+        for query in ('Café', 'Cafe\u0301'):
+            result = self.cli('--find', '--count', '--json', '--bytes', '--nfc', '--best-effort', query)
+            self.assertEqual((result.returncode, result.stderr), (0, ''))
+            self.assertEqual(json.loads(result.stdout)['matches'], [
+                dict(topic='guide', path='wiki/guide.md', line=2, heading='Summary', count=2, bytes=size)])

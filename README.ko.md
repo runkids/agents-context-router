@@ -187,10 +187,11 @@ python3 scripts/ai-context.py check --json
 
 오류 코드나 기호만 알고 있다면 `--find E_CAPTCHA`로 라우팅된 줄에서 대소문자를 구분해 문자열을 그대로 검색하세요. 일치하는 topic마다 처음 일치한 위치와 가장 가까운 제목을 `debugging  wiki/debugging.md:16  Failure codes`처럼 목록 순서대로 한 번씩 표시합니다. 본문은 따로 불러오세요. 일치 항목이 없으면 출력 없이 상태 0으로 종료합니다. 기본적으로 topic 설정이 잘못되었거나 소스나 마운트를 읽을 수 없으면 부분 결과 없이 상태 1로 종료합니다. `--find --best-effort E_CAPTCHA`를 사용하면 나머지 검색 결과를 표시하고 건너뛴 topic이나 마운트와 그 이유를 stderr에 출력합니다. 검색이 불완전하면 일치 항목이 없어도 상태 1로 종료합니다.
 
-검색 옵션은 원하는 순서로 조합하고 마지막에 비어 있지 않은 검색어를 지정하세요. `--find --json E_CAPTCHA`는 `schemaVersion`, `version`, `ok`, `matches`, `problems`를 반환합니다. 각 일치 항목에는 `topic`, `path`, 1부터 시작하는 `line`, 제목이 있을 경우 `heading`이 별도 필드로 들어갑니다. 검색을 완료했지만 일치 항목이 없으면 `ok=true`, `matches=[]`입니다. `--best-effort`로 검색이 불완전하면 `ok=false`이며 `problems`에 실패 내역이 담깁니다. `--find --json`만 지정하면 문자열 `--json`을 검색합니다.
+검색 옵션은 원하는 순서로 조합하고 마지막에 비어 있지 않은 검색어를 지정하세요. `--find --json E_CAPTCHA`는 `schemaVersion`, `version`, `ok`, `matches`, `problems`를 반환합니다. 각 일치 항목에는 `topic`, `path`, 1부터 시작하는 `line`, 제목이 있을 경우 `heading`이 별도 필드로 들어갑니다. 검색을 완료했지만 일치 항목이 없으면 `ok=true`, `matches=[]`입니다. `--best-effort`로 검색이 불완전하면 `ok=false`이며 `problems`에 실패 내역이 담깁니다. `--find --json`만 지정하면 문자열 `--json`을 검색합니다. 각 문제에는 `kind`, `message`와 함께 `mount` 또는 전체 이름인 `topic`이 들어갑니다. 요청한 경우 각 일치 항목의 `count`와 `bytes`는 정수입니다.
 
 - `--nfc`를 사용하면 `Café`의 조합형과 분해형을 모두 찾습니다. 대소문자는 계속 구분하며 출력에는 원문을 유지합니다.
 - `--bytes`는 일치한 각 topic을 단독으로 불러올 때의 UTF-8 바이트 수를 `bytes=84`처럼 표시합니다. 각 topic에 따로 `--preview --json`을 실행한 값과 같습니다.
+- `--count`는 topic마다 일치한 줄 수를 세고 처음 일치한 위치를 표시합니다. 한 줄에서 여러 번 일치하거나 섹션이 겹쳐도 같은 줄은 한 번만 셉니다. `--count --bytes`를 함께 사용하면 `guide  wiki/a.md:2  Fix  count=2  bytes=84`처럼 표시합니다.
 
 `list --json`과 `check --json`은 JSON 객체 하나를 출력하며 `schemaVersion`(현재 1), `version`, `ok`, `topics`, `problems`를 담습니다. 바깥 루트나 어느 마운트에든 문제가 하나라도 있으면(`--strict`에서는 경고도) `ok`는 false입니다. `check`에서 각 마운트의 문제는 최상위 `problems`가 아니라 해당 `mounts` 항목에 들어갑니다. 모르는 schema version은 거부하세요. 필드가 추가될 때는 version 1이 유지되고, 호환되지 않는 변경이 있으면 번호가 올라갑니다. 설정을 불러오거나 검증할 수 없으면 JSON을 출력하지 않고, 메시지는 stderr로 나가며 종료 상태는 1입니다.
 

@@ -11,7 +11,7 @@ Run `python3 scripts/ai-context.py ai-context` for this standalone manual. `--ve
 
 `AGENTS.md` and `wiki/README.md` mirror local topics. Use `list` for the combined catalog. Mounted roots keep their own config, instructions and index.
 
-`python3 scripts/ai-context.py --find <text>` searches routed lines literally, matching case. It shows each topic's first hit in catalog order with outer-relative path, original line and nearest heading if any. Load topics separately. A miss prints nothing (status 0). An unreadable source or mount prints only an error on stderr (status 1). A local topic named `--find` takes precedence.
+`python3 scripts/ai-context.py --find [--json] [--nfc] [--count] [--bytes] [--best-effort] <text>` searches routed lines literally (case-sensitive). It lists each topic's first hit in catalog order (outer-relative path, original line, nearest heading if any). Load separately. A local `--find` topic wins. Text misses are silent (0). Errors on stderr (1) hide hits unless `--best-effort`.
 
 ## Shared installation (optional)
 
