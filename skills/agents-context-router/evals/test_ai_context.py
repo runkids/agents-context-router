@@ -1482,11 +1482,14 @@ class RouterTests(unittest.TestCase):
                 link.unlink()
 
     def test_missing_selected_config(self):
-        missing = self.cwd / 'missing.json'
-        result = self.run_cli('list', {'AI_CONTEXT_CONFIG': str(missing)})
-        self.assertNotEqual(result.returncode, 0)
-        for text in [str(missing), 'AI_CONTEXT_ROOT', 'AI_CONTEXT_CONFIG']:
-            self.assertIn(text, result.stderr)
+        missing = self.cwd / 'missing\nconfig.json'
+        for command in ('list', 'check'):
+            with self.subTest(command=command):
+                result = self.run_cli(command, {'AI_CONTEXT_CONFIG': str(missing)})
+                self.assertEqual((result.returncode, result.stdout), (1, ''))
+                self.assertEqual(len(result.stderr.splitlines()), 1)
+                for text in [str(self.cwd / r'missing\x0aconfig.json'), 'AI_CONTEXT_ROOT', 'AI_CONTEXT_CONFIG']:
+                    self.assertIn(text, result.stderr)
 
     def test_plain_keys_match_exact_paths_and_globs_regardless_of_existence(self):
         cases = [

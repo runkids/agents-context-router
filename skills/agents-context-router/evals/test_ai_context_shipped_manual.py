@@ -51,14 +51,6 @@ class ShippedManualTests(unittest.TestCase):
             with self.subTest(topic=topic['name']):
                 self.assertLessEqual(topic['bytes'], topic['cap'] - 1024)
 
-    def test_only_paths_are_reported(self):
-        write_fixture(self.root, 'AGENTS.md', '`ai-context` `ai-context-mounts` `.md` `$REPO/docs/run.md` '
-                                              '`docs/$NAME.md` `docs/gone.md`\n')
-        self.config['warnings'] = {'backtickedPaths': True}
-        warnings = json.loads(self.check('--json').stdout)['warnings']
-        self.assertEqual([item['message'] for item in warnings],
-                         ["AGENTS.md:1: backticked path 'docs/gone.md' does not exist"])
-
 
 if __name__ == '__main__':
     unittest.main()

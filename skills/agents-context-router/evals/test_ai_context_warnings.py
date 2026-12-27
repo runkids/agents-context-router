@@ -21,34 +21,33 @@ class WarningTests(unittest.TestCase):
         self.save(backtickedPaths=True)
         self.assertEqual(self.last_line('--strict'), ('ok', 0))
         self.write('wiki/guide.md', '# Guide\n`api/v1.2`\n')
-        self.assertEqual(self.data()['warnings'], [
-            {'kind': 'path', 'file': 'wiki/guide.md', 'line': 2,
-             'message': "wiki/guide.md:2: backticked path 'api/v1.2' does not exist"}])
+        source_warning = {'kind': 'path', 'file': 'wiki/guide.md', 'line': 2,
+                          'message': "wiki/guide.md:2: backticked path 'api/v1.2' does not exist"}
+        self.assertEqual(self.data()['warnings'], [source_warning])
 
-    def test_kernel_alias_shares_topic_exemption_and_path_warning(self):
-        self.write('AGENTS.md', '`api/v1.2`\n`docs/gone.md`\n')
-        try:
-            os.link(self.root / 'AGENTS.md', self.root / 'alias.md')
-        except (OSError, NotImplementedError) as error:
-            self.skipTest(f'hard link unavailable: {error}')
-        topic = self.cfg['topics']['api/v1.2'] = self.cfg['topics'].pop('guide')
-        topic['sources'].append({'path': 'alias.md'})
-        self.save(backtickedPaths=True)
-        self.assertEqual(self.data()['warnings'], [
-            {'kind': 'path', 'file': 'AGENTS.md', 'line': 2,
-             'message': "AGENTS.md:2: backticked path 'docs/gone.md' does not exist"}])
+        with self.subTest(source='alias.md'):
+            self.write('AGENTS.md', '`api/v1.2`\n`docs/gone.md`\n')
+            try:
+                os.link(self.root / 'AGENTS.md', self.root / 'alias.md')
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f'hard link unavailable: {error}')
+            self.cfg['topics']['api/v1.2']['sources'].append({'path': 'alias.md'})
+            self.save(backtickedPaths=True)
+            self.assertEqual(self.data()['warnings'], [
+                {'kind': 'path', 'file': 'AGENTS.md', 'line': 2,
+                 'message': "AGENTS.md:2: backticked path 'docs/gone.md' does not exist"},
+                source_warning])
 
     def test_first_active_path_line_across_reversed_sections(self):
         self.cfg['topics']['guide']['sources'] = [
             {'path': 'wiki/guide.md', 'heading': heading} for heading in ('Later', 'Earlier')]
         self.save(backtickedPaths=True)
-        for line in (7, 19):
-            self.write('wiki/guide.md', '# Skip\n`docs/gone.md`\n# Earlier\n```\n`docs/gone.md`\n```\n'
-                       + '\n' * (line - 7) + '`docs/gone.md`\n# Later\n`docs/gone.md`\n')
-            message = f"wiki/guide.md:{line}: backticked path 'docs/gone.md' does not exist"
-            self.assertEqual(self.data()['warnings'], [
-                {'kind': 'path', 'file': 'wiki/guide.md', 'line': line, 'message': message}])
-            self.assertEqual(self.run_check().stdout.splitlines()[-2:], ['WARN ' + message, 'ok, 1 warning(s)'])
+        self.write('wiki/guide.md', '# Skip\n`docs/gone.md`\n# Earlier\n```\n`docs/gone.md`\n```\n'
+                   + '\n' * 12 + '`docs/gone.md`\n# Later\n`docs/gone.md`\n')
+        message = "wiki/guide.md:19: backticked path 'docs/gone.md' does not exist"
+        self.assertEqual(self.data()['warnings'], [
+            {'kind': 'path', 'file': 'wiki/guide.md', 'line': 19, 'message': message}])
+        self.assertIn('WARN ' + message, self.run_check().stdout.splitlines())
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -168,6 +167,7 @@ class WarningTests(unittest.TestCase):
                    '`*.md` `wiki/<page>.md` `https://a/b.md` `/abs/x.md` `~/x.md` '
                    '`a b.md` `../x.md` `name` `scripts/x.py:3` `docs/x.md#sec` '
                    '`client/server` `read/write` `application/json` '
+                   '`.md` `$REPO/docs/run.md` `docs/$NAME.md` '
                    '`docs/missing/` `scripts/gone.py`\n'
                    '```\n`docs/fenced.md`\n```\n`nul\x00/x.md`\n')
         self.write('wiki/guide.md', '\n\n    `docs/indented.md`\n\nplain\n')

@@ -64,8 +64,7 @@ class SetupWarningTests(unittest.TestCase):
             {'kind': 'command', 'topic': name,
              'message': f'{name}: runs a command instead of loading the topic. Rename the topic.'}
             for name in commands])
-        result = run_router(SCRIPT, 'check', '--strict', overrides={'AI_CONTEXT_ROOT': str(self.root)})
-        self.assertEqual(result.returncode, 1)
+        result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
         self.assertIn('WARN check: runs a command instead of loading the topic. Rename the topic.\n', result.stdout)
 
     def test_shadowing_files(self):

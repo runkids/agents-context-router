@@ -14,9 +14,12 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 
 
 class JsonTests(unittest.TestCase):
-    def listings(self, row):
+    def write_listings(self, row):
         for path in ('AGENTS.md', 'wiki/README.md'):
             self.write(path, row + '\n')
+
+    def listings(self, row):
+        self.write_listings(row)
         return run_router(self.script, 'check', '--strict')
 
     def test_only_active_exact_listings_count(self):
@@ -29,12 +32,10 @@ class JsonTests(unittest.TestCase):
                     'old <!-- `guide` --> row', '<!--\n`guide`\n-->', '<!-- old --> <!-- removed:\n`guide`\n-->',
                     '```\n`guide`\n```', '| guide |', '| `guide ` |', '`gui<!-- -->de`'] + visible:
             with self.subTest(row=row):
-                result = self.listings(row)
-                listed = row in visible
-                self.assertEqual(result.returncode, 0 if listed else 1)
-                self.assertEqual(result.stdout.splitlines()[2:-1], [] if listed else [
-                    'FAIL guide: not listed in AGENTS.md (agents will not know it exists). Add `guide` in backticks.',
-                    'WARN guide: not listed in wiki/README.md. Add `guide` in backticks.'])
+                self.write_listings(row)
+                data = json.loads(run_router(self.script, 'check', '--json').stdout)
+                for field in ('problems', 'warnings'):
+                    self.assertEqual([item['topic'] for item in data[field]], [] if row in visible else ['guide'])
 
     def test_listing_repairs_round_trip(self):
         self.cfg['warnings'] = {'routerTopics': True}
@@ -50,11 +51,9 @@ class JsonTests(unittest.TestCase):
                 result = self.listings('Use ' + spelling if name else f'| {spelling} |')
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_one_span_lists_one_key(self):
-        self.cfg['warnings'] = {'routerTopics': True}
-        self.cfg['topics'] = dict.fromkeys(('guide', '`guide`', ''), self.cfg['topics']['guide'])
+        self.cfg['topics'] = dict.fromkeys(('guide', '`guide`', ''), topic)
         self.save()
-        self.listings('`` `guide` ``')
+        self.write_listings('`` `guide` ``')
         data = self.run_json('check')
         for field in ('problems', 'warnings'):
             self.assertEqual([item['topic'] for item in data[field]], ['guide', ''])
@@ -73,14 +72,6 @@ class JsonTests(unittest.TestCase):
             self.assertEqual(data[field][0]['topic'], name)
         self.assertEqual(self.listings(f'`{name}`').returncode, 0)
 
-    def test_missing_config_stays_on_one_line(self):
-        for command in ('list', 'check'):
-            result = run_router(self.script, command, overrides={
-                'AI_CONTEXT_CONFIG': str(self.root / 'missing\nconfig')})
-            self.assertEqual((result.returncode, result.stdout), (1, ''))
-            self.assertEqual(len(result.stderr.splitlines()), 1)
-            self.assertIn(r'missing\x0aconfig', result.stderr)
-
     def test_list_distinguishes_exact_names_before_padding(self):
         names = ['guide', 'guide ', "'guide '", ' guide', 'a\nb', r'a\nb', 'a"b']
         self.write('wiki/guide.md', '# Start\nDeploy\n# Undo\nRollback\n')
@@ -95,8 +86,8 @@ class JsonTests(unittest.TestCase):
         budgets = run_router(self.script, 'check').stdout.splitlines()[1:1 + len(names)]
         self.assertEqual([row[:18] for row in budgets], [f'{label:18}' for label in labels])
         self.assertEqual([t['name'] for t in self.run_json('list')['topics']], names)
-        self.assertIn('Deploy', run_router(self.script, 'guide').stdout)
-        self.assertIn('Rollback', run_router(self.script, 'guide ').stdout)
+        self.assertEqual(run_router(self.script, 'guide').stdout, '<!-- wiki/guide.md § Start -->\n# Start\nDeploy\n')
+        self.assertEqual(run_router(self.script, 'guide ').stdout, '<!-- wiki/guide.md § Undo -->\n# Undo\nRollback\n')
 
     def test_one_line_text_preserves_json(self):
         description = 'Deploy\nRollback\u2028steps\u2029'
@@ -113,7 +104,8 @@ class JsonTests(unittest.TestCase):
         self.assertEqual(data['problems'][0]['file'], path)
         self.assertEqual(data['warnings'][0]['message'], 'config: unknown key bad\\x0akey\u2028')
         lines = run_router(self.script, 'check').stdout.splitlines()
-        self.assertEqual(len(lines), 5)
+        escaped = r'wiki/old\u2028page.md' if os.name == 'nt' else r'wiki/old\x0apage.md'
+        self.assertIn(f'FAIL {escaped}:', lines[-3])
         self.assertEqual(lines[-2], 'WARN config: unknown key bad\\x0akey\\u2028')
 
     def setUp(self):

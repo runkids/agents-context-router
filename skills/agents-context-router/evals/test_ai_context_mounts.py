@@ -109,24 +109,6 @@ class MountFixture(unittest.TestCase):
 
 
 class MountRoutingTests(MountFixture):
-    def test_quote_full_name_for_mounted_leading_space(self):
-        topics = self.inner_cfg['topics']
-        topics[' guide'] = topics.pop('guide')
-        self.save_configs()
-        self.assertEqual(self.cli('list').stdout.splitlines()[1],
-                         "'kb/ guide'        Module guide [modules/kb-core]")
-        self.assertIn("'kb/ guide'        ", self.cli('check').stdout)
-
-    def test_one_line_mounted_catalog(self):
-        self.module_root = self.module_root.rename(self.root / 'modules/kb\u2028core')
-        self.cfg['mounts']['kb']['root'] = 'modules/kb\u2028core'
-        self.inner_cfg['topics']['guide']['description'] = 'Deploy\nRollback'
-        self.save_configs()
-        self.assertEqual(self.cli('list').stdout.splitlines()[1:],
-                         ['kb/guide           Deploy\\x0aRollback [modules/kb\\u2028core]'])
-        item = json.loads(self.cli('list', '--json').stdout)['topics'][1]
-        self.assertEqual((item['description'], item['root']), ('Deploy\nRollback', 'modules/kb\u2028core'))
-
     def test_list_uses_mounted_page_description(self):
         del self.inner_cfg['topics']['guide']['description']
         self.write('wiki/guide.md', '---\ndescription: Outer page\n---\n# Guide\n')
@@ -170,6 +152,22 @@ class MountRoutingTests(MountFixture):
         self.assertEqual((result.returncode, result.stderr), (0, ''))
         self.assertEqual(result.stdout, '<!-- modules/kb-core/wiki/中文.md § 選擇 -->\n## 選擇\n內容。\n')
         self.assertIn(f'{"知識/指南":18} 操作說明 [modules/kb-core]', self.cli('list').stdout)
+
+        root = 'modules/kb\u2028core'
+        self.module_root = self.module_root.rename(self.root / root)
+        self.cfg['mounts'] = {'kb': {'root': root}}
+        topics = self.inner_cfg['topics']
+        topics[' guide'] = topics.pop('guide')
+        topics[' guide']['description'] = 'Deploy\nRollback'
+        self.write(root + '/AGENTS.md', '`指南` ` guide`\n')
+        self.save_configs()
+        self.assertEqual(self.cli('list').stdout.splitlines()[2:],
+                         ["'kb/ guide'        Deploy\\x0aRollback [modules/kb\\u2028core]"])
+        item = json.loads(self.cli('list', '--json').stdout)['topics'][2]
+        self.assertEqual((item['name'], item['root'], item['description']), ('kb/ guide', root, 'Deploy\nRollback'))
+        check = self.cli('check')
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        self.assertIn("'kb/ guide'        ", check.stdout)
 
     def test_namespace_dispatch(self):
         self.cfg['topics']['kb'] = copy.deepcopy(self.cfg['topics']['guide'])
