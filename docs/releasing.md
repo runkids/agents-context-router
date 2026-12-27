@@ -68,12 +68,12 @@ those rules before merging.
 ```sh
 python3 scripts/check-version.py
 python3 -m unittest discover -s tests
-python3 -m unittest discover -s skills/agents-context-router/evals -p 'test_*.py'
-python3 skills/agents-context-router/evals/fixtures/routed/scripts/ai-context.py check
+python3 -m unittest discover -s evals -p 'test_*.py'
+python3 evals/fixtures/routed/scripts/ai-context.py check
 ```
 
 Use `python` or `py -3` instead of `python3` on Windows. CI checks Python 3.8 on
-Linux and Python 3.13 on Linux, macOS and Windows.
+Linux and Python 3.15 on Linux, macOS and Windows.
 
 ## Installed copies
 

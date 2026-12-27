@@ -9,24 +9,13 @@ Run `python3 scripts/ai-context.py ai-context` for this standalone manual. `--ve
 3. **Topics:** `wiki/ai-context.json` (or `AI_CONTEXT_CONFIG`) maps local topics to files or exact headings. `scripts/ai-context.py <topic>` prints those sections.
 4. **History:** index original-language milestone logs (`wiki/history/<milestone>.md`) in `wiki/README.md`. They never load by default.
 
-`AGENTS.md` and `wiki/README.md` mirror local topics. Use `list` for the combined catalog. Mounted roots keep their own config, instructions and index.
+## Load context
 
-`python3 scripts/ai-context.py --find <text>` searches routed lines literally, matching case. It shows each topic's first hit in catalog order with outer-relative path, original line and nearest heading if any. Load topics separately. A miss prints nothing (status 0). An unreadable source or mount prints only an error on stderr (status 1). A local topic named `--find` takes precedence.
+Run commands from the project root. From `wiki/`, use `python3 ../scripts/ai-context.py list`. For shared installations, use absolute paths for the script, root and config when changing directories.
 
-## Shared installation (optional)
+Load a clear table match directly. Use `python3 scripts/ai-context.py list` to discover topics. If you know only a symbol, `python3 scripts/ai-context.py --find <symbol>` reports its first matching line per topic. Search is literal and case-sensitive. A miss prints nothing. Read failures stop the entire request.
 
-By default, copy the script to `scripts/ai-context.py`: the root is its parent's parent, and the config is `<root>/wiki/ai-context.json`. A symlink to that copy outside a `scripts/` directory, e.g. on PATH, uses the target's parent's parent when its own has no `wiki/ai-context.json` and `AI_CONTEXT_CONFIG` is unset. A shared script needs no local `scripts/` directory:
-
-```sh
-AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
-  python3 /opt/tools/ai-context.py check
-```
-
-Use the same environment and script path for `list`, topic commands and CI/hooks; update commands in the kernel, this manual and the wiki index accordingly. When using an external config, replace their default config references with the selected path, including source-of-truth statements and topic-edit steps. `AI_CONTEXT_ROOT` alone uses that root's default config. `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. Both selections are canonicalized; relative overrides resolve independently from invocation cwd, without tilde or shell-variable expansion. Relative paths inside the config resolve from the selected root, even with an external config. `AI_CONTEXT_LOG=<file>` logs topic loads; see the script header.
-
-## Mounted roots (optional)
-
-The `"mounts"` config field adds an existing router tree inside this project, selected as `kb/guide`. Edit a mounted topic in its own root. Before adding or changing a mount, or fixing a mount failure, load the `ai-context-mounts` topic.
+Load one topic by name. Multiple names print in order, including repeated sources. Edit the files named in the output comments.
 
 ## When docs must change
 
@@ -39,7 +28,7 @@ Update docs **in the same change** that makes them stale:
 | Code conflicts with a hard limit, safety rule or intended requirement | Surface the conflict to the owner; do not weaken the rule to match code |
 | Learned a lesson the hard way | Keep it in its topic; promote a one-line kernel rule only if every task needs it |
 | Finished a milestone | Add `wiki/history/<milestone>.md` and one index row in `wiki/README.md` |
-| Added a new kind of recurring task | Add a new topic: page, JSON entry, and both tables |
+| Added a new kind of recurring task | Add a page, a JSON entry and a task row in `AGENTS.md` |
 | Added a nested `AGENTS.md` | Map it in some topic, or record a reason-bearing exception if loaded by cwd |
 
 Leave volatile state (progress counts, this week's owners, today's blocker) in the tracker, not the docs.
@@ -50,48 +39,51 @@ For consequential claims (safety, compatibility, limits or verification), keep a
 
 When a topic is incomplete, stale or contradictory, follow its source comments and inspect the relevant raw file, code, tests or decision. Load only what resolves the gap. Record unresolved conflicts rather than silently treating implementation as policy.
 
-After a change, render the affected topics and review their claims against those sources. Check moved material for lost hard limits and missing task triggers. Review unchanged pages only when a changed claim depends on them; this is not a whole-wiki audit.
+Before moving text, changing heading levels or editing a route, capture each affected topic with `python3 scripts/ai-context.py <topic>`. Include every topic that uses the edited page. Keep the output outside the wiki. After editing, run the same commands and compare the text. Account for each removed instruction, especially limits, verification and rollback steps. If the original output is unavailable, report that gap.
+
+For example, a new `## Recovery` after `## Deploy` moves rollback steps out of a route selecting `Deploy`. Both headings still exist and `check` can pass. Keep recovery under `### Recovery` or map the new section explicitly if deployment still needs it. Verify the rendered procedure against its source.
 
 ## Adding or changing a topic
 
 1. Put the content in `wiki/<page>.md`. A topic should be a recognizable kind of work, not a single ticket or file.
 2. Map it in the active config. Reference exact headings for large pages.
-3. Add a row to this root's local topic tables in `AGENTS.md` and `wiki/README.md`; mounted topics belong to their owner's tables.
+3. Add a row to `AGENTS.md` with the topic name in backticks and a specific task trigger. The wiki index points to `list` and keeps the history table.
 4. Run `python3 scripts/ai-context.py check`, then render the topic and read it as an agent would.
 
-For a heading source, `"frontmatter": true` skips a closed leading envelope; default/false scans the whole page. First line must be `---` (optional BOM); closure is column-zero `---` or `...`. Trailing spaces/tabs are allowed. No YAML validation occurs. No closer means no envelope. Whole-file output keeps the envelope unless `stripFrontmatter` (source, or top-level default; source wins) is true: it drops a closed leading envelope from output and budgets and makes headings frontmatter-aware. Sections add no metadata. Detection reads delimiters only: a page starting `---`, `Intro`, `---` (a rule, then a setext heading) loses `Intro`. Under a top-level default, give such a page `"stripFrontmatter": false`.
+For example, add this entry to the `topics` object:
 
-Top-level `"compactPathLinks": true` prints a plain link whose text is its target's root-relative path, like `[docs/run.md](../docs/run.md)`, as `` `docs/run.md` `` in output and budgets; `check` still validates it. Mounted output paths are relative to the outer root; mounted budgets stay native.
+```json
+{
+  "debugging": {
+    "description": "Investigate a failed deployment.",
+    "sources": [
+      {"path": "wiki/debugging.md"},
+      {"path": "wiki/tools.md", "heading": "Failure codes"}
+    ]
+  }
+}
+```
 
-Top-level `"okfReservedPages": true` exempts OKF `**/index.md` and `**/log.md` at any depth from orphan checks, not link checks.
+Use exact top-level Markdown hash headings. A section includes subheadings until the next heading of the same or higher rank. Missing and duplicate headings fail. Whole files are supported too.
 
-## What check enforces
+A source can set `"frontmatter": true` to ignore a closed opening metadata block during heading selection. To omit metadata from whole-file output and budgets, set `"stripFrontmatter": true` on that source or as a project default. The source overrides the default. Opening and closing delimiters must start in column zero (`---` to `---` or `...`). Inspect horizontal rules before opting in. Without an explicit topic description, `list` looks for a one-line description in the first source’s frontmatter.
 
-- Every configured content path stays inside its owning root and exists, and every heading matches exactly once.
-- Check relative Markdown links and images in each root’s `rootInstructions` (default `AGENTS.md`), full routed sources, the router index, all wiki Markdown (including history and `"unrouted"` pages) and `indexed` Markdown. An outer root’s instructions file may resolve outside the repo; its links are then not checked. Targets resolve from the page to files inside its root after symlink resolution.
-- Nested and multiline inline destinations and used reference definitions are checked; reference errors point to the definition line. Unused definitions, fenced/indented/inline code, HTML comments/raw HTML, escaped markup, external URLs, absolute paths and fragment-only links are skipped. Markdown escapes and HTML entities are decoded before removing queries/fragments and percent-decoding filenames. Heading fragments are not validated.
-- `AGENTS.md` and every topic stay under their byte budgets. Split an over-budget topic; do not raise the cap.
-- Every topic is listed in its own root instructions (`AGENTS.md` by default).
-- **No orphans:**
-  - every `wiki/` page (history excluded) is loaded by some topic;
-  - every history file is indexed in `wiki/README.md`;
-  - every nested `AGENTS.md` is loaded by some topic.
+## Fixing check failures
 
-  A deliberate exception goes under `"unrouted"` in the JSON, with a reason, including scoped instructions agents already load by cwd. Keys accept exact paths or case-sensitive fnmatch globs; backslashes normalize to `/`. For example, `"projects/*/AGENTS.md"` also matches `projects/<team>/<api>/AGENTS.md`: `*` crosses `/`; `**` is not recursive. `?` and bracket classes also work. Keys match literally and as patterns, existing or not: `wiki/file[1].md` exempts both itself and the page named `file1`. Use `wiki/file[[]1].md` to exempt only the literal bracketed filename. Unmatched orphans still fail.
+- Keep the kernel under 8 KiB and each topic under 16 KiB by default. Split oversized content. Kernel size counts file bytes including CRLF. Topic size counts rendered UTF-8 text with LF line endings and source comments. The final CLI newline and separators between requested topics are outside that budget.
+- Compare `list` with the kernel task table in both directions. `check` looks for each configured name in backticks anywhere in the kernel, so also look for obsolete rows. Choose a nonempty name without leading or trailing whitespace. The commands `list`, `check` and `--version` are reserved.
+- A topic needs content in at least one source after any frontmatter removal. Source markers, blank lines and the selected heading alone do not count.
+- Keep sources, instructions and the wiki index inside the project. Correct missing paths or select a unique heading. Inspect the rendered topic and verify relative links separately. The router checks routing and coverage only.
+- Route every wiki page except the index and history. Mention each history file in the index. Route nested instructions or explain exceptions in `"unrouted"`, for example `{"packages/*/AGENTS.md": "Loaded by the client in that directory."}`. Keys match literally or as case-sensitive globs. A star crosses directory separators.
+- Use `"skipDirs": ["projects/*/artifacts"]` for bulky trees without instructions. Outside the wiki the walk skips hidden folders, node_modules, dist, build, vendor and target. It never enters .git or follows directory symlinks. Explicit sources still load.
 
-Optional `"indexed"` patterns (default `[]`) check discovery of `.md` pages across repo directories, including hidden, dependency and build ones but not `.git`, for example `"indexed": ["projects/*/*-runbook.md"]`. Directory symlinks are not followed; patterns and references use real repo-relative paths, and files in real directories are inspected once without alias traversal. Use forward slashes. Python `fnmatch` lets `*` cross `/`; matching is case-sensitive on POSIX and follows platform normalization on Windows.
+## Shared installation
 
-An indexed page must be a topic source, including a heading-selected one, or have its full repo-relative path named in root instructions, the configured router file, or a topic's successfully rendered text. Only selected sections count, and a basename or relative link without the full string does not. Fix a failure by naming the path in a topic page, routing it as a source, or listing an exact path or matching case-sensitive glob under `"unrouted"` with a nonblank string reason. If multiple exceptions match, one nonblank string reason is enough. Blank or non-string reasons still exempt orphans, but do not satisfy an indexed check. These references do not exempt pages from the existing wiki, history, or nested-instructions rules.
+Set `AI_CONTEXT_ROOT` to the project and optionally `AI_CONTEXT_CONFIG` to an external JSON file. Relative overrides resolve separately from the working directory. Sources always resolve from the project. Use the same environment and commands in the kernel, wiki index and CI.
 
-`"skipDirs"` (list of strings, default `[]`) skips trees such as generated output or evidence dumps. Use exact repo-relative directory paths or case-sensitive fnmatch globs as for `"unrouted"` keys. Explicit sources, root instructions and the router file still get checked. Each root’s wiki is always walked except for mounted trees, which get their own checks.
-
-`check` runs in CI to catch structural drift. `list --json` and `check --json` give tools the same results and status as JSON; the script header lists the fields. Top-level `warnings` keys `sourceMaxAgeDays`, `backtickedPaths`, `repeatedLines`, `shadowedInstructions` (another instruction file that hides the kernel), `importedFiles` (`@file` imports the kernel budget misses), `unknownKeys` (config typos) and `routerTopics` (topics missing from the router index) add `WARN` lines; `--strict` exits 1 on any. Passing does not establish factual accuracy, policy compliance, freshness or complete task coverage; the targeted review above is still needed.
-
-## Combining topics
-
-`python3 scripts/ai-context.py --dedupe a b` prints each identical source (root, path, heading, options) once, in its first topic. All still validate. Single-topic output and `check` budgets stay unchanged. A local topic named `--dedupe` takes precedence.
-
-`--preview --json [--dedupe] a b` reports total UTF-8 bytes and ordered paths, headings, original line ranges and omissions without bodies or `AI_CONTEXT_LOG` writes. If both `--preview` and `--json` are local topics, they load normally.
+```sh
+AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json python3 /opt/tools/ai-context.py check
+```
 
 ## Skills
 

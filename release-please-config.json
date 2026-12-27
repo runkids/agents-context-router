@@ -21,7 +21,7 @@
         { "type": "generic", "path": ".hermes-plugin/plugin.yaml" },
         { "type": "generic", "path": "skills/agents-context-router/SKILL.md" },
         { "type": "generic", "path": "skills/agents-context-router/scripts/ai-context.py" },
-        { "type": "generic", "path": "skills/agents-context-router/evals/fixtures/routed/scripts/ai-context.py" }
+        { "type": "generic", "path": "evals/fixtures/routed/scripts/ai-context.py" }
       ]
     }
   }

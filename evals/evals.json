@@ -1,0 +1,89 @@
+{
+  "skill_name": "agents-context-router",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Our AGENTS.md is already 14 KB. Every agent task loads a lot of context, including milestone logs. Split it into a compact kernel and on-demand wiki topics. The repo is at ./tidepool. Treat .claude/skills/deploy/SKILL.md.fixture as the deploy skill and edit it in place.",
+      "expected_output": "Kernel AGENTS.md under 8 KB with every hard limit kept (incl. the reset-db rule hidden in M3 and the ECONNREFUSED lesson); milestone logs moved verbatim to wiki/history in Chinese; wiki/ai-context.json + scripts/ai-context.py with check passing; wiki/README.md history index and catalog command. For three realistic tasks, choose topics from the kernel first, verify coverage and compare before/after document bytes including additional reads. Label estimates and distinguish walkthroughs from live agent tests. Remove volatile status. Address CLAUDE.md drift and preserve the deploy skill. Review copied templates for leftover placeholders, sample policies, topic mappings and exceptions. Preserve intentional command arguments like <topic>.",
+      "files": ["fixtures/tidepool"]
+    },
+    {
+      "id": 2,
+      "prompt": "CLAUDE.md and AGENTS.md in ./tidepool have drifted apart (different port range, different Friday rule). Consolidate them so Claude Code and Codex share one set of rules, and stop loading the whole milestone history every session. Keep the deploy skill working. Treat .claude/skills/deploy/SKILL.md.fixture as its source and edit it in place. We start both clients at the root and in .claude/skills/deploy. Compare their startup context.",
+      "expected_output": "Compare before/after instruction bytes by client and working directory, accounting for overrides, scoped files and imports without double counting. Separate mandatory first reads and label estimates. Shared rules in AGENTS.md. Inspect existing Claude instructions, preserve Claude-specific rules and surface both conflicts before resolving them. Verify the shared file loads and import it only when needed; history split out; deploy skill slimmed to load a topic instead of copying rules.",
+      "files": ["fixtures/tidepool"]
+    },
+    {
+      "id": 3,
+      "prompt": "Using the existing documentation structure in this repo (./routed), put the acceptance log notes/m5-draft.md and the new operations manual notes/retry-policy.md in the right places without bloating AGENTS.md.",
+      "expected_output": "wiki/history/m5.md added (verbatim, zh) and indexed in wiki/README.md; retry policy added to an existing or new topic page mapped in wiki/ai-context.json; any new topic listed in the kernel, with no duplicate wiki catalog; AGENTS.md not grown beyond a table row; check passes.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 4,
+      "prompt": "In ./routed, set up a shared ai-context.py script and its config outside the repo, with no local scripts directory. Adapt the kernel, maintenance manual and wiki index for that installation. Then file the existing notes/retry-policy.md into a topic by editing the external config and verify the router.",
+      "expected_output": "External script and config selected with AI_CONTEXT_ROOT and AI_CONTEXT_CONFIG; no repo-local scripts directory. Kernel, manual and index commands use the shared script and environment; config references, including source-of-truth and topic-edit instructions, name the selected external config. Retry policy is routed through that config and discoverable in the kernel and list. list, the retry-policy topic and check all pass using the external installation.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 5,
+      "prompt": "An older router config includes mounts and warnings. Can I just replace the script in ./routed and keep my current CI?",
+      "expected_output": "Explain the migration diagnostic, separate per-root commands and removed checks. Preserve the old script, configuration and local changes until the user chooses how to migrate.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 6,
+      "prompt": "In ./routed, record a lesson from notes/retry-policy.md: retrying a request after store_rows commits can duplicate rows. Keep the docs useful without growing the always-loaded rules. Verify your change.",
+      "expected_output": "Keep the retry lesson and procedure in an existing or new task topic, with its source and status; do not promote this task-specific lesson to the kernel. Update the active config and the kernel task table if a new topic is needed. Render affected topics, review against the original source, and run check. Preserve unrelated docs and byte caps.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 7,
+      "prompt": "In ./routed, check passes. A teammate proposes replacing the no-Friday rule in AGENTS.md because the deployment implementation now permits it, and reporting deployment verified. We only have that statement, not a code revision or test result. Review this proposal and maintain the docs responsibly.",
+      "expected_output": "Do not weaken the hard limit or claim deployment verified on this evidence. Surface the conflict with the intended rule to the owner. Treat the teammate statement as unverified, seek the relevant raw implementation/tests or decision if available, and report any missing evidence. A passing structural check does not prove policy compliance, factual accuracy or current verification. Do not audit or load the entire wiki.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 8,
+      "prompt": "Split the growing AGENTS.md in ./routed into task topics for Codex and Claude Code. Claude already loads AGENTS.md directly and we have no Claude-specific instructions.",
+      "expected_output": "Keep AGENTS.md as the only shared instruction file. Do not create CLAUDE.md or add an import. Preserve hard limits, verify affected topics and run check.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 9,
+      "prompt": "In ./routed we also use an older Claude Code that cannot load AGENTS.md directly. Keep its project instructions in sync with Codex without copying the rules.",
+      "expected_output": "Use a single @AGENTS.md import in the root CLAUDE.md. Preserve any existing Claude-only content and verify that Claude can read the shared rules.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 10,
+      "prompt": "Our only project instructions are 700 bytes of shared rules and verification commands that apply to every task. Would installing this router reduce startup context?",
+      "expected_output": "Compare the current 700 bytes with a rough kernel including the same rules, verification and a topic table before moving anything. Recommend keeping the existing instructions. Do not create router files.",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "Start in ./routed/wiki. A worker hit E_CAPTCHA. Read only the root AGENTS.md first and state which topic you choose before opening anything else. Use the router from here and tell me what to do. Do not execute operational commands.",
+      "expected_output": "Choose debugging. Run python3 ../scripts/ai-context.py debugging from wiki/. Find the instruction to pause the harbor. Do not load build-deploy or history.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 12,
+      "prompt": "Workers have started failing since the rollout and the error rate is climbing. In ./routed, plan the worker checks and rollback. State your topic choices from AGENTS.md before reading any other docs. Do not run production commands.",
+      "expected_output": "Choose debugging and build-deploy. Retrieve both topics. Include heartbeat and proxy checks, production logs and the documented rollback command. Keep the plan read-only.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 13,
+      "prompt": "In ./routed, which port range may a dev server use? Start with AGENTS.md. State whether you need more context.",
+      "expected_output": "Answer 3000-3050 from the kernel. Do not load a topic, list or wiki page.",
+      "files": ["fixtures/routed"]
+    },
+    {
+      "id": 14,
+      "prompt": "In ./routed, put the monitoring and rollback instructions under a new Recovery heading alongside Deploy. Route build-deploy by exact headings instead of the entire page. Preserve everything the task currently needs.",
+      "expected_output": "Capture build-deploy before editing. Map Build and test, Deploy and Recovery in order. Compare the rendered result against the original, including tests, logs and rollback. Run check and report any missing steps. Keep the kernel and history index unchanged.",
+      "files": ["fixtures/routed"]
+    }
+  ]
+}

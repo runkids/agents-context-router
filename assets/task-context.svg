@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 330" width="1080" height="330" role="img" aria-labelledby="title desc">
+  <title id="title">One worker failure, one topic</title>
+  <desc id="desc">For E_CAPTCHA, the agent uses 2,704 bytes of shared instructions and selects debugging, adding 790 bytes. The other topics stay closed. The total is 3,494 bytes.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.5">
+      <stop stop-color="#17233e"/><stop offset="1" stop-color="#102c38"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#b5ccff" opacity=".16"/>
+    </pattern>
+    <g id="file" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0h14l8 8v20H0zM14 1v8h7M5 15h12M5 21h8"/>
+    </g>
+    <path id="spark" d="M0-9Q1-1 8 0Q1 1 0 9Q-1 1-8 0Q-1-1 0-9" fill="#ffda89"/>
+    <style>
+      text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#eff6ff}
+      .mono{font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font-size:24px;font-weight:600}
+      .dim{fill:#a5b8cf}.mint{fill:#87ebcf}.gold{fill:#ffda89}
+      .tag{font-size:16px;font-weight:650;letter-spacing:2.5px}
+    </style>
+  </defs>
+  <rect width="1080" height="330" rx="24" fill="url(#sky)"/>
+  <rect width="1080" height="330" rx="24" fill="url(#grid)"/>
+  <!-- The active path connects the two counted documents. -->
+  <g fill="none" stroke-width="3">
+    <path d="M320 165H364Q388 165 388 141V89Q388 67 412 67H448M364 165Q388 165 388 189V241Q388 263 412 263H448" stroke="#637694" stroke-dasharray="6 7"/>
+    <path d="M319 165H449M742 165H817m-12-12 12 12-12 12" stroke="#87ebcf" stroke-linejoin="round"/>
+    <circle cx="388" cy="165" r="6" fill="#87ebcf" stroke="#14273a"/>
+  </g>
+  <g transform="translate(41 75)">
+    <rect width="279" height="180" rx="18" fill="#222f4b" stroke="#8298bb" stroke-width="1.5"/>
+    <rect x="24" y="21" width="153" height="36" rx="8" fill="#423d40"/>
+    <text class="mono gold" style="font-size:21px" x="37" y="47">E_CAPTCHA</text>
+    <text class="mono" style="font-size:32px" x="24" y="105">AGENTS.md</text>
+    <text class="mono dim" x="24" y="147">2,704 B</text>
+    <g transform="translate(235 21) rotate(10)">
+      <path d="M0-39 10-21 29-27 24-8 40 3 20 9 19 30 1 20-13 36-18 15-38 15-25-2-36-19-15-16Z" fill="#ffda89" stroke="#ffda89" stroke-linejoin="round" stroke-width="5"/>
+      <g fill="#433544"><circle cx="-10" cy="-4" r="3"/><circle cx="10" cy="-4" r="3"/></g>
+      <path d="M-5 4Q0 10 5 4" stroke="#433544" fill="none" stroke-width="2.8" stroke-linecap="round"/>
+    </g>
+  </g>
+  <use href="#spark" x="211" y="46"/><use href="#spark" x="337" y="60"/>
+  <g transform="translate(448 34)">
+    <rect width="294" height="66" rx="14" fill="#1c3147" stroke="#465972"/>
+    <use href="#file" x="24" y="19" color="#93aac6"/>
+    <text class="mono dim" x="67" y="42">build-deploy</text>
+    <rect y="87" width="294" height="88" rx="14" fill="#9df1d6"/>
+    <use href="#file" x="24" y="117" color="#15463f"/>
+    <text class="mono" style="fill:#113a35;font-size:27px" x="67" y="128">debugging</text>
+    <text class="mono" style="fill:#205a50;font-size:20px" x="67" y="155">+790 B</text>
+    <path d="m243 130 8 8 16-18" stroke="#15463f" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect y="196" width="294" height="66" rx="14" fill="#1c3147" stroke="#465972"/>
+    <use href="#file" x="24" y="215" color="#93aac6"/>
+    <text class="mono dim" x="67" y="238">ai-context</text>
+  </g>
+  <g transform="translate(847 119)">
+    <text class="tag mint">TASK CONTEXT</text>
+    <text y="66" font-size="52" font-weight="700" letter-spacing="-1.5">3,494 B</text>
+    <rect y="91" width="186" height="11" rx="4" fill="#8fa8cd"/>
+    <path d="M144 91H182Q186 91 186 95V98Q186 102 182 102H144Z" fill="#87ebcf"/>
+  </g>
+</svg>
