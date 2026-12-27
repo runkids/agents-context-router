@@ -1,4 +1,5 @@
 """Structured router output retains the text commands' checks and status."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -22,7 +23,7 @@ class JsonTests(unittest.TestCase):
         self.script.parent.mkdir()
         shutil.copy2(SCRIPT, self.script)
         self.cfg = {'topics': {'guide': {'sources': [{'path': 'wiki/guide.md'}]}}}
-        self.write('AGENTS.md', '`guide`\n')
+        (self.root / 'AGENTS.md').write_bytes(b'`guide`\n')
         self.write('wiki/README.md', '# Router\n')
         self.write('wiki/guide.md', '---\ndescription: A guide\n---\n# Guide\n')
         self.save()
@@ -49,6 +50,36 @@ class JsonTests(unittest.TestCase):
         self.assertEqual(data['topics'][0]['sources'], [{'path': 'wiki/guide.md'}])
         self.assertEqual(data['topics'][0]['description'], 'A guide')
         self.assertEqual(self.run_json('list')['topics'], [{'name': 'guide', 'description': 'A guide'}])
+
+    def test_kernel_budget_counts_file_bytes(self):
+        router = runpy.run_path(str(self.script))
+        for newline, size in ((b'\r\n', 8195), (b'\n', 8094)):
+            with self.subTest(size=size):
+                (self.root / 'AGENTS.md').write_bytes(b'`guide`' + newline + b'x' * 7986 + newline * 100)
+                data = router['collect_check'](self.cfg, root=str(self.root))
+                self.assertEqual(data['rootInstructions']['bytes'], size)
+                self.assertEqual([p['kind'] for p in data['problems']], ['budget'] if size > 8192 else [])
+
+    def test_kernel_replaced_after_read(self):
+        kernel = self.root / 'AGENTS.md'
+        kernel.write_bytes(b'`guide`' + b'x' * 8186)
+        replacement = self.root / 'replacement'
+        replacement.write_bytes(b'no listing')
+        router = runpy.run_path(str(self.script))
+        real_open = open
+
+        @contextmanager
+        def save_after_read(path, *args, **kwargs):
+            with real_open(path, *args, **kwargs) as document:
+                yield document
+            if Path(path) == kernel and replacement.exists():
+                replacement.replace(kernel)
+
+        with patch('builtins.open', save_after_read):
+            data = router['collect_check'](self.cfg, root=str(self.root))
+        self.assertEqual(kernel.read_bytes(), b'no listing')
+        self.assertEqual(data['rootInstructions']['bytes'], 8193)
+        self.assertEqual([p['kind'] for p in data['problems']], ['budget'])
 
     def test_source_paths_use_forward_slashes(self):
         self.cfg['topics']['guide']['sources'][0]['path'] = 'wiki\\guide.md'
@@ -109,7 +140,7 @@ class JsonTests(unittest.TestCase):
     def test_failures(self):
         self.cfg['budgets'] = {'rootInstructionsMaxBytes': 1}
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Missing'
-        self.write('AGENTS.md', 'no topics\n')
+        (self.root / 'AGENTS.md').write_bytes(b'no topics\n')
         self.write('wiki/orphan.md', '[bad](missing.md)\n')
         self.write('wiki/history/old.md', '# Old\n')
         self.save()
@@ -213,7 +244,7 @@ class JsonTests(unittest.TestCase):
         outside = tempfile.TemporaryDirectory()
         self.addCleanup(outside.cleanup)
         target = Path(outside.name) / 'external.md'
-        target.write_text('`guide`\n', encoding='utf-8')
+        target.write_bytes(b'`guide`\n')
         kernel = self.root / 'AGENTS.md'
         kernel.unlink()
         try:

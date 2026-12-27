@@ -36,7 +36,7 @@ Each item below is a trap that makes a split lose content or route agents to the
 
 14. **Split instead of raising the cap.** The defaults are 8 KB for the kernel and 16 KB per topic. A topic over budget is covering two tasks, so split it. Allow a per-topic `maxBytes` only for real reference catalogs, and write down why.
 
-15. **Budgets are bytes, not lines.** CJK text is 3 bytes a character, and tokens follow bytes more closely than lines do. Measure with `wc -c`, which is what `check` does.
+15. **Budgets are bytes, not lines.** CJK text is 3 bytes a character, and tokens follow bytes more closely than lines do. Use `wc -c` for the kernel and `check` for rendered topics.
 
 ## Agents and adapters
 

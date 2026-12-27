@@ -68,7 +68,7 @@ The file's directory must already exist; a relative path resolves from the invoc
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
 """
-import difflib, fnmatch, functools, json, os, posixpath, re, stat, sys, time, unicodedata
+import difflib, fnmatch, functools, io, json, os, posixpath, re, stat, sys, time, unicodedata
 from collections import namedtuple
 from urllib.parse import unquote
 from html import unescape
@@ -191,10 +191,10 @@ class PhysicalPath:
             current, depth = parent, depth + 1
 
 
-def read_text(path, root=None, outside='outside repo', scope=None):
+def read_text(path, root=None, outside='outside repo', scope=None, newline=None):
     if root is not None and not inside_root(path, scope or root):
         raise ValueError(outside)
-    with open(path, encoding='utf-8') as document:
+    with open(path, encoding='utf-8', newline=newline) as document:
         return document.read()
 
 
@@ -1738,8 +1738,9 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             raise ValueError('expected a regular file')
         # Read the kernel without section stripping; its own whitespace and
         # UTF-8 bytes belong to its budget, not the caller's displayed markers.
-        root_text = read_text(path, root, f'rootInstructions {path}: outside root {owner}', scope=scope)
+        root_text = read_text(path, root, f'rootInstructions {path}: outside root {owner}', scope, newline='')
         root_size = len(root_text.encode('utf-8'))
+        root_text = io.StringIO(root_text, newline=None).read()
         root_result['bytes'] = root_size
         if root_size > root_cap:
             bad.append({'kind': 'budget', 'file': root_file, 'message': f'{root_file} {root_size} B > {root_cap}'})

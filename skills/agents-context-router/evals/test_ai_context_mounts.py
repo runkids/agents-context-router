@@ -891,7 +891,7 @@ class MountCheckTests(MountFixture):
         self.assertEqual(len(native.encode('utf-8')), 38)
         raw_kernel = '`guide`\n  \t\n知識\n'
         root_bytes = len(raw_kernel.encode('utf-8'))
-        self.write('modules/kb-core/AGENTS.md', raw_kernel)
+        (self.module_root / 'AGENTS.md').write_bytes(raw_kernel.encode('utf-8'))
         self.cfg['budgets'] = {'rootInstructionsMaxBytes': 10000, 'defaultTopicMaxBytes': 10000}
         self.sibling()
         self.inner_cfg['budgets'] = {'rootInstructionsMaxBytes': root_bytes, 'defaultTopicMaxBytes': 38}
