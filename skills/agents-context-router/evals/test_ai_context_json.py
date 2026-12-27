@@ -14,6 +14,20 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 
 
 class JsonTests(unittest.TestCase):
+    def test_list_distinguishes_exact_names_before_padding(self):
+        names = ['guide', 'guide ', "'guide '", ' guide', 'a\nb', r'a\nb', 'a"b']
+        self.write('wiki/guide.md', '# Start\nDeploy\n# Undo\nRollback\n')
+        self.cfg['topics'] = {
+            name: {'description': 'Work', 'sources': [
+                {'path': 'wiki/guide.md', 'heading': 'Undo' if name == 'guide ' else 'Start'}]}
+            for name in names}
+        self.save()
+        rows = run_router(self.script, 'list').stdout.splitlines()
+        self.assertEqual(rows, [f'{label:18} Work' for label in ['guide'] + list(map(repr, names[1:]))])
+        self.assertEqual([t['name'] for t in self.run_json('list')['topics']], names)
+        self.assertIn('Deploy', run_router(self.script, 'guide').stdout)
+        self.assertIn('Rollback', run_router(self.script, 'guide ').stdout)
+
     def test_one_line_text_preserves_json(self):
         description = 'Deploy\nRollback\u2028steps\u2029'
         self.cfg['topics']['guide']['description'] = description

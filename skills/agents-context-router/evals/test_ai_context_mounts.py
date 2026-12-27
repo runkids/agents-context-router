@@ -109,6 +109,13 @@ class MountFixture(unittest.TestCase):
 
 
 class MountRoutingTests(MountFixture):
+    def test_quote_full_name_for_mounted_leading_space(self):
+        topics = self.inner_cfg['topics']
+        topics[' guide'] = topics.pop('guide')
+        self.save_configs()
+        self.assertEqual(self.cli('list').stdout.splitlines()[1],
+                         "'kb/ guide'        Module guide [modules/kb-core]")
+
     def test_one_line_mounted_catalog(self):
         self.module_root = self.module_root.rename(self.root / 'modules/kb\u2028core')
         self.cfg['mounts']['kb']['root'] = 'modules/kb\u2028core'

@@ -1876,6 +1876,14 @@ def find_topics(query, cfg, entries):
     return 0
 
 
+def catalog_name(item):
+    name = item['name']
+    local = name[len(item['mount']) + 1:] if 'mount' in item else name
+    if local != local.strip() or any(c in local for c in ("'", '"', '\\')) or diagnostic(local, text=True) != local:
+        return repr(name)
+    return name
+
+
 def list_items(cfg, entries, namespaces):
     for name, topic in cfg['topics'].items():
         if name.split('/', 1)[0] not in namespaces or '/' not in name:
@@ -1973,7 +1981,7 @@ def main(argv):
             if not as_json:
                 if section == 'topics':
                     suffix = f" [{diagnostic(item['root'], text=True)}]" if 'root' in item else ''
-                    print(f"{diagnostic(item['name'], text=True):18} {diagnostic(item['description'], text=True)}{suffix}")
+                    print(f"{catalog_name(item):18} {diagnostic(item['description'], text=True)}{suffix}")
                 else:
                     label = 'NOTICE' if section == 'notices' else 'FAIL'
                     print(f"{label} mount {diagnostic(item['mount'], text=True)}: {diagnostic(item['message'], text=True)}",

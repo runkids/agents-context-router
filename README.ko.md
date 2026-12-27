@@ -219,7 +219,7 @@ OKF 형식 wiki에서는 설정 파일 최상위에 `"okfReservedPages": true`�
 
 `true`로 켜는 경고가 다섯 가지 더 있습니다. `commandTopics`를 `true`로 설정하면 바깥 루트에서 명령이 우선하는 topic 이름 `check`, `list`, `--version`에 경고합니다. `shadowedInstructions`는 루트 지침 파일 옆에 있어 대신 읽힐 수 있는 `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.override.md`를 보고합니다. Claude 파일에서 `@AGENTS.md`로 루트 지침 파일을 가져오거나 `"unrouted"`에 이유와 함께 등록하면 사라집니다. Codex는 import를 펼치지 않으므로 `AGENTS.override.md`는 import가 있어도 보고됩니다. `importedFiles`는 루트 지침 파일이 `@file`로 가져오는 루트 안의 각 파일과 크기를 보여 줍니다. 바이트 예산은 루트 지침 파일 자체만 세기 때문입니다. `unknownKeys`는 `budgets.defaultTopicMaxByte`처럼 router가 무시하는 설정 키를 알려 주고 비슷한 키를 제안합니다. `routerTopics`는 router 파일(기본값 `wiki/README.md`)에 백틱으로 감싼 이름이 없는 topic을 보고합니다.
 
-`list`와 `check`의 텍스트 출력은 제어 문자와 줄 구분자를 이스케이프해 항목마다 한 줄로 표시합니다.
+`list`와 `check`의 텍스트 출력은 제어 문자와 줄 구분자를 이스케이프해 항목마다 한 줄로 표시합니다. 로컬 이름 양끝에 공백이 있거나 따옴표, 역슬래시, 제어 문자가 있으면 `list`는 전체 이름을 따옴표로 감쌉니다. 조회할 때는 `list --json`의 정확한 이름을 사용하세요.
 
 생성된 출력물이나 증거 덤프처럼 지침이 없는 큰 트리는 `"skipDirs": ["projects/*/artifacts"]`(기본값 `[]`)로 `check`의 탐색에서 제외할 수 있습니다. 각 항목은 저장소 기준 디렉터리의 정확한 경로이거나 대소문자를 구분하는 fnmatch glob이며, `"unrouted"` 키와 같은 방식으로 일치시킵니다(`*`는 `/`를 넘어 일치합니다). `check`는 일치하는 디렉터리에 들어가지 않으므로, topic 소스, 루트 지침 파일 또는 명시한 router 색인이 아닌 한 그 안의 페이지는 고아, indexed, 링크 검사를 받지 않습니다. 각 소유 루트의 wiki는 탐색하지만 마운트 트리는 바깥쪽 탐색에서 제외하고 독립적으로 검사합니다.
 
