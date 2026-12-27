@@ -621,24 +621,28 @@ def section_lines(src, root=None, scope=None, strip_default=False):
     return select_section(src, root, scope, strip_default)[:2]
 
 
+def source_frontmatter(src, strip_default):
+    """Return both flags for validation and whether this source skips frontmatter."""
+    frontmatter = src.get('frontmatter', False)
+    strip = src.get('stripFrontmatter', strip_default)
+    return frontmatter, strip, strip is True or ('heading' in src and frontmatter is True)
+
+
 def select_section(src, root=None, scope=None, strip_default=False):
-    """Return the zero-based start, the selected lines and the page's headings, None for a whole page. A source's stripFrontmatter (else the config default) drops
-    a closed leading frontmatter envelope from the output and from heading discovery."""
+    """Return the zero-based start, selected lines and headings (None for a whole page)."""
     root = ROOT if root is None else root
     scope = scope or PhysicalPath(root)
-    frontmatter = src.get('frontmatter', False)
+    frontmatter, strip, skip = source_frontmatter(src, strip_default)
     if not isinstance(frontmatter, bool):
         raise ValueError(f'{src["path"]}: frontmatter: expected a boolean')
-    strip = src.get('stripFrontmatter', strip_default)
     if not isinstance(strip, bool):
         where = f'{src["path"]}: ' if 'stripFrontmatter' in src else ''
         raise ValueError(f'{where}stripFrontmatter: expected a boolean')
-    frontmatter = frontmatter or strip
     lines = source_lines(src, root, scope)
     if 'heading' not in src:
-        start = frontmatter_end(lines) if strip else 0
+        start = frontmatter_end(lines) if skip else 0
         return start, lines[start:], None
-    hs = list(headings(lines, frontmatter=frontmatter))
+    hs = list(headings(lines, frontmatter=skip))
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
         raise ValueError(f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x')
@@ -1525,8 +1529,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     for topic in cfg['topics'].values():
         for source in topic['sources']:
             path = os.path.abspath(os.path.join(owner, source['path'].replace('\\', '/')))
-            skip = (source.get('stripFrontmatter', cfg.get('stripFrontmatter')) is True or
-                    ('heading' in source and source.get('frontmatter') is True))
+            _, _, skip = source_frontmatter(source, cfg.get('stripFrontmatter', False))
             sources.setdefault(path, set()).add(skip)
     wiki = cfg.get('wikiDir', 'wiki')
     skip_wiki = plain_path(wiki) if root is None else wiki
