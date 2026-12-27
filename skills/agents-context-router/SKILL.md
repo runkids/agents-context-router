@@ -23,7 +23,7 @@ README.md                 humans: what it is, quickstart, doc map
 
 An agent reads the kernel, picks the one topic that matches its task, and runs `python3 scripts/ai-context.py <topic>` to print only those sections, each marked `<!-- path § heading -->`, so it knows where to edit.
 
-When only an error code or symbol is known, run `python3 scripts/ai-context.py --find E_CAPTCHA`. This case-sensitive literal search reports the first matching location per topic in routed sections, including mounts. Load the relevant topic separately.
+When only an error code or symbol is known, run `python3 scripts/ai-context.py --find E_CAPTCHA`. This case-sensitive literal search reports the first matching location per topic in routed sections, including mounts. Load the relevant topic separately. An invalid topic or unreadable source or mount fails the search without partial results.
 
 The layout also **maintains itself** once this skill is gone, because every piece lives in the repo:
 - The kernel's "Keep the docs true" rule makes every agent, on every task, fix a stale doc in the same change that makes it stale.

@@ -1860,6 +1860,8 @@ def find_topics(query, cfg, entries):
             scope = PhysicalPath(root)
             for name, topic in owner['topics'].items():
                 label = prefix + name
+                if entry is None:
+                    validate_topic_shape(owner, name)
                 match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False))
                 if match is not None:
                     matches.append(f'{diagnostic(label)}  {diagnostic(match)}')
@@ -1912,7 +1914,7 @@ Print only the doc sections a task needs.
 commands:
   list [--json]              list topics and descriptions (the default)
   check [--json] [--strict]  check topics, links, budgets and orphans; --strict also fails on warnings
-  --find <text>              print the first routed line per topic that contains the text
+  --find <text>              print the first matching location per topic in routed lines
   --version                  print the version of this copy
   -h, --help                 print this help
 

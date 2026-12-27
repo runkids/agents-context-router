@@ -93,3 +93,17 @@ class FindTests(mounts.MountFixture):
         self.cfg['topics']['--find'] = self.cfg['topics']['guide']
         self.save_configs()
         self.assertEqual(self.cli('--find', 'guide').stdout, self.cli('guide', 'guide').stdout)
+
+    def test_invalid_local_sources_are_not_a_miss(self):
+        self.write('wiki/guide.md', '# Guide\nE_BLUE\n')
+        topic = self.cfg['topics']['guide']
+        sources = topic['sources']
+        topic['sources'] = {}
+        self.save_configs()
+        result = self.cli('--find', 'E_BLUE')
+        self.assert_failure(result, 'topics.guide.sources: expected a list')
+        self.assertEqual(result.stdout, '')
+        topic['sources'] = sources
+        self.save_configs()
+        result = self.cli('--find', 'absent')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
