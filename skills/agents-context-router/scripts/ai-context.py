@@ -18,7 +18,7 @@ bytes is null when unreadable; a mount that cannot load has null rootInstruction
 Problems have kind and message, plus topic, file, line (link problems only) or
 mount where they apply. Kinds: budget, source, root, unlisted, orphan, link, mount,
 config. Warnings have the same shape, with kinds age, path, repeat,
-shadow, import, key and router.
+shadow, import, missingImport, key and router. Import warnings give the importing file and line.
 ok is false when the outer root or any mount has a problem, or a warning in strict mode; check keeps each
 mount's problems in its mounts entry, not in top-level problems. Inside a
 mount, file is relative to that mount's root, and the mount's root is relative
@@ -350,7 +350,7 @@ KNOWN_KEYS = {
                'warnings', 'wikiDir'},
     'budgets': {'rootInstructionsMaxBytes', 'defaultTopicMaxBytes'},
     'warnings': {'sourceMaxAgeDays', 'backtickedPaths', 'repeatedLines', 'shadowedInstructions',
-                 'importedFiles', 'unknownKeys', 'routerTopics'},
+                 'importedFiles', 'missingImports', 'unknownKeys', 'routerTopics'},
     'topic': {'description', 'maxBytes', 'sources'},
     'source': {'path', 'heading', 'frontmatter', 'stripFrontmatter'},
 }
@@ -1559,10 +1559,20 @@ IMPORT = re.compile(r'(?<!\S)@([^\s\x00]+)')
 
 def import_targets(text):
     # Search each Markdown block alone, so inline code cannot span two of them.
-    text, _, regions = markdown_text(text.split('\n'))
-    for begin, end, _ in regions:
-        yield from IMPORT.findall(INACTIVE.sub(
-            lambda match: match[0] if match[0][0] == '\\' or not match[0].strip('`') else '\x00', text[begin:end]))
+    def mask(match):
+        value = match[0]
+        if value.startswith('\\') or not value.strip('`'):
+            return value
+        return re.sub(r'[^\n]', '\x00', value)
+
+    lines = text.split('\n')
+    text, _, regions = markdown_text(lines)
+    for begin, end, start in regions:
+        active = INACTIVE.sub(mask, text[begin:end])
+        for line, content in enumerate(active.split('\n'), start):
+            for target in IMPORT.findall(content):
+                explicit = target.startswith(('./', '../')) and lines[line - 1].strip() == '@' + target
+                yield line, target, explicit
 
 
 def same_file(path, other):
@@ -1573,12 +1583,8 @@ def same_file(path, other):
 
 
 def imported_files(path, scope):
-    """Return real paths of files inside scope that path imports with @file, directly or not.
-
-    As in Claude Code, a target is relative to the importing file; code and HTML comments are ignored.
-    An @word that names no file is ordinary text.
-    """
-    found, pending = [], [os.path.realpath(path)]
+    """Yield importer, line, token and first resolved path (None for explicit misses)."""
+    pending = [os.path.realpath(path)]
     seen = set(pending)
     while pending:
         current = pending.pop(0)
@@ -1586,20 +1592,28 @@ def imported_files(path, scope):
             text = read_text(current)
         except (OSError, ValueError):
             continue
-        for target in import_targets(text):
+        for line, target, explicit in import_targets(text):
             for name in (target, target.rstrip('.,;:!?)')):
                 try:
                     resolved = os.path.realpath(os.path.join(os.path.dirname(current), name))
-                    if not os.path.isfile(resolved) or not inside_root(resolved, scope):
+                    if not inside_root(resolved, scope):
+                        explicit = False
+                        continue
+                    if not os.path.isfile(resolved):
+                        if explicit and os.path.exists(resolved):
+                            explicit = False
                         continue
                 except (OSError, ValueError):
+                    explicit = False
                     continue
                 if resolved not in seen:
                     seen.add(resolved)
-                    found.append(resolved)
                     pending.append(resolved)
+                    yield current, line, target, resolved
                 break
-    return found
+            else:
+                if explicit:
+                    yield current, line, target, None
 
 
 def shadowing_files(cfg, owner, scope, kernel):
@@ -1614,8 +1628,10 @@ def shadowing_files(cfg, owner, scope, kernel):
                   if isinstance(reason, str) and reason.strip()]
     for imports, names in groups:
         paths = [path for path in (os.path.join(folder, name) for name in names) if os.path.isfile(path)]
-        if any(same_file(found, kernel) for path in paths
-               for found in [path] + (imported_files(path, scope) if imports else [])):
+        if any(same_file(path, kernel) for path in paths):
+            continue
+        if imports and any(found and same_file(found, kernel) for path in paths
+                           for _, _, _, found in imported_files(path, scope)):
             continue
         for path in paths:
             rel = os.path.relpath(path, owner).replace(os.sep, '/')
@@ -1636,12 +1652,19 @@ def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
             warnings.append({'kind': 'shadow', 'file': rel,
                              'message': f'{rel}: agents may read it instead of {root_file} '
                                         f'({remedy} or list it under "unrouted" with a reason)'})
-    if settings.get('importedFiles'):
-        for path in imported_files(kernel, scope):
-            rel = owner_relative(path, owner).replace(os.sep, '/')
-            warnings.append({'kind': 'import', 'file': root_file,
-                             'message': f'{root_file}: imports {rel} ({os.path.getsize(path)} B), '
-                                        'which its budget does not count'})
+    if settings.get('importedFiles') or settings.get('missingImports'):
+        root_path = os.path.realpath(kernel)
+        for parent, line, target, path in imported_files(kernel, scope):
+            if not settings.get('importedFiles' if path else 'missingImports'):
+                continue
+            source = root_file if parent == root_path else owner_relative(parent, owner).replace(os.sep, '/')
+            if path:
+                rel = owner_relative(path, owner).replace(os.sep, '/')
+                message = f'imports {rel} ({os.path.getsize(path)} B), which the root budget does not count'
+            else:
+                message = f'missing import @{target}'
+            warnings.append({'kind': 'import' if path else 'missingImport', 'file': source, 'line': line,
+                             'message': f'{source}:{line}: {message}'})
     if settings.get('routerTopics'):
         router = cfg.get('routerFile', f"{cfg.get('wikiDir', 'wiki')}/README.md").replace('\\', '/')
         try:

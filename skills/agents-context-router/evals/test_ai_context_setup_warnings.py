@@ -46,7 +46,7 @@ class SetupWarningTests(unittest.TestCase):
         self.assertEqual(self.warnings(), [])
 
     def test_values_must_be_booleans(self):
-        for name in ['shadowedInstructions', 'importedFiles', 'unknownKeys', 'routerTopics']:
+        for name in ['shadowedInstructions', 'importedFiles', 'missingImports', 'unknownKeys', 'routerTopics']:
             with self.subTest(name=name):
                 self.cfg['warnings'] = {name: 1}
                 self.write('wiki/ai-context.json', json.dumps(self.cfg))
@@ -103,8 +103,42 @@ class SetupWarningTests(unittest.TestCase):
         self.write('../outside.md', 'Outside.')
         size = (self.root / 'docs/rules.md').stat().st_size
         self.assertEqual([item['message'] for item in self.warnings('importedFiles')],
-                         [f'AGENTS.md: imports docs/rules.md ({size} B), which its budget does not count',
-                          'AGENTS.md: imports docs/more.md (5 B), which its budget does not count'])
+                         [f'AGENTS.md:1: imports docs/rules.md ({size} B), which the root budget does not count',
+                          'docs/rules.md:2: imports docs/more.md (5 B), which the root budget does not count'])
+
+    def test_first_import_site_follows_the_leaf(self):
+        self.write('AGENTS.md', '@a.md\n@b.md\n`guide`')
+        self.write('leaf.md', 'Leaf.')
+        for first in ['a.md', 'b.md']:
+            self.write('a.md', '@leaf.md' if first == 'a.md' else 'Nothing.')
+            self.write('b.md', '@leaf.md' if first == 'b.md' else 'Nothing.')
+            items = self.warnings('importedFiles')
+            self.assertEqual([(w['file'], w['line']) for w in items],
+                             [('AGENTS.md', 1), ('AGENTS.md', 2), (first, 1)])
+            self.assertIn('imports leaf.md (5 B)', items[-1]['message'])
+
+        self.write('a.md', '@leaf.md')
+        self.assertEqual([w['file'] for w in self.warnings('importedFiles')], ['AGENTS.md', 'AGENTS.md', 'a.md'])
+
+    def test_missing_imports_are_explicit_and_independent(self):
+        self.write('AGENTS.md', '`guide`\n@./rules.md\n@./docs\n@../outside.md\n'
+                                'See @./example.md here.\n@reader\n@bare.md\n@docs/a.md.\n')
+        self.write('docs/a.md', 'Start `code\n@./code.md\nend` <!-- note\n@./comment.md\n-->\n'
+                                '  @../gone.md  \n@../AGENTS.md\n')
+        rules = self.write('rules.md', 'Rules.')
+        self.assertEqual([w['line'] for w in self.warnings('missingImports')], [6])
+        rules.unlink()
+        self.assertEqual([w['kind'] for w in self.warnings('importedFiles')], ['import'])
+        self.assertEqual(self.warnings(), [])
+        self.cfg['warnings'] = {'missingImports': True}
+        self.write('wiki/ai-context.json', json.dumps(self.cfg))
+        result = run_router(SCRIPT, 'check', '--strict', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        self.assertEqual(result.returncode, 1)
+        data = json.loads(result.stdout)
+        self.assertEqual(data['problems'], [])
+        self.assertEqual([(w['kind'], w['file'], w['line'], w['message']) for w in data['warnings']], [
+            ('missingImport', 'AGENTS.md', 2, 'AGENTS.md:2: missing import @./rules.md'),
+            ('missingImport', 'docs/a.md', 6, 'docs/a.md:6: missing import @../gone.md')])
 
     def test_shadow_message_names_a_working_fix(self):
         for name, remedy in [('CLAUDE.md', '@AGENTS.md,'), ('.claude/CLAUDE.md', '@../AGENTS.md,'),
@@ -142,7 +176,7 @@ class SetupWarningTests(unittest.TestCase):
 
     def test_mounted_kernel_accepts_backslashes(self):
         self.cfg['mounts'] = {'kb': {'root': 'modules/kb'}}
-        self.write('modules/kb/rules/AGENTS.md', '`inner`\n@more.md\n')
+        self.write('modules/kb/rules/AGENTS.md', '`inner`\n@more.md\n@./gone.md\n')
         self.write('modules/kb/rules/more.md', 'More.')
         self.write('modules/kb/wiki/README.md', '# Router\n')
         self.write('modules/kb/wiki/inner.md', '# Inner\n')
@@ -150,10 +184,12 @@ class SetupWarningTests(unittest.TestCase):
         for kernel in ['rules/AGENTS.md', 'rules\\AGENTS.md']:
             with self.subTest(kernel=kernel):
                 self.write('modules/kb/wiki/ai-context.json', json.dumps({
-                    'rootInstructions': kernel, 'warnings': {'importedFiles': True},
+                    'rootInstructions': kernel, 'warnings': {'importedFiles': True, 'missingImports': True},
                     'topics': {'inner': {'sources': [{'path': 'wiki/inner.md'}]}}}))
                 result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
-                self.assertEqual([item['kind'] for item in json.loads(result.stdout)['mounts'][0]['warnings']], ['import'])
+                items = json.loads(result.stdout)['mounts'][0]['warnings']
+                self.assertEqual([(w['kind'], w['file'], w['line']) for w in items],
+                                 [('import', kernel, 2), ('missingImport', kernel, 3)])
 
     def test_unknown_keys_suggest_a_known_one(self):
         self.cfg.update(stripFrontMatter=True, budgets={'defaultTopicMaxByte': 10}, zzz=1)
