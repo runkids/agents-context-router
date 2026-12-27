@@ -160,6 +160,18 @@ class CheckTests(unittest.TestCase):
         self.assertIn("'../docs/' is not a file inside repo", links[0]['message'])
         self.assertEqual(['README.md' in p['message'] for p in links], [True, False, True])
 
+    def test_ambiguous_heading_reports_active_line_numbers(self):
+        self.cfg['topics']['guide']['sources'][0]['heading'] = 'Start'
+        self.write('wiki/guide.md', '# Guide\n\n## Start\n```\n## Start\n```\nWork\n## Start\nRest\n')
+        message = "guide: wiki/guide.md: heading 'Start' found 2x (lines 3, 8)"
+        for args in [('guide',), ('--preview', '--json', 'guide')]:
+            with self.subTest(args=args):
+                result = self.run_cli(*args)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (1, '', message + '\n'))
+        self.assertIn('FAIL ' + message, self.check(1))
+        report = json.loads(self.run_cli('check', '--json').stdout)
+        self.assertEqual([p['message'] for p in report['problems'] if p['kind'] == 'source'], [message])
+
     def test_selected_heading_only(self):
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Selected'
         for selected, other, code in [('Read this.', PAGE, 1), (PAGE, 'Read this.', 0)]:

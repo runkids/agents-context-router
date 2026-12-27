@@ -645,7 +645,9 @@ def select_section(src, root=None, scope=None, strip_default=False):
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
         message = f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x'
-        if not hits and isinstance(src['heading'], str):
+        if hits:
+            message += ' (lines ' + ', '.join(str(i + 1) for i, _ in hits) + ')'
+        elif isinstance(src['heading'], str):
             counts = Counter(title for _, _, title in hs)
             message += spelling_hint(src['heading'], (title for title in counts if counts[title] == 1))
         raise ValueError(message)
