@@ -253,6 +253,10 @@ Preview returns no bodies, never writes `AI_CONTEXT_LOG` and prints no JSON
 if a requested source fails.
 If both `--preview` and `--json` are local topic names, the pair loads them normally.
 
+Add `--explain` to preview to flag the configured root instructions (`kernel: true`).
+If removing one exact repeat would meet a topic’s budget, `check` reports both
+source positions, counting from 1. The check still fails until the topic fits.
+
 ## Existing router trees
 
 To consume an independent router already present inside the project, add this field to the selected outer config:

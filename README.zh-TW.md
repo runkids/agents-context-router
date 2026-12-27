@@ -225,6 +225,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 在 topic 參數前加上 `--preview --json`，例如 `python3 scripts/ai-context.py --preview --json --dedupe a b`，即可查看一次請求會載入什麼。`bytes` 是完整輸出的 UTF-8 位元組數，包含掛載路徑、分隔內容和結尾換行；拿掉 `--dedupe` 則會把重複的來源也計算在內。`topics` 保留請求的順序與重複項目。每個 topic 有 `name` 和 `sources`，每個來源包含顯示的 `path`、指定標題時才有的 `heading`、原始檔案中的 `startLine` 和 `endLine`（從 1 開始計數，頭尾兩行都包含在內；內文為空時兩者皆為 null），以及表示是否因 `--dedupe` 而省略的 `omitted`。預覽不輸出內文，也不寫入 `AI_CONTEXT_LOG`；只要有一個請求的來源失敗，就不輸出 JSON。如果 `--preview` 和 `--json` 都是本機 topic 名稱，則照常載入這兩個 topic。
 
+在預覽中加上 `--explain`，即可用 `kernel: true` 標出設定的根指令檔。如果刪除一個完全重複的來源就能符合預算，`check` 會指出兩處的位置。
+
 ## 既有的 router 目錄樹
 
 要使用專案內已存在的獨立 router，請在選取的外層設定中加入此欄位：

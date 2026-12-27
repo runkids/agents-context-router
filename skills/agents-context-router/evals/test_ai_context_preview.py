@@ -61,6 +61,18 @@ class PreviewTests(mounts.MountFixture):
             source = json.loads(result.stdout)['topics'][0]['sources'][0]
             self.assertEqual((source['startLine'], source['endLine']), (start, end))
 
+    def test_explain_kernel_per_owner(self):
+        self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md'}]
+        self.inner_cfg['rootInstructions'] = 'wiki/guide.md'
+        self.save_configs()
+        for flags in [[], ['--explain']]:
+            topics = json.loads(self.preview(*flags, 'guide', 'kb/guide').stdout)['topics']
+            self.assertEqual([t['sources'][0].get('kernel') for t in topics],
+                             [True, True] if flags else [None, None])
+        self.cfg['rootInstructions'] = []
+        self.save_configs()
+        self.assertNotIn('kernel', json.loads(self.preview('--explain', 'guide').stdout)['topics'][0]['sources'][0])
+
     def test_no_partial_preview_or_log_on_late_failure(self):
         (self.module_root / 'wiki/guide.md').write_bytes(b'\xff')
         for args, error in [(('guide', 'kb/guide'), 'utf-8'), (('guide', 'missing'), 'missing'),

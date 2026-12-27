@@ -42,6 +42,24 @@ class JsonTests(unittest.TestCase):
         self.assertEqual(data['version'], run_router(self.script, '--version').stdout.split()[-1])
         return data
 
+    def test_budget_advice_for_an_exact_repeat_that_fits_if_removed(self):
+        (self.root / 'wiki/guide.md').unlink()
+        self.write('wiki/a.md', 'Record the release tag before starting deployment.')
+        source = {'path': 'wiki/a.md'}
+        topic = self.cfg['topics']['guide']
+        for cap, second, advice in [
+                (100, source, 'remove source 2 (repeat of source 1)'),
+                (68, source, 'split the topic'),
+                (100, dict(source, stripFrontmatter=False), 'split the topic')]:
+            topic.update(maxBytes=cap, sources=[source, second])
+            self.save()
+            message = f'guide: 140 B > {cap} ({advice}'
+            result = run_router(self.script, 'check')
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(message, result.stdout)
+            self.assertTrue(any(item['kind'] == 'budget' and message in item['message']
+                                for item in self.run_json('check')['problems']))
+
     def test_success_and_list_descriptions(self):
         data = self.run_json('check')
         self.assertTrue(data['ok'])

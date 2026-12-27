@@ -2,7 +2,7 @@
 """Print only the doc sections a task needs.
 
 usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
-       ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
+       ai-context.py [--preview --json [--explain]] [--dedupe] <topic> [<topic>...]
 
 usage: ai-context.py --find <text>
 Search routed lines for a case-sensitive literal and print the first location
@@ -689,10 +689,23 @@ def compact_path_links(body, source, root=None, display_root=None):
     return ''.join(pieces)
 
 
-def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None):
+def file_identity(path):
+    info = os.stat(path)
+    return info.st_dev, info.st_ino
+
+
+def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None, explain=False, repeats=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
-    out, current = [], set()
-    for s in cfg['topics'][name]['sources']:
+    owner = ROOT if root is None else root
+    kernel = None
+    if explain:
+        try:
+            kernel = file_identity(configured_path(cfg.get('rootInstructions', 'AGENTS.md'),
+                                                   owner, 'rootInstructions'))
+        except (OSError, ValueError):
+            pass  # An invalid kernel does not prevent loading other sources.
+    out, current = [], {}
+    for position, s in enumerate(cfg['topics'][name]['sources'], 1):
         where = s['path']
         if display_root is not None:
             where = os.path.relpath(os.path.join(ROOT if root is None else root,
@@ -702,8 +715,8 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
         body = '\n'.join(lines).strip()
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
-        key = (ROOT if root is None else root, json.dumps(s, sort_keys=True))
-        current.add(key)
+        key = (owner, json.dumps(s, sort_keys=True))
+        original = current.setdefault(key, position)
         omitted = seen is not None and key in seen
         if sources is not None:
             first = next((i for i, line in enumerate(lines, start + 1) if line.strip()), None)
@@ -711,12 +724,16 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
                       'omitted': omitted}
             if 'heading' in s:
                 source['heading'] = s['heading']
+            if kernel is not None and file_identity(os.path.join(owner, s['path'].replace('\\', '/'))) == kernel:
+                source['kernel'] = True
             sources.append(source)
         if cfg.get('compactPathLinks', False):
             body = compact_path_links(body, s['path'], root=root, display_root=display_root)
         if not omitted:
             where += f' § {s["heading"]}' if 'heading' in s else ''
             out.append(f'<!-- {where} -->\n{body}')
+            if repeats is not None and original != position:
+                repeats.append((position, original, len(out[-1].encode())))
     if seen is not None:
         seen.update(current)
     return '\n\n'.join(out)
@@ -1664,8 +1681,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
     if limit is None and not settings.get('backtickedPaths') and not settings.get('repeatedLines'):
         return warnings  # The rest reads every source again.
     try:
-        kernel = os.stat(kernel_path)
-        kernel_identity = (kernel.st_dev, kernel.st_ino)
+        kernel_identity = file_identity(kernel_path)
     except OSError:
         kernel_identity = None
     pages, aged = [(kernel_identity, root_file, root_text.split('\n'))], set()
@@ -1763,7 +1779,8 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'unlisted', 'topic': qualified, 'message': f'{name}: not listed in {root_file} (agents will not know it exists)'})
         sources.extend(t['sources'])
         try:
-            rendered = render(cfg, name, root=root, scope=scope)
+            repeats = []
+            rendered = render(cfg, name, root=root, scope=scope, repeats=repeats)
             size = len(rendered.encode())
         except (ValueError, OSError) as e:
             bad.append({'kind': 'source', 'topic': qualified, 'message': f'{name}: {e}'})
@@ -1771,7 +1788,12 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         reference_text.append(rendered)
         item['bytes'] = size
         if size > cap:
-            bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
+            advice = 'split the topic; do not raise the cap'
+            for position, original, block_size in repeats:
+                if size - block_size - 2 <= cap:  # Removing a block also drops one LF pair.
+                    advice = f'remove source {position} (repeat of source {original})'
+                    break
+            bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} ({advice})'})
     bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
                                   excluded_roots=excluded_roots, scope=scope)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
@@ -1918,7 +1940,8 @@ commands:
 
 options for loading topics:
   --dedupe                   print a source shared by several topics only once
-  --preview --json           print source line ranges and total bytes instead of the text"""
+  --preview --json           print source line ranges and total bytes instead of the text
+  --explain                  flag the configured kernel in preview (kernel: true)"""
 
 
 def local_topic(name):
@@ -2003,6 +2026,12 @@ def main(argv):
         if not args:
             print('--preview --json requires at least one topic', file=sys.stderr)
             return 1
+    explain = preview and args[0] == '--explain' and '--explain' not in cfg['topics']
+    if explain:
+        args = args[1:]
+        if not args:
+            print('--explain requires at least one topic', file=sys.stderr)
+            return 1
     # A local topic literally named --dedupe keeps priority over the option.
     dedupe = args[0] == '--dedupe' and '--dedupe' not in cfg['topics']
     if dedupe:
@@ -2034,7 +2063,7 @@ def main(argv):
     for requested, owner_cfg, topic, owner_root in selected:
         try:
             sources = [] if preview else None
-            body = render(owner_cfg, topic, root=owner_root, sources=sources,
+            body = render(owner_cfg, topic, root=owner_root, sources=sources, explain=explain,
                           display_root=ROOT if owner_root is not None else None, seen=seen)
             rendered.append((requested, body))
             if preview:
