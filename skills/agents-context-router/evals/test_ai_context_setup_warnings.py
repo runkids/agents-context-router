@@ -31,7 +31,10 @@ class SetupWarningTests(unittest.TestCase):
         args = ['--strict'] if strict else []
         result = run_router(SCRIPT, 'check', '--json', *args, overrides={'AI_CONTEXT_ROOT': str(self.root)})
         self.assertEqual((result.returncode, result.stderr), (code, ''), result.stdout)
-        return json.loads(result.stdout)['warnings']
+        data = json.loads(result.stdout)
+        if strict:
+            self.assertEqual(data['problems'], [])
+        return data['warnings']
 
     def shadows(self):
         found = self.warnings('shadowedInstructions')
@@ -99,6 +102,64 @@ class SetupWarningTests(unittest.TestCase):
             self.cfg['unrouted'][pattern] = 'Local rules.'
             self.assertEqual(self.warnings('scopedOverrides'), [])
             del self.cfg['unrouted'][pattern]
+
+    def check_scoped_aliases(self, alias):
+        paths = ['pkg/AGENTS.md', alias + '/AGENTS.md']
+        expected = min('pkg', (self.root / alias).resolve().name)
+        for order in [paths, paths[::-1]]:
+            self.cfg['topics']['guide']['sources'][1:] = [{'path': path} for path in order]
+            for exempt in [False, True]:
+                with self.subTest(order=order, exempt=exempt):
+                    self.cfg['unrouted'] = {'pkg/AGENTS.override.md': 'Local.'} if exempt else {}
+                    items = self.warnings('scopedOverrides', strict=True, code=0 if exempt else 1)
+                    self.assertEqual([w['file'] for w in items], [] if exempt else [expected + '/AGENTS.override.md'])
+                    if items:
+                        self.assertIn('instead of ' + expected + '/AGENTS.md', items[0]['message'])
+
+    def test_directory_alias_exemptions(self):
+        self.write('pkg/AGENTS.md', 'Use A.')
+        self.write('pkg/AGENTS.override.md', 'Use B.')
+        try:
+            (self.root / 'alias').symlink_to('pkg', target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks unavailable')
+        self.check_scoped_aliases('alias')
+
+    def test_directory_case_alias(self):
+        self.write('pkg/AGENTS.md', 'Use A.')
+        self.write('pkg/AGENTS.override.md', 'Use B.')
+        if not (self.root / 'PKG').exists():
+            self.skipTest('case-sensitive directory')
+        self.check_scoped_aliases('PKG')
+
+    def test_instruction_case_alias(self):
+        self.write('pkg/agents.md', 'Use A.')
+        self.write('pkg/AGENTS.override.md', 'Use B.')
+        self.cfg['topics']['guide']['sources'].append({'path': 'pkg/agents.md'})
+        expected = ['pkg/AGENTS.override.md'] if (self.root / 'pkg/AGENTS.md').exists() else []
+        self.assertEqual([w['file'] for w in self.warnings('scopedOverrides')], expected)
+
+    def test_import_case_alias(self):
+        self.write('AGENTS.md', '`guide` @leaf.md @LEAF.md')
+        self.write('leaf.md', 'Leaf.')
+        if not (self.root / 'LEAF.md').exists():
+            self.write('LEAF.md', 'Another.')
+            self.assertEqual(len(self.warnings('importedFiles')), 2)
+        else:
+            self.assertEqual(len(self.warnings('importedFiles')), 1)
+
+    def test_hard_link_alias_counts_once_but_imports_from_both_folders(self):
+        self.write('AGENTS.md', '`guide` @a/page.md @b/page.md')
+        page = self.write('a/page.md', '@leaf.md')
+        self.write('a/leaf.md', 'A.')
+        self.write('b/leaf.md', 'B.')
+        try:
+            os.link(page, self.root / 'b/page.md')
+        except OSError:
+            self.skipTest('hard links unavailable')
+        items = self.warnings('importedFiles')
+        self.assertEqual([w['file'] for w in items], ['AGENTS.md', 'a/page.md', 'b/page.md'])
+        self.assertIn('imports a/page.md (8 B)', items[0]['message'])
 
     def test_scoped_override_beside_a_custom_kernel(self):
         self.cfg['rootInstructions'] = 'pkg/KERNEL.md'
@@ -209,13 +270,8 @@ class SetupWarningTests(unittest.TestCase):
         rules.unlink()
         self.assertEqual([w['kind'] for w in self.warnings('importedFiles')], ['import'])
         self.assertEqual(self.warnings(), [])
-        self.cfg['warnings'] = {'missingImports': True}
-        self.write('wiki/ai-context.json', json.dumps(self.cfg))
-        result = run_router(SCRIPT, 'check', '--strict', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
-        self.assertEqual(result.returncode, 1)
-        data = json.loads(result.stdout)
-        self.assertEqual(data['problems'], [])
-        self.assertEqual([(w['kind'], w['file'], w['line'], w['message']) for w in data['warnings']], [
+        items = self.warnings('missingImports', strict=True, code=1)
+        self.assertEqual([(w['kind'], w['file'], w['line'], w['message']) for w in items], [
             ('missingImport', 'AGENTS.md', 2, 'AGENTS.md:2: missing import @./rules.md'),
             ('missingImport', 'docs/a.md', 6, 'docs/a.md:6: missing import @../gone.md')])
 

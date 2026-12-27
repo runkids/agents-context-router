@@ -1583,10 +1583,19 @@ def same_file(path, other):
         return False
 
 
+def file_identity(info):
+    return info.st_dev, info.st_ino
+
+
 def imported_files(path, scope):
-    """Yield importer, line, token and first resolved path (None for explicit misses)."""
-    pending = [os.path.realpath(path)]
-    seen = set(pending)
+    """Yield importer, line, token, path and size (both None for explicit misses)."""
+    try:
+        start = os.path.realpath(path)
+        initial = file_identity(os.stat(start))
+        visited = {(initial, file_identity(os.stat(os.path.dirname(start))))}
+    except (OSError, ValueError):
+        return
+    pending, counted = [start], {initial}
     while pending:
         current = pending.pop(0)
         try:
@@ -1600,57 +1609,75 @@ def imported_files(path, scope):
                     if not scope.contains_resolved(os.path.normcase(resolved)):
                         explicit = False
                         continue
-                    if not os.path.isfile(resolved):
-                        if explicit and os.path.exists(resolved):
-                            explicit = False
-                        continue
+                    info = os.stat(resolved)
+                except FileNotFoundError:
+                    continue
                 except (OSError, ValueError):
                     explicit = False
                     continue
-                if resolved not in seen:
-                    seen.add(resolved)
+                if not stat.S_ISREG(info.st_mode):
+                    explicit = False
+                    continue
+                # A hard link in another directory can import different children.
+                identity = file_identity(info)
+                if identity not in counted:
+                    counted.add(identity)
+                    yield current, line, target, resolved, info.st_size
+                try:
+                    location = identity, file_identity(os.stat(os.path.dirname(resolved)))
+                except (OSError, ValueError):
+                    break
+                if location not in visited:
+                    visited.add(location)
                     pending.append(resolved)
-                    yield current, line, target, resolved
                 break
             else:
                 if explicit:
-                    yield current, line, target, None
+                    yield current, line, target, None, None
 
 
 def instruction_files(settings, owner, scope, root_file, kernel, sources):
     """Check the kernel and only the scoped instructions named by topics."""
     if settings.get('shadowedInstructions'):
-        yield kernel, root_file, True
+        yield kernel, root_file, None
     if not settings.get('scopedOverrides'):
         return
-    folder, name = os.path.split(kernel)
-    seen = {(os.path.realpath(folder), name)}
+    root_dir, root_name = os.path.split(kernel)
+    try:
+        reserved = file_identity(os.stat(root_dir)) if root_name == 'AGENTS.md' else None
+    except (OSError, ValueError):
+        reserved = None
+    groups = {}
     for source in sources:
-        rel = source['path'].replace('\\', '/')
-        folder, name = os.path.split(os.path.join(owner, rel))
-        if name != 'AGENTS.md':
+        folder, name = os.path.split(os.path.join(owner, source['path'].replace('\\', '/')))
+        if name.casefold() != 'agents.md':
             continue
         try:
             directory = os.path.realpath(folder)
-            if (directory, name) in seen or not scope.contains_resolved(os.path.normcase(directory), allow_root=True):
+            if not scope.contains_resolved(os.path.normcase(directory), allow_root=True):
                 continue
-            source_path(source, owner, scope)
+            identity = file_identity(os.stat(directory))
+            if identity == reserved:
+                continue
+            path = source_path(source, owner, scope)
+            if name != 'AGENTS.md' and not same_file(path, os.path.join(directory, 'AGENTS.md')):
+                continue
         except (OSError, ValueError):
             continue
-        seen.add((directory, name))
-        # relpath collapses '..' before following symlinks. Keep the actual neighbor.
-        if '..' in rel.split('/'):
-            folder = directory
-        yield os.path.join(folder, name), rel, False
+        rel = owner_relative(directory, owner).replace(os.sep, '/')
+        groups.setdefault(identity, {})['' if rel == '.' else rel] = directory
+    for directories in groups.values():
+        first = min(directories)
+        yield os.path.join(directories[first], 'AGENTS.md'), posixpath.join(first, 'AGENTS.md'), directories
 
 
-def shadowing_files(cfg, owner, scope, kernel, check_claude):
+def shadowing_files(cfg, owner, scope, kernel, directories):
     """Yield (file, reason) for instruction files that an agent may read instead of the named instructions."""
     folder, name = os.path.split(kernel)
     # Claude Code loads all its files together, so one that leads to the kernel is enough.
     # Codex does not expand imports, so its override has to be the kernel itself.
     groups = []
-    if check_claude:
+    if directories is None:
         groups.append((True, ('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md')))
     if name == 'AGENTS.md':
         groups.append((False, ('AGENTS.override.md',)))
@@ -1661,11 +1688,16 @@ def shadowing_files(cfg, owner, scope, kernel, check_claude):
         if any(same_file(path, kernel) for path in paths):
             continue
         if imports and any(found and same_file(found, kernel) for path in paths
-                           for _, _, _, found in imported_files(path, scope)):
+                           for _, _, _, found, _ in imported_files(path, scope)):
             continue
         for path in paths:
-            rel = os.path.relpath(path, owner).replace(os.sep, '/')
-            if not any(rel == pattern or fnmatch.fnmatchcase(rel, pattern) for pattern in exceptions):
+            if directories is None:
+                aliases = [os.path.relpath(path, owner).replace(os.sep, '/')]
+            else:
+                aliases = [posixpath.join(d, os.path.basename(path)) for d in directories]
+            if not any(rel == pattern or fnmatch.fnmatchcase(rel, pattern)
+                       for rel in aliases for pattern in exceptions):
+                rel = min(aliases)
                 target = os.path.relpath(kernel, os.path.dirname(path)).replace(os.sep, '/')
                 yield rel, f'import it there with @{target}, remove {rel},' if imports else 'remove the override'
 
@@ -1677,20 +1709,20 @@ def config_warnings(cfg, owner, scope, root_file, kernel, sources, namespace):
         for key, similar in unknown_keys(cfg):
             hint = f' (did you mean {similar}?)' if similar else ''
             warnings.append({'kind': 'key', 'message': f'config: unknown key {diagnostic(key)}{hint}'})
-    for instructions, label, check_claude in instruction_files(settings, owner, scope, root_file, kernel, sources):
-        for rel, remedy in shadowing_files(cfg, owner, scope, instructions, check_claude):
+    for instructions, label, directories in instruction_files(settings, owner, scope, root_file, kernel, sources):
+        for rel, remedy in shadowing_files(cfg, owner, scope, instructions, directories):
             warnings.append({'kind': 'shadow', 'file': rel,
                              'message': f'{rel}: agents may read it instead of {label} '
                                         f'({remedy} or list it under "unrouted" with a reason)'})
     if settings.get('importedFiles') or settings.get('missingImports'):
         root_path = os.path.realpath(kernel)
-        for parent, line, target, path in imported_files(kernel, scope):
+        for parent, line, target, path, size in imported_files(kernel, scope):
             if not settings.get('importedFiles' if path else 'missingImports'):
                 continue
             source = root_file if parent == root_path else owner_relative(parent, owner).replace(os.sep, '/')
             if path:
                 rel = owner_relative(path, owner).replace(os.sep, '/')
-                message = f'imports {rel} ({os.path.getsize(path)} B), which the root budget does not count'
+                message = f'imports {rel} ({size} B), which the root budget does not count'
             else:
                 message = f'missing import @{target}'
             warnings.append({'kind': 'import' if path else 'missingImport', 'file': source, 'line': line,
@@ -1718,7 +1750,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
         return warnings  # The rest reads every source again.
     try:
         kernel = os.stat(kernel_path)
-        kernel_identity = (kernel.st_dev, kernel.st_ino)
+        kernel_identity = file_identity(kernel)
     except OSError:
         kernel_identity = None
     pages, aged = [(kernel_identity, root_file, root_text.split('\n'))], set()
@@ -1729,7 +1761,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
             info = os.stat(os.path.join(owner, path))
         except (ValueError, OSError):
             continue  # render already reports the source as FAIL source
-        identity = (info.st_dev, info.st_ino)
+        identity = file_identity(info)
         if limit is not None and identity not in aged:
             aged.add(identity)
             age = time.time() - info.st_mtime
