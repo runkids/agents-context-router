@@ -14,6 +14,21 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 
 
 class JsonTests(unittest.TestCase):
+    def test_only_active_exact_spans_list_topics(self):
+        self.cfg['warnings'] = {'routerTopics': True}
+        self.save()
+        for row in ['<!-- `guide` -->', 'old <!-- `guide` --> row', '<!--\n`guide`\n-->',
+                    '```\n`guide`\n```', '| guide |', '| `guide ` |', '| `guide` |']:
+            with self.subTest(row=row):
+                for path in ('AGENTS.md', 'wiki/README.md'):
+                    self.write(path, row + '\n')
+                result = run_router(self.script, 'check', '--strict')
+                listed = row == '| `guide` |'
+                self.assertEqual(result.returncode, 0 if listed else 1)
+                self.assertEqual(result.stdout.splitlines()[2:-1], [] if listed else [
+                    'FAIL guide: not listed in AGENTS.md (agents will not know it exists). Add `guide` in backticks.',
+                    'WARN guide: not listed in wiki/README.md. Add `guide` in backticks.'])
+
     def test_list_distinguishes_exact_names_before_padding(self):
         names = ['guide', 'guide ', "'guide '", ' guide', 'a\nb', r'a\nb', 'a"b']
         self.write('wiki/guide.md', '# Start\nDeploy\n# Undo\nRollback\n')
@@ -157,7 +172,7 @@ class JsonTests(unittest.TestCase):
              'message': "wiki/orphan.md:1: relative link 'missing.md' is not a file inside repo"},
             {'kind': 'budget', 'file': 'AGENTS.md', 'message': 'AGENTS.md 10 B > 1'},
             {'kind': 'unlisted', 'topic': 'guide',
-             'message': 'guide: not listed in AGENTS.md (agents will not know it exists)'},
+             'message': 'guide: not listed in AGENTS.md (agents will not know it exists). Add `guide` in backticks.'},
             {'kind': 'source', 'topic': 'guide',
              'message': "guide: wiki/guide.md: heading 'Missing' found 0x"},
         ])
@@ -168,7 +183,7 @@ class JsonTests(unittest.TestCase):
             'FAIL wiki/history/old.md: history file not indexed in wiki/README.md\n'
             "FAIL wiki/orphan.md:1: relative link 'missing.md' is not a file inside repo\n"
             'FAIL AGENTS.md 10 B > 1\n'
-            'FAIL guide: not listed in AGENTS.md (agents will not know it exists)\n'
+            'FAIL guide: not listed in AGENTS.md (agents will not know it exists). Add `guide` in backticks.\n'
             "FAIL guide: wiki/guide.md: heading 'Missing' found 0x\n"
             '6 problem(s)\n', '', 1))
 

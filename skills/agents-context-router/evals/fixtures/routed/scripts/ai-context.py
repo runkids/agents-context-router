@@ -1625,6 +1625,10 @@ def shadowing_files(cfg, owner, scope, kernel):
                 yield rel, f'import it there with @{target}, remove {rel},' if imports else 'remove the override'
 
 
+def listed_topics(text):
+    return {span for _, span in link_destinations(text.split('\n'), code=True)}
+
+
 def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
     """Warnings about the config and instruction files rather than routed text."""
     settings, warnings = cfg.get('warnings', {}), []
@@ -1654,10 +1658,11 @@ def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
             text = read_text(os.path.join(owner, router), owner, scope=scope)
         except (OSError, ValueError):
             return warnings  # link_problems reports the router file.
+        listed = listed_topics(text)
         for name in cfg['topics']:
-            if f'`{name}`' not in text:
+            if name not in listed:
                 warnings.append({'kind': 'router', 'topic': namespace + name, 'file': router,
-                                 'message': f'{name}: not listed in {router}'})
+                                 'message': f'{name}: not listed in {router}. Add `{name}` in backticks.'})
     return warnings
 
 
@@ -1754,6 +1759,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
                                        scope=scope, root_text=root_text)) + bad
     root_text = root_text or ''
+    listed = listed_topics(root_text)
     reference_text, topics, sources = [root_text], [], []
     for name, t in cfg['topics'].items():
         qualified = namespace + name
@@ -1765,8 +1771,10 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
                                     **({'heading': source['heading']} if 'heading' in source else {}))
                                for source in t['sources']]
         topics.append(item)
-        if f'`{name}`' not in root_text:
-            bad.append({'kind': 'unlisted', 'topic': qualified, 'message': f'{name}: not listed in {root_file} (agents will not know it exists)'})
+        if name not in listed:
+            bad.append({'kind': 'unlisted', 'topic': qualified,
+                        'message': f'{name}: not listed in {root_file} (agents will not know it exists). '
+                                   f'Add `{name}` in backticks.'})
         sources.extend(t['sources'])
         try:
             rendered = render(cfg, name, root=root, scope=scope)

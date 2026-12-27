@@ -193,7 +193,7 @@ class SetupWarningTests(unittest.TestCase):
         self.write('wiki/README.md', 'guide\n')
         self.assertEqual(self.warnings('routerTopics'),
                          [{'kind': 'router', 'topic': 'guide', 'file': 'wiki/README.md',
-                           'message': 'guide: not listed in wiki/README.md'}])
+                           'message': 'guide: not listed in wiki/README.md. Add `guide` in backticks.'}])
         self.write('wiki/README.md', '| `guide` |\n')
         self.assertEqual(self.warnings('routerTopics'), [])
         (self.root / 'wiki/README.md').unlink()
