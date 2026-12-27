@@ -6,10 +6,8 @@ import tempfile
 import unittest
 
 
-SKILL = Path(__file__).resolve().parents[1]
-SCRIPT = SKILL / 'scripts/ai-context.py'
 sys.dont_write_bytecode = True
-from fixture_helpers import run_router, write_fixture
+from fixture_helpers import SCRIPT, SKILL, run_router, write_fixture
 
 
 class ShippedManualTests(unittest.TestCase):

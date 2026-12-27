@@ -7,11 +7,9 @@ import sys
 import tempfile
 import unittest
 
-from fixture_helpers import run_router, write_fixture
+from fixture_helpers import SCRIPT, run_router, write_fixture
 
 
-SKILL = Path(__file__).resolve().parents[1]
-SCRIPT = SKILL / 'scripts/ai-context.py'
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('frontmatter_router', SCRIPT)
 router = importlib.util.module_from_spec(spec)

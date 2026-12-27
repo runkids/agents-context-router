@@ -8,7 +8,7 @@
 
 ![出现 E_CAPTCHA 时，Agent 读取共用规则和 debugging，共计 3,494 B。](assets/task-context.svg)
 
-在[示例项目](skills/agents-context-router/evals/fixtures/routed/)中，查询开发端口只需要共用规则（2,704 B）。处理 `E_CAPTCHA` 时，Agent 选择 `debugging`，找到暂停抓取该港口的操作步骤（合计 3,494 B）。如果还要规划回滚，则再读取 `build-deploy`（合计 4,048 B）。
+在[示例项目](evals/fixtures/routed/)中，查询开发端口只需要共用规则（2,704 B）。处理 `E_CAPTCHA` 时，Agent 选择 `debugging`，找到暂停抓取该港口的操作步骤（合计 3,494 B）。如果还要规划回滚，则再读取 `build-deploy`（合计 4,048 B）。
 
 以上是 `check` 列出的文件和 topic 大小之和。Skill 会选三个实际任务，比较整理前后读取的文档字节数。实际 token 用量取决于客户端。若指令很短且适用于每个任务，保留原样即可。
 

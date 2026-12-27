@@ -9,9 +9,8 @@ import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 sys.dont_write_bytecode = True
-from fixture_helpers import run_router, write_fixture
+from fixture_helpers import SCRIPT, run_router, write_fixture
 
 
 spec = importlib.util.spec_from_file_location('headings_ai_context', SCRIPT)

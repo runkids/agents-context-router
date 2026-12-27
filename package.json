@@ -4,6 +4,21 @@
   "description": "Route coding agents to only the repository context each task needs.",
   "license": "MIT",
   "type": "module",
+  "files": [
+    "skills/agents-context-router/SKILL.md",
+    "skills/agents-context-router/assets/",
+    "skills/agents-context-router/references/",
+    "skills/agents-context-router/scripts/ai-context.py",
+    ".opencode/plugins/",
+    "cordis.patch.yml",
+    "plugin.json",
+    ".*-plugin/*",
+    ".agents/plugins/",
+    "assets/",
+    "README.*.md",
+    "CONTRIBUTING.md",
+    "docs/"
+  ],
   "main": ".opencode/plugins/agents-context-router.js",
   "exports": {
     ".": "./.opencode/plugins/agents-context-router.js",

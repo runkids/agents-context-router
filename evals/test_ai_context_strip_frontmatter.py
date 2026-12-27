@@ -6,10 +6,9 @@ import sys
 import tempfile
 import unittest
 
-from fixture_helpers import run_router, write_fixture
+from fixture_helpers import SCRIPT, run_router, write_fixture
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 sys.dont_write_bytecode = True
 META = '---\ntype: Runbook\ndescription: metadata\n---\n'
 

@@ -12,7 +12,7 @@ Agent 看表選擇 topic，由本機 Python 腳本輸出對應的檔案或 Markd
 
 ![遇到 E_CAPTCHA 時，Agent 讀取共用規則 2,704 B 和 debugging 790 B，合計 3,494 B，其他主題不載入。](assets/task-context.svg)
 
-[範例專案](skills/agents-context-router/evals/fixtures/routed/)的 worker 回報 `E_CAPTCHA`。Agent 讀取 [`debugging`](skills/agents-context-router/evals/fixtures/routed/wiki/debugging.md)，得知應先**暫停抓取該港口的資料**。
+[範例專案](evals/fixtures/routed/)的 worker 回報 `E_CAPTCHA`。Agent 讀取 [`debugging`](evals/fixtures/routed/wiki/debugging.md)，得知應先**暫停抓取該港口的資料**。
 
 | 任務 | 額外載入 | 總量 (B) |
 | --- | --- | ---: |
@@ -198,7 +198,7 @@ codex plugin list
 下載這個 repo 後，從根目錄執行以下指令。只需要 Python 3.8 以上的標準函式庫。Windows 可用 `py -3` 或 `python` 取代 `python3`。
 
 ```sh
-cd skills/agents-context-router/evals/fixtures/routed
+cd evals/fixtures/routed
 python3 scripts/ai-context.py list
 python3 scripts/ai-context.py --find E_CAPTCHA
 python3 scripts/ai-context.py debugging
@@ -221,7 +221,7 @@ python3 scripts/ai-context.py check
 | 檔案 | 負責的內容 |
 | --- | --- |
 | `AGENTS.md` | 共用規則和一張任務對照表 |
-| [`wiki/ai-context.json`](skills/agents-context-router/evals/fixtures/routed/wiki/ai-context.json) | 每個 topic 對應的檔案或精確的 Markdown 標題 |
+| [`wiki/ai-context.json`](evals/fixtures/routed/wiki/ai-context.json) | 每個 topic 對應的檔案或精確的 Markdown 標題 |
 | `wiki/<topic>.md` | 操作步驟、範例和特定任務的經驗 |
 | `wiki/README.md` | Wiki 導覽及 `wiki/history/` 的歷史索引 |
 | `scripts/ai-context.py` | 輸出 topic 和檢查設定的本機腳本 |

@@ -26,7 +26,9 @@ We weigh the benefit against what users would need to learn, configure and maint
 
 ## Send a pull request
 
+Keep tests and sample projects in [evals/](evals/) outside the public `skills/` directory. The sample deploy skill uses `SKILL.md.fixture` so recursive installers skip it. When running a task evaluation, treat that file as the project's deploy instructions.
+
 - Keep fixes separate from feature proposals. Explain the behavior change and how you verified it.
-- For a router fix, add a focused regression case in [evals](skills/agents-context-router/evals/). Keep the [script](skills/agents-context-router/scripts/ai-context.py) and its [example copy](skills/agents-context-router/evals/fixtures/routed/scripts/ai-context.py) identical.
-- For a workflow change, update the [skill](skills/agents-context-router/SKILL.md) and relevant examples. Keep the [manual template](skills/agents-context-router/assets/wiki-ai-context.md) and [sample manual](skills/agents-context-router/evals/fixtures/routed/wiki/ai-context.md) identical.
+- For a router fix, add a focused regression case in [evals](evals/). Keep the [script](skills/agents-context-router/scripts/ai-context.py) and its [example copy](evals/fixtures/routed/scripts/ai-context.py) identical.
+- For a workflow change, update the [skill](skills/agents-context-router/SKILL.md) and relevant examples. Keep the [manual template](skills/agents-context-router/assets/wiki-ai-context.md) and [sample manual](evals/fixtures/routed/wiki/ai-context.md) identical.
 - Run the relevant [local checks](docs/releasing.md#local-checks). If you changed routing, compare the affected topic outputs and check that the task still has all required steps.

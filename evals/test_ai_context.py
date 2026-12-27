@@ -14,10 +14,8 @@ import unittest
 from unittest.mock import patch
 
 
-SKILL = Path(__file__).resolve().parents[1]
-SCRIPT = SKILL / 'scripts/ai-context.py'
 sys.dont_write_bytecode = True  # keep __pycache__ out of the shipped scripts/ folder
-from fixture_helpers import run_router, write_fixture
+from fixture_helpers import ROUTED, SCRIPT, SKILL, run_router, write_fixture
 
 
 spec = importlib.util.spec_from_file_location('ai_context', SCRIPT)
@@ -32,7 +30,7 @@ class CheckTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.script = self.root / 'scripts/ai-context.py'
         self.script.parent.mkdir()
-        shutil.copy2(SKILL / 'scripts/ai-context.py', self.script)
+        shutil.copy2(SCRIPT, self.script)
         self.write('AGENTS.md', '`guide`\n')
         self.write('wiki/README.md', 'wiki/README.md\n')
         self.write('wiki/guide.md', '# Guide\nUse this guide.\n')
@@ -217,8 +215,8 @@ class CheckTests(unittest.TestCase):
                 result = self.run_cli(*args)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, ''))
         fixture = self.root / 'fixture'
-        shutil.copytree(SKILL / 'evals/fixtures/routed', fixture)
-        shutil.copy2(SKILL / 'scripts/ai-context.py', fixture / 'scripts/ai-context.py')
+        shutil.copytree(ROUTED, fixture)
+        shutil.copy2(SCRIPT, fixture / 'scripts/ai-context.py')
         result = subprocess.run([sys.executable, str(fixture / 'scripts/ai-context.py'), 'check'],
                                 env={k: v for k, v in os.environ.items()
                                      if k not in ('AI_CONTEXT_ROOT', 'AI_CONTEXT_CONFIG')},
@@ -275,10 +273,9 @@ class SectionTests(unittest.TestCase):
         return run_router(self.root / 'scripts/ai-context.py', *args)
 
     def test_shipped_artifacts_match_distributable_assets(self):
-        base = SCRIPT.parents[1]
-        self.assertEqual(SCRIPT.read_bytes(), (base / 'evals/fixtures/routed/scripts/ai-context.py').read_bytes())
-        self.assertEqual((base / 'assets/wiki-ai-context.md').read_bytes(),
-                         (base / 'evals/fixtures/routed/wiki/ai-context.md').read_bytes())
+        self.assertEqual(SCRIPT.read_bytes(), (ROUTED / 'scripts/ai-context.py').read_bytes())
+        self.assertEqual((SKILL / 'assets/wiki-ai-context.md').read_bytes(),
+                         (ROUTED / 'wiki/ai-context.md').read_bytes())
 
     def test_exact_heading_preserves_literal_hashes(self):
         source = self.cfg['topics']['guide']['sources'][0]
@@ -350,8 +347,6 @@ class SectionTests(unittest.TestCase):
         result = self.cli('check')
         self.assertEqual(result.returncode, 1)
         self.assertIn("heading 'Selected' found 2x", result.stdout)
-
-
 
 
 class RouterTests(unittest.TestCase):
@@ -561,11 +556,9 @@ class RouterTests(unittest.TestCase):
         self.assertIn('../outside.md: outside repo', result.stdout)
 
     def test_canonical_script_checks_existing_fixture(self):
-        fixture = Path(__file__).resolve().parent / 'fixtures' / 'routed'
-        result = self.run_cli('check', {'AI_CONTEXT_ROOT': str(fixture)})
+        result = self.run_cli('check', {'AI_CONTEXT_ROOT': str(ROUTED)})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('\nok\n', result.stdout)
-
 
 
 if __name__ == '__main__':

@@ -4,9 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from fixture_helpers import run_router, write_fixture
-
-SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
+from fixture_helpers import SCRIPT, run_router, write_fixture
 
 
 class MigrationTests(unittest.TestCase):

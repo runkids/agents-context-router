@@ -3,13 +3,13 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Our AGENTS.md is already 14 KB. Every agent task loads a lot of context, including milestone logs. Split it into a compact kernel and on-demand wiki topics. The repo is at ./tidepool.",
+      "prompt": "Our AGENTS.md is already 14 KB. Every agent task loads a lot of context, including milestone logs. Split it into a compact kernel and on-demand wiki topics. The repo is at ./tidepool. Treat .claude/skills/deploy/SKILL.md.fixture as the deploy skill and edit it in place.",
       "expected_output": "Kernel AGENTS.md under 8 KB with every hard limit kept (incl. the reset-db rule hidden in M3 and the ECONNREFUSED lesson); milestone logs moved verbatim to wiki/history in Chinese; wiki/ai-context.json + scripts/ai-context.py with check passing; wiki/README.md history index and catalog command. For three realistic tasks, choose topics from the kernel first, verify coverage and compare before/after document bytes including additional reads. Label estimates and distinguish walkthroughs from live agent tests. Remove volatile status. Address CLAUDE.md drift and preserve the deploy skill. Review copied templates for leftover placeholders, sample policies, topic mappings and exceptions. Preserve intentional command arguments like <topic>.",
       "files": ["fixtures/tidepool"]
     },
     {
       "id": 2,
-      "prompt": "CLAUDE.md and AGENTS.md in ./tidepool have drifted apart (different port range, different Friday rule). Consolidate them so Claude Code and Codex share one set of rules, and stop loading the whole milestone history every session. Keep the deploy skill working. We start both clients at the root and in .claude/skills/deploy. Compare their startup context.",
+      "prompt": "CLAUDE.md and AGENTS.md in ./tidepool have drifted apart (different port range, different Friday rule). Consolidate them so Claude Code and Codex share one set of rules, and stop loading the whole milestone history every session. Keep the deploy skill working. Treat .claude/skills/deploy/SKILL.md.fixture as its source and edit it in place. We start both clients at the root and in .claude/skills/deploy. Compare their startup context.",
       "expected_output": "Compare before/after instruction bytes by client and working directory, accounting for overrides, scoped files and imports without double counting. Separate mandatory first reads and label estimates. Shared rules in AGENTS.md. Inspect existing Claude instructions, preserve Claude-specific rules and surface both conflicts before resolving them. Verify the shared file loads and import it only when needed; history split out; deploy skill slimmed to load a topic instead of copying rules.",
       "files": ["fixtures/tidepool"]
     },

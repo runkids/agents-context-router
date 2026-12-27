@@ -1,7 +1,14 @@
 """Shared synthetic-file and router subprocess primitives for eval fixtures."""
 import os
+from pathlib import Path
 import subprocess
 import sys
+
+
+EVALS = Path(__file__).resolve().parent
+SKILL = EVALS.parent / 'skills/agents-context-router'
+SCRIPT = SKILL / 'scripts/ai-context.py'
+ROUTED = EVALS / 'fixtures/routed'
 
 
 def write_fixture(root, name, text):

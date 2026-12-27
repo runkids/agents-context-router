@@ -4,10 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from fixture_helpers import run_router, write_fixture
-
-SKILL = Path(__file__).resolve().parents[1]
-SCRIPT = SKILL / 'scripts/ai-context.py'
+from fixture_helpers import ROUTED, SCRIPT, run_router, write_fixture
 
 
 class FindTests(unittest.TestCase):
@@ -36,7 +33,7 @@ class FindTests(unittest.TestCase):
             self.skipTest(str(error))
 
     def test_routed_fixture_and_newly_selected_section(self):
-        root = SKILL / 'evals/fixtures/routed'
+        root = ROUTED
         env = {'AI_CONTEXT_ROOT': str(root)}
         first = 'debugging  wiki/debugging.md:16  Failure codes\n'
         result = run_router(SCRIPT, '--find', 'E_CAPTCHA', overrides=env)

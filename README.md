@@ -12,7 +12,7 @@ The agent chooses a topic from the table. A local Python script prints the selec
 
 ![For E_CAPTCHA the agent reads AGENTS.md (2,704 B) and debugging (790 B), totaling 3,494 B. Other topics stay closed.](assets/task-context.svg)
 
-A [sample project](skills/agents-context-router/evals/fixtures/routed/) collects tide data. When a worker reports `E_CAPTCHA`, [`debugging`](skills/agents-context-router/evals/fixtures/routed/wiki/debugging.md) tells the agent to **pause collection for that harbor**.
+A [sample project](evals/fixtures/routed/) collects tide data. When a worker reports `E_CAPTCHA`, [`debugging`](evals/fixtures/routed/wiki/debugging.md) tells the agent to **pause collection for that harbor**.
 
 | Task | Extra topics | Total (B) |
 | --- | --- | ---: |
@@ -196,7 +196,7 @@ If `codex plugin list` still shows an older version, run `codex plugin add agent
 From a checkout of **this repository**, run the bundled example with Python 3.8+ and the standard library. On Windows, use `py -3` or `python` in place of `python3`.
 
 ```sh
-cd skills/agents-context-router/evals/fixtures/routed
+cd evals/fixtures/routed
 python3 scripts/ai-context.py list
 python3 scripts/ai-context.py --find E_CAPTCHA
 python3 scripts/ai-context.py debugging
@@ -219,7 +219,7 @@ In your own project, run the same commands from its root after setup. From `wiki
 | File | What belongs there |
 | --- | --- |
 | `AGENTS.md` | Rules for every task and one table explaining when to load each topic |
-| [`wiki/ai-context.json`](skills/agents-context-router/evals/fixtures/routed/wiki/ai-context.json) | Each topic’s source files or exact Markdown headings |
+| [`wiki/ai-context.json`](evals/fixtures/routed/wiki/ai-context.json) | Each topic’s source files or exact Markdown headings |
 | `wiki/<topic>.md` | Procedures, examples and task-specific lessons |
 | `wiki/README.md` | Navigation and an index of dated records in `wiki/history/` |
 | `scripts/ai-context.py` | The local script that prints topics and checks the configuration |
