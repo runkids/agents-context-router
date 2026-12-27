@@ -615,7 +615,11 @@ def source_lines(src, root, scope):
 
 
 def spelling_hint(value, choices, prefix=''):
-    matches = difflib.get_close_matches(value, choices, 1)
+    choices = list(choices)
+    folded = value.casefold()
+    matches = [name for name in choices if name.casefold() == folded]
+    if len(matches) != 1:
+        matches = difflib.get_close_matches(value, choices, 1)
     return f' (did you mean {prefix + matches[0]!r}?)' if matches else ''
 
 
@@ -1561,9 +1565,10 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                 target = os.path.realpath(os.path.normpath(os.path.join(os.path.dirname(path), dest)))
             except (OSError, ValueError):
                 target = ''
-            if not inside_root(target, scope) or not os.path.isfile(target):
+            contained = target and inside_root(target, scope, allow_root=True)
+            if not contained or not os.path.isfile(target):
                 message = f'{rel}:{line}: relative link {raw!r} is not a file inside repo'
-                if target and inside_root(target, scope, allow_root=True) and os.path.isdir(target):
+                if contained and os.path.isdir(target):
                     readme = os.path.join(target, 'README.md')
                     if inside_root(readme, scope) and os.path.isfile(readme):
                         message += ' (try README.md in that directory)'
@@ -2065,7 +2070,9 @@ def main(argv):
                 owner_cfg, owner_root, topic = cfg, None, requested
             if topic not in owner_cfg['topics']:
                 if entry is None:
-                    hint = spelling_hint(topic, local_names(cfg, namespaces))
+                    candidates = (name for name in local_names(cfg, namespaces)
+                                  if name not in ('check', 'list', '--version'))
+                    hint = spelling_hint(topic, candidates)
                 else:
                     hint = spelling_hint(topic, owner_cfg['topics'], prefix + '/')
                 print(f'unknown topic {requested!r}; rerun this script with list{hint}', file=sys.stderr)

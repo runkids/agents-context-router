@@ -57,35 +57,6 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result.stderr, '')
         return result.stdout
 
-    def test_early_pipe_close_preserves_status(self):
-        body = 'a' * 14999 + '\n'
-        names = [f'topic{i}' for i in range(8)]
-        for name in names:
-            path = f'wiki/{name}.md'
-            self.write(path, body)
-            self.cfg['topics'][name] = {'sources': [{'path': path}]}
-        full = self.run_cli(*names)
-        self.assertEqual((full.returncode, full.stderr), (0, ''))
-        self.assertEqual(full.stdout, '\n'.join(f'<!-- wiki/{name}.md -->\n{body}' for name in names))
-        self.check(1)  # PAGE is still unlisted.
-        env = {key: value for key, value in os.environ.items() if not key.startswith('AI_CONTEXT_')}
-        for args, status in [(names, 0), (['--version'], 0), (['check'], 1)]:
-            with self.subTest(args=args):
-                # Exercise both a buffered flush and a failure before check returns its status.
-                env['PYTHONUNBUFFERED'] = '1' if args == ['check'] else ''
-                reader, writer = os.pipe()
-                os.close(reader)
-                with os.fdopen(writer, 'wb') as pipe:
-                    result = subprocess.run([sys.executable, str(self.script), *args], env=env,
-                                            stdout=pipe, stderr=subprocess.PIPE, encoding='utf-8')
-                self.assertEqual((result.returncode, result.stderr), (status, ''))
-
-    def test_other_stdout_errors_propagate(self):
-        with patch.object(sys, 'stdout') as stream:
-            stream.write.side_effect = OSError('write failed')
-            with self.assertRaisesRegex(OSError, 'write failed'):
-                router.main(['ai-context.py', '--version'])
-
     def test_indexed_opt_in(self):
         for patterns, code in [(None, 0), ([], 0), (['projects/*/*-runbook.md'], 1)]:
             with self.subTest(patterns=patterns):
@@ -125,52 +96,6 @@ class CheckTests(unittest.TestCase):
                         sources[-1]['heading'] = 'Deploy'
                 self.cfg['topics']['guide']['sources'] = sources
                 self.check(1 if surface in ['basename', 'relative'] else 0)
-
-    def test_decode_error_names_the_unreadable_source(self):
-        self.cfg['topics']['guide']['sources'].append({'path': 'wiki/b.md'})
-        (self.root / 'wiki/b.md').write_bytes(b'Caf\xe9')
-        for args in [('guide',), ('--find', 'Guide')]:
-            with self.subTest(args=args):
-                result = self.run_cli(*args)
-                self.assertEqual((result.returncode, result.stdout), (1, ''))
-                self.assertIn("guide: wiki/b.md: 'utf-8' codec can't decode byte 0xe9", result.stderr)
-                self.assertIn('save as UTF-8', result.stderr)
-
-    def test_heading_hint_requires_a_unique_active_heading(self):
-        source = self.cfg['topics']['guide']['sources'][0]
-        source['heading'] = 'guide'
-        self.write('wiki/guide.md', '# Guide\n```\n# guide\n# Guide\n```\n')
-        result = self.run_cli('guide')
-        self.assertEqual((result.returncode, result.stdout), (1, ''))
-        self.assertIn("heading 'guide' found 0x (did you mean 'Guide'?)", result.stderr)
-        for heading in ['guide', 'distant', None]:
-            self.write('wiki/guide.md', '# Guide\n# Guide\n```\n# guide\n```\n')
-            source['heading'] = heading
-            result = self.run_cli('guide')
-            self.assertIn('found 0x', result.stderr)
-            self.assertNotIn('did you mean', result.stderr)
-
-    def test_directory_hint_requires_a_valid_readme(self):
-        self.write('docs/README.md', '# Docs\n')
-        self.write('README.md', '# Project\n')
-        self.write('wiki/guide.md', '[docs](../docs/)\n[missing](../missing/)\n[root](../)\n')
-        report = json.loads(self.run_cli('check', '--json').stdout)
-        links = [p for p in report['problems'] if p['kind'] == 'link']
-        self.assertEqual([(p['file'], p['line']) for p in links], [('wiki/guide.md', n) for n in (1, 2, 3)])
-        self.assertIn("'../docs/' is not a file inside repo", links[0]['message'])
-        self.assertEqual(['README.md' in p['message'] for p in links], [True, False, True])
-
-    def test_ambiguous_heading_reports_active_line_numbers(self):
-        self.cfg['topics']['guide']['sources'][0]['heading'] = 'Start'
-        self.write('wiki/guide.md', '# Guide\n\n## Start\n```\n## Start\n```\nWork\n## Start\nRest\n')
-        message = "guide: wiki/guide.md: heading 'Start' found 2x (lines 3, 8)"
-        for args in [('guide',), ('--preview', '--json', 'guide')]:
-            with self.subTest(args=args):
-                result = self.run_cli(*args)
-                self.assertEqual((result.returncode, result.stdout, result.stderr), (1, '', message + '\n'))
-        self.assertIn('FAIL ' + message, self.check(1))
-        report = json.loads(self.run_cli('check', '--json').stdout)
-        self.assertEqual([p['message'] for p in report['problems'] if p['kind'] == 'source'], [message])
 
     def test_selected_heading_only(self):
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Selected'
@@ -385,6 +310,59 @@ class CheckTests(unittest.TestCase):
                     self.assertFalse((self.root / source['path']).exists())
                 self.assertIn('FAIL ' + PAGE, output)
 
+    def test_decode_error_names_the_unreadable_source(self):
+        self.cfg['topics']['guide']['sources'].append({'path': 'wiki/b.md'})
+        (self.root / 'wiki/b.md').write_bytes(b'Caf\xe9')
+        for args in [('guide',), ('--find', 'Guide')]:
+            with self.subTest(args=args):
+                result = self.run_cli(*args)
+                self.assertEqual((result.returncode, result.stdout), (1, ''))
+                self.assertIn("guide: wiki/b.md: 'utf-8' codec can't decode byte 0xe9", result.stderr)
+                self.assertIn('save as UTF-8', result.stderr)
+
+    def test_heading_hint_requires_a_unique_active_heading(self):
+        source = self.cfg['topics']['guide']['sources'][0]
+        source['heading'] = 'guide'
+        self.write('wiki/guide.md', '# Guide\n```\n# guide\n# Guide\n```\n')
+        result = self.run_cli('guide')
+        self.assertEqual((result.returncode, result.stdout), (1, ''))
+        self.assertIn("heading 'guide' found 0x (did you mean 'Guide'?)", result.stderr)
+        for heading in ['guide', 'distant', None]:
+            self.write('wiki/guide.md', '# Guide\n# Guide\n```\n# guide\n```\n')
+            source['heading'] = heading
+            result = self.run_cli('guide')
+            self.assertIn('found 0x', result.stderr)
+            self.assertNotIn('did you mean', result.stderr)
+
+    def test_heading_hint_prefers_case_correction_to_a_different_word(self):
+        self.cfg['topics']['guide']['sources'][0]['heading'] = 'cli'
+        self.write('wiki/guide.md', '# CLI\n# client\n')
+        result = self.run_cli('guide')
+        self.assertEqual((result.returncode, result.stdout), (1, ''))
+        self.assertIn("heading 'cli' found 0x (did you mean 'CLI'?)", result.stderr)
+
+    def test_directory_hint_requires_a_valid_readme(self):
+        self.write('docs/README.md', '# Docs\n')
+        self.write('README.md', '# Project\n')
+        self.write('wiki/guide.md', '[docs](../docs/)\n[missing](../missing/)\n[root](../)\n')
+        report = json.loads(self.run_cli('check', '--json').stdout)
+        links = [p for p in report['problems'] if p['kind'] == 'link']
+        self.assertEqual([(p['file'], p['line']) for p in links], [('wiki/guide.md', n) for n in (1, 2, 3)])
+        self.assertIn("'../docs/' is not a file inside repo", links[0]['message'])
+        self.assertEqual(['README.md' in p['message'] for p in links], [True, False, True])
+
+    def test_ambiguous_heading_reports_active_line_numbers(self):
+        self.cfg['topics']['guide']['sources'][0]['heading'] = 'Start'
+        self.write('wiki/guide.md', '# Guide\n\n## Start\n```\n## Start\n```\nWork\n## Start\nRest\n')
+        message = "guide: wiki/guide.md: heading 'Start' found 2x (lines 3, 8)"
+        for args in [('guide',), ('--preview', '--json', 'guide')]:
+            with self.subTest(args=args):
+                result = self.run_cli(*args)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (1, '', message + '\n'))
+        self.assertIn('FAIL ' + message, self.check(1))
+        report = json.loads(self.run_cli('check', '--json').stdout)
+        self.assertEqual([p['message'] for p in report['problems'] if p['kind'] == 'source'], [message])
+
     def test_check_does_not_validate_policy_or_evidence_claims(self):
         self.cfg['indexed'] = []
         self.write('AGENTS.md', '`guide`\nNever deploy on Fridays.\n')
@@ -410,6 +388,35 @@ class CheckTests(unittest.TestCase):
                          'Source: tests/retry.py at revision abc123.\n')
         # Routing preserves the source, but unselected context needs a raw-source read.
         self.assertEqual((self.root / 'wiki/guide.md').read_text(encoding='utf-8'), content)
+
+    def test_early_pipe_close_preserves_status(self):
+        body = 'a' * 14999 + '\n'
+        names = [f'topic{i}' for i in range(8)]
+        for name in names:
+            path = f'wiki/{name}.md'
+            self.write(path, body)
+            self.cfg['topics'][name] = {'sources': [{'path': path}]}
+        full = self.run_cli(*names)
+        self.assertEqual((full.returncode, full.stderr), (0, ''))
+        self.assertEqual(full.stdout, '\n'.join(f'<!-- wiki/{name}.md -->\n{body}' for name in names))
+        self.check(1)  # PAGE is still unlisted.
+        env = {key: value for key, value in os.environ.items() if not key.startswith('AI_CONTEXT_')}
+        for args, status in [(names, 0), (['--version'], 0), (['check'], 1)]:
+            with self.subTest(args=args):
+                # Exercise both a buffered flush and a failure before check returns its status.
+                env['PYTHONUNBUFFERED'] = '1' if args == ['check'] else ''
+                reader, writer = os.pipe()
+                os.close(reader)
+                with os.fdopen(writer, 'wb') as pipe:
+                    result = subprocess.run([sys.executable, str(self.script), *args], env=env,
+                                            stdout=pipe, stderr=subprocess.PIPE, encoding='utf-8')
+                self.assertEqual((result.returncode, result.stderr), (status, ''))
+
+    def test_other_stdout_errors_propagate(self):
+        with patch.object(sys, 'stdout') as stream:
+            stream.write.side_effect = OSError('write failed')
+            with self.assertRaisesRegex(OSError, 'write failed'):
+                router.main(['ai-context.py', '--version'])
 
     def test_existing_commands_and_fixture(self):
         for args, expected in [(('list',), 'guide              Guide\n'),
