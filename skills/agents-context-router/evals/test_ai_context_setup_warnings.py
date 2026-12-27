@@ -64,6 +64,11 @@ class SetupWarningTests(unittest.TestCase):
                 self.cfg['unrouted'] = {name: 'Personal notes.'}
                 self.assertEqual(self.shadows(), [])
                 del self.cfg['unrouted']
+                if name == 'AGENTS.override.md':
+                    path.write_text('@AGENTS.md\n')  # Codex shows this line as text.
+                    self.assertEqual(self.shadows(), [name])
+                    path.unlink()
+                    continue
                 path.write_text('@' + os.path.relpath(self.root / 'AGENTS.md', path.parent).replace(os.sep, '/'))
                 self.assertEqual(self.shadows(), [])
                 path.unlink()
@@ -100,6 +105,55 @@ class SetupWarningTests(unittest.TestCase):
         self.assertEqual([item['message'] for item in self.warnings('importedFiles')],
                          [f'AGENTS.md: imports docs/rules.md ({size} B), which its budget does not count',
                           'AGENTS.md: imports docs/more.md (5 B), which its budget does not count'])
+
+    def test_shadow_message_names_a_working_fix(self):
+        for name, remedy in [('CLAUDE.md', '@AGENTS.md,'), ('.claude/CLAUDE.md', '@../AGENTS.md,'),
+                             ('AGENTS.override.md', '(remove the override or')]:
+            with self.subTest(name=name):
+                path = self.write(name, 'Local.\n')
+                self.assertIn(remedy, self.warnings('shadowedInstructions')[0]['message'])
+                path.unlink()
+
+    def test_commented_import_does_not_count(self):
+        for text in ['Local.\n<!-- @AGENTS.md -->\n', 'Local. <!-- @AGENTS.md -->\n', 'Local. <!--\n@AGENTS.md\n-->\n']:
+            with self.subTest(text=text):
+                self.write('CLAUDE.md', text)
+                self.assertEqual(self.shadows(), ['CLAUDE.md'])
+        self.write('CLAUDE.md', 'Local. <!-- note -->\n@AGENTS.md\n')
+        self.assertEqual(self.shadows(), [])
+
+    def test_hard_link_to_the_kernel_does_not_shadow(self):
+        try:
+            os.link(self.root / 'AGENTS.md', self.root / 'AGENTS.override.md')
+        except (OSError, NotImplementedError):
+            self.skipTest('hard links unavailable')
+        self.assertEqual(self.shadows(), [])
+        (self.root / 'AGENTS.override.md').unlink()
+        self.write('AGENTS.override.md', (self.root / 'AGENTS.md').read_text())
+        self.assertEqual(self.shadows(), ['AGENTS.override.md'])
+
+    def test_inline_code_does_not_span_blocks(self):
+        self.write('more.md', 'More.')
+        for text, count in [('# A \\`\n@more.md\n# B \\`\n', 1), ('# A `\n@more.md\n# B `\n', 1),
+                            ('A ` @more.md `\n', 0), ('A \\` @more.md \\`\n', 1)]:
+            with self.subTest(text=text):
+                self.write('AGENTS.md', text + '\n`guide`\n')
+                self.assertEqual(len(self.warnings('importedFiles')), count)
+
+    def test_mounted_kernel_accepts_backslashes(self):
+        self.cfg['mounts'] = {'kb': {'root': 'modules/kb'}}
+        self.write('modules/kb/rules/AGENTS.md', '`inner`\n@more.md\n')
+        self.write('modules/kb/rules/more.md', 'More.')
+        self.write('modules/kb/wiki/README.md', '# Router\n')
+        self.write('modules/kb/wiki/inner.md', '# Inner\n')
+        self.write('wiki/ai-context.json', json.dumps(self.cfg))
+        for kernel in ['rules/AGENTS.md', 'rules\\AGENTS.md']:
+            with self.subTest(kernel=kernel):
+                self.write('modules/kb/wiki/ai-context.json', json.dumps({
+                    'rootInstructions': kernel, 'warnings': {'importedFiles': True},
+                    'topics': {'inner': {'sources': [{'path': 'wiki/inner.md'}]}}}))
+                result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+                self.assertEqual([item['kind'] for item in json.loads(result.stdout)['mounts'][0]['warnings']], ['import'])
 
     def test_unknown_keys_suggest_a_known_one(self):
         self.cfg.update(stripFrontMatter=True, budgets={'defaultTopicMaxByte': 10}, zzz=1)
