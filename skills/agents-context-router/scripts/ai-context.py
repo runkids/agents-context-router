@@ -68,7 +68,7 @@ The file's directory must already exist; a relative path resolves from the invoc
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
 """
-import difflib, fnmatch, functools, json, os, posixpath, re, stat, sys, time, unicodedata
+import difflib, fnmatch, functools, json, os, re, stat, sys, time, unicodedata
 from collections import namedtuple
 from urllib.parse import unquote
 from html import unescape
@@ -141,9 +141,13 @@ def inside_root(path, root, allow_root=False):
         return False
 
 
+def alias_key(value):
+    return unicodedata.normalize('NFD', value).casefold()
+
+
 def case_alias_candidate(path, root):
     """Cheap rejection only; filesystem identity must still confirm an alias."""
-    path, root = (unicodedata.normalize('NFD', value).casefold() for value in (path, root))
+    path, root = alias_key(path), alias_key(root)
     try:
         return os.path.commonpath([path, root]) == root
     except ValueError:
@@ -595,6 +599,15 @@ def page_headings(text, frontmatter):
     return tuple(found)
 
 
+def display_path(src, root):
+    name = src['path'].replace('\\', '/')
+    path = os.path.join(root, name)
+    # Keep local aliases, but relpath would collapse .. before following symlinks.
+    if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
+        path = os.path.realpath(path)
+    return path
+
+
 def source_path(src, root, scope):
     """Resolve the source before normalizing any parent steps across symlinks."""
     path = os.path.realpath(os.path.join(root, src['path'].replace('\\', '/')))
@@ -602,15 +615,6 @@ def source_path(src, root, scope):
         raise ValueError(f'{src["path"]}: outside repo')
     if not stat.S_ISREG(os.stat(path).st_mode):
         raise ValueError(f'{src["path"]}: expected a regular file')
-    return path
-
-
-def display_path(src, root):
-    name = src['path'].replace('\\', '/')
-    path = os.path.join(root, name)
-    # Keep local aliases, but relpath would collapse .. before following symlinks.
-    if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
-        path = os.path.realpath(path)
     return path
 
 
@@ -658,28 +662,44 @@ def section(src, root=None, scope=None, strip_default=False):
 
 
 def link_page_path(path):
-    """Preserve directory aliases after the last parent step as link bases."""
-    if os.name == 'posix' and '/../' in path:
-        prefix, _, tail = path.rpartition('/../')
-        prefix += '/..'
-        directory = os.path.realpath(prefix)
-        if directory != os.path.realpath(os.path.abspath(prefix)):
-            path = os.path.join(directory, tail.lstrip('/'))
+    """Shorten each parent step only where it preserves the configured directory."""
+    if os.name == 'posix' and '..' in path.split('/'):
+        base = '/' if path.startswith('/') else os.getcwd()
+        for part in path.split('/'):
+            if part == '..':
+                base = parent_path(base)
+            elif part and part != '.':
+                base = os.path.join(base, part)
+        return base
     return os.path.abspath(path)
 
 
-def link_target(page, dest):
-    # Leading dot steps refer to the configured page, even through a directory alias.
-    # Leave the rest to the filesystem, including internal alias/.. and trailing slashes.
-    base = os.path.dirname(page)
+def parent_path(path):
+    parent = os.path.dirname(path)
+    physical = os.path.realpath(os.path.join(path, '..'))
+    return parent if physical == os.path.realpath(parent) else physical
+
+
+def link_target(base, dest):
+    """Ascend lexically from the page, following aliases introduced by the link."""
     if os.altsep:
         dest = dest.replace(os.altsep, os.sep)
-    while dest.startswith(('.' + os.sep, '..' + os.sep)):
-        step, _, dest = dest.partition(os.sep)
-        if step == '..':
-            base = os.path.dirname(base)
-        dest = dest.lstrip(os.sep)
-    return os.path.join(base, dest)
+    if os.path.basename(dest) in ('', '.', '..') or os.path.isabs(dest):
+        return None
+    depth = 0
+    for part in dest.split(os.sep):
+        if part == '..':
+            if depth:
+                if not os.path.isdir(base):
+                    return None
+                base = parent_path(base)
+                depth -= 1
+            else:
+                base = os.path.dirname(base)
+        elif part and part != '.':
+            base = os.path.join(base, part)
+            depth += 1
+    return base
 
 
 # A plain relative path: no spaces, escapes, entities, percent-encoding or code
@@ -705,12 +725,14 @@ def compact_path_links(body, source, root=None, display_root=None):
         if not match:
             continue
         path, dest = match.groups()
-        if path.startswith('/') or dest.startswith('/'):
+        target = link_target(os.path.dirname(page), dest)
+        label = link_target(owner, path)
+        if not target or not label:
             continue
-        path = posixpath.normpath(path)
-        target = link_page_path(link_target(page, dest))
-        if path != owner_relative(target, owner).replace(os.sep, '/'):
+        path = owner_relative(target, owner)
+        if path != owner_relative(label, owner):
             continue
+        path = path.replace(os.sep, '/')
         if display_root is not None:
             path = os.path.relpath(os.path.join(owner, path), display_root).replace(os.sep, '/')
         if '`' in path:
@@ -724,16 +746,16 @@ def compact_path_links(body, source, root=None, display_root=None):
     return ''.join(pieces)
 
 
-def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None):
+def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None, sections=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     out, current = [], set()
     for s in cfg['topics'][name]['sources']:
-        # Validate even omitted sources. Use the same read for text and original line numbers.
-        start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
         where = s['path']
         if display_root is not None:
             path = display_path(s, ROOT if root is None else root)
             where = owner_relative(path, display_root).replace(os.sep, '/')
+        # Validate even omitted sources. Use the same read for text and original line numbers.
+        start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
         body = '\n'.join(lines).strip()
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
@@ -749,6 +771,8 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
             sources.append(source)
         if cfg.get('compactPathLinks', False):
             body = compact_path_links(body, s['path'], root=root, display_root=display_root)
+        if sections is not None:
+            sections.append(body)
         if not omitted:
             where += f' § {s["heading"]}' if 'heading' in s else ''
             out.append(f'<!-- {where} -->\n{body}')
@@ -778,7 +802,8 @@ def skip_patterns(cfg):
 
 def plain_path(path):
     """A configured path without backslashes, "./" or a trailing slash."""
-    return posixpath.normpath(path.replace('\\', '/'))
+    path = link_page_path(os.path.join(ROOT, path.replace('\\', '/')))
+    return owner_relative(path, ROOT).replace(os.sep, '/')
 
 
 def wiki_path(rel, wiki, traversing=False, root=None):
@@ -804,38 +829,29 @@ def child_dir(base, name):
     return name if base == '.' else f'{base}/{name}'
 
 
+def entry_name(path, owner):
+    # Resolve parent aliases but retain the native file's own name.
+    path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    return owner_relative(path, owner, preserve_name=True).replace(os.sep, '/')
+
+
 def inventory_exemptions(paths, owner):
     exemptions = {inventory_name(path, owner) for path in paths}
     for path in paths:
-        path = os.path.join(owner, path.replace('\\', '/'))
-        # Resolve parent aliases but retain the configured file's own name.
-        path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
-        exemptions.add(os.path.normcase(owner_relative(path, owner, preserve_name=True))
-                       .replace(os.sep, '/'))
+        name = entry_name(os.path.join(owner, path.replace('\\', '/')), owner)
+        exemptions.add(os.path.normcase(name).replace(os.sep, '/'))
     return exemptions
 
 
-class RouterLinks:
-    def __init__(self):
-        self.targets = set()
-        self.destinations = []
-
-    def mentioned(self, reference, text):
-        # A spelling inside a destination counts only via its validated target.
-        return text.count(reference) > sum(raw.count(reference) for raw in self.destinations)
-
-
 def history_indexed(path, rel, files, wiki, router_text, links, cfg, root=None):
-    name = os.path.normcase(rel).replace(os.sep, '/')
-    if name in links.targets:
+    candidates = links.get(alias_key(rel), ())
+    if rel in candidates:
         return True
     # A case alias can name the same entry, but separate leaf names still need their own links.
     owner = ROOT if root is None else root
-    for target in links.targets:
-        if not case_alias_candidate(name, target):
-            continue
+    for target in candidates:
         leaf = os.path.basename(target)
-        if leaf != os.path.basename(name) and leaf in files:
+        if leaf != os.path.basename(rel) and leaf in files:
             continue
         other = os.path.join(owner, target)
         if same_file(path, other) and same_file(os.path.dirname(path), os.path.dirname(other)):
@@ -850,7 +866,7 @@ def history_indexed(path, rel, files, wiki, router_text, links, cfg, root=None):
         relative = owner_relative(lexical, root)
         references += [os.path.relpath(relative, owner_relative(lexical_wiki, root)).replace(os.sep, '/'),
                        relative.replace(os.sep, '/')]
-    return any(links.mentioned(reference, router_text) for reference in references)
+    return any(reference in router_text for reference in references)
 
 
 class Problem(str):
@@ -858,6 +874,45 @@ class Problem(str):
         result = super().__new__(cls, message)
         result.file, result.line, result.kind = file, line, kind
         return result
+
+
+def reference_prose(text, destinations):
+    """Keep prose and labels separate from whole destinations in one document."""
+    if '[' not in text:
+        return text
+    lines, ranges = text.split('\n'), []
+    for _, raw in link_destinations(lines, ranges=ranges):
+        path = re.split(r'[?#]', raw, maxsplit=1)[0]
+        destinations.add(re.sub(r'^(?:\.{1,2}/)+', '', path))
+    if not ranges:
+        return text
+    text = '\n'.join(markdown_line(i, line) for i, line in enumerate(lines))
+    pieces, last = [], 0
+    for start, end in sorted(ranges):
+        pieces.append(text[last:start])
+        last = end
+    pieces.append(text[last:])
+    return '\n'.join(pieces)
+
+
+def named_path(text, path):
+    start = text.find(path)
+    while start >= 0:
+        left, right = start, start + len(path)
+        while text.endswith(('../', './'), 0, left):
+            left -= 3 if text.endswith('../', 0, left) else 2
+        for marker in ('__', '_', ''):
+            if not text.endswith(marker, 0, left) or not text.startswith(marker, right):
+                continue
+            before = text[left - len(marker) - 1] if left > len(marker) else ' '
+            end = right + len(marker)
+            end += text.startswith('.', end)
+            after = text[end:end + 1]
+            if ((before.isspace() or before in "'\"`[({<|*") and
+                    (after.isspace() or after in "'\"`])}>|*,:;!?#")):
+                return True
+        start = text.find(path, start + 1)
+    return False
 
 
 def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, router_links=None):
@@ -892,15 +947,18 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, ro
         router_text = section({'path': router}, root=root, scope=scope)
     except (ValueError, OSError):
         router_text = ''  # link_problems reports the invalid or unreadable router.
-    router_links = router_links or RouterLinks()
-    reference_text += '\n' + router_text
+    router_links = router_links or {}
+    destinations = set()
+    router_text = reference_prose(router_text, destinations)
+    if indexed:
+        documents = [reference_text] if isinstance(reference_text, str) else reference_text
+        reference_text = '\n'.join([router_text] + [reference_prose(doc, destinations) for doc in documents])
     if root is not None:
         router = inventory_name(router, owner)
     else:
         # Compare spellings such as "wiki/" and "./wiki" as the paths os.walk reports.
         wiki, history, router, root_file = map(plain_path, (wiki, history, router, root_file))
-        routed = {owner_relative(link_page_path(os.path.join(owner, path)), owner).replace(os.sep, '/')
-                  for path in routed}
+        routed = {plain_path(path) for path in routed}
     bad = []
     skip = {'.git', 'node_modules', 'dist', 'build', 'vendor', '.venv', 'target'}
     prefixes = indexed_prefixes(indexed)
@@ -931,9 +989,7 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, ro
                        if rel == pattern or fnmatch.fnmatchcase(rel, pattern)]
             if (any(fnmatch.fnmatch(rel, pattern) for pattern in indexed)
                     and identity not in routed
-                    and (rel not in reference_text or not re.search(
-                        r"(?<![^\s'\"`\[({<|*])(?:\.{1,2}/)*" + re.escape(rel)
-                        + r"(?=\.?($|[\s'\"`\])}>|*,:;!?#]))", reference_text))
+                    and rel not in destinations and not named_path(reference_text, rel)
                     and not any(isinstance(reason, str) and reason.strip() for reason in reasons)):
                 bad.append(Problem(f'{rel}: indexed page not named (name it in a topic page, route it, or list it under "unrouted" with a reason)', rel))
             if (reasons or (not (root is not None and wiki_path(scanned, wiki, root=root))
@@ -985,19 +1041,19 @@ def destination(text, start, end=None):
             continue
         if angle:
             if char == '>':
-                return text[begin:pos], pos + 1
+                return text[begin:pos], pos + 1, begin
             if char in '<\n':
                 break
         else:
             if char.isspace() or (char == ')' and depth == 0):
-                return (text[begin:pos], pos) if depth == 0 else None
+                return (text[begin:pos], pos, begin) if depth == 0 else None
             if char == '(':
                 depth += 1
             elif char == ')':
                 depth -= 1
         pos += 1
     if not angle and depth == 0:
-        return text[begin:pos], pos
+        return text[begin:pos], pos, begin
     return None
 
 
@@ -1011,7 +1067,10 @@ def reference_definition(text):
     tail = DEFINITION_END.match(text, found[1], len(text))
     if tail:
         end = tail.end()
-        return match[1], found[0], text.count('\n', 0, end) + (text[end - 1:end] != '\n')
+        count = text.count('\n', 0, end) + (text[end - 1:end] != '\n')
+        # Container prefixes were removed. Locate the destination from its line end.
+        row = text.count('\n', 0, found[2])
+        return match[1], found[0], count, row, len(text[found[2]:].partition('\n')[0])
     return None
 
 
@@ -1226,7 +1285,7 @@ def markdown_line(index, line):
     return line[:end].expandtabs(4) + line[end:]
 
 
-def markdown_text(lines, found=None):
+def markdown_text(lines, found=None, ranges=None):
     """Mask inactive Markdown contexts without changing line numbers.
 
     Append each # heading outside lists and quotes to found, as (line index, level, title).
@@ -1239,7 +1298,9 @@ def markdown_text(lines, found=None):
     fence, raw = None, None
     paragraph, quote_depth = False, 0
     lists = []  # (content indent, quote depth it opened at) of open list items, innermost last.
+    offset = 0
     for line_index, ln in enumerate(lines):
+        offset += len(ln) + 1
         if line_index < consumed:
             result.append(blank(ln))
             continue
@@ -1375,7 +1436,11 @@ def markdown_text(lines, found=None):
             if not paragraph and content.lstrip().startswith('['):
                 definition = definition_candidate(lines, line_index, content, depth, list_indent)
                 if definition:
-                    label, dest, count = definition
+                    label, dest, count, row, remaining = definition
+                    if ranges is not None:
+                        continuation = lines[line_index + 1:line_index + row + 1]
+                        start = offset - 1 - remaining + sum(len(line) + 1 for line in continuation)
+                        ranges.append((start, start + len(dest)))
                     definitions.append((label, line_index + 1, dest))
                     consumed = line_index + count
                     result.append(blank(ln))
@@ -1397,9 +1462,9 @@ def markdown_text(lines, found=None):
     return '\n'.join(result), definitions, block_regions(result, eligible)
 
 
-def link_destinations(lines, spans=False, code=False):
+def link_destinations(lines, spans=False, code=False, ranges=None):
     """Resolve inline syntax once, in source order, inside eligible blocks."""
-    text, collected, regions = markdown_text(lines)
+    text, collected, regions = markdown_text(lines, ranges=ranges)
     normalize = lambda value: re.sub(r'[ \t\r\n]+', ' ', value.strip(' \t\r\n')).casefold()
     definitions, used = {}, set()
     for label, line, dest in collected:
@@ -1443,6 +1508,8 @@ def link_destinations(lines, spans=False, code=False):
                         tail = INLINE_END.match(text, found[1], end) if found else None
                         if tail:
                             target, stop = found[0], tail.end()
+                            if ranges is not None:
+                                ranges.append((found[2], found[2] + len(target)))
                     if target is None:
                         label = reference_label(text, stop, end) if text[stop:stop + 1] == '[' else None
                         own = text[opening + 1:pos] if pos - opening <= 1000 else ''
@@ -1596,19 +1663,18 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None,
             bad.append(Problem(f'{rel}: {error}', rel))
             continue
         for line, raw in link_destinations(text.split('\n')):
-            if path == router and router_links is not None:
-                router_links.destinations.append(raw)
             dest = markdown_unescape(raw)
             if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', dest) or dest.startswith(('/', '\\', '#', '?')):
                 continue
             dest = unquote(re.split(r'[?#]', dest, maxsplit=1)[0])
             if not dest:
                 continue
-            target = link_target(path, dest)
-            if target.endswith(os.sep) or not inside_root(target, scope) or not os.path.isfile(target):
+            target = link_target(os.path.dirname(path), dest)
+            if not target or not inside_root(target, scope) or not os.path.isfile(target):
                 bad.append(Problem(f'{rel}:{line}: relative link {raw!r} is not a file inside repo', rel, line))
             elif path == router and router_links is not None:
-                router_links.targets.update(inventory_exemptions([target], owner))
+                name = entry_name(target, owner)
+                router_links.setdefault(alias_key(name), set()).add(name)
     return bad
 
 
@@ -1805,7 +1871,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'budget', 'file': root_file, 'message': f'{root_file} {root_size} B > {root_cap}'})
     except (ValueError, OSError) as error:
         bad.append({'kind': 'root', 'file': root_file, 'message': f'{root_file}: {error}'})
-    router_links = RouterLinks()
+    router_links = {}
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
                                        scope=scope, root_text=root_text, router_links=router_links)) + bad
     root_text = root_text or ''
@@ -1824,16 +1890,17 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'unlisted', 'topic': qualified, 'message': f'{name}: not listed in {root_file} (agents will not know it exists)'})
         sources.extend(t['sources'])
         try:
-            rendered = render(cfg, name, root=root, scope=scope)
+            sections = []
+            rendered = render(cfg, name, root=root, scope=scope, sections=sections)
             size = len(rendered.encode())
         except (ValueError, OSError) as e:
             bad.append({'kind': 'source', 'topic': qualified, 'message': f'{name}: {e}'})
             continue
-        reference_text.append(rendered)
+        reference_text.extend(sections)
         item['bytes'] = size
         if size > cap:
             bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
-    bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
+    bad = records('orphan', orphans(cfg, reference_text, root=root,
                                   router_links=router_links,
                                   excluded_roots=excluded_roots, scope=scope)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,

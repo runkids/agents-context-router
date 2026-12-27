@@ -1395,6 +1395,7 @@ class MountAliasTests(MountFixture):
         prefix = 'FAIL mount kb: ' if mounted else 'FAIL '
         cases = [('wiki/extra.md', 'docs/unlisted.md', '', 'wiki page no topic loads'),
                  ('wiki/history/alias.md', 'wiki/guide.md', '[Guide](guide.md)', 'history file not indexed'),
+                 ('extra.md', 'wiki/history/log.md', '[Extra](../extra.md)', 'history file not indexed'),
                  ('wiki/extra.md', 'wiki/history/log.md', 'history/log.md\n',
                   'wiki page no topic loads'),
                  ('wiki/extra.md', 'wiki/README.md', '', 'wiki page no topic loads'),
@@ -1411,14 +1412,16 @@ class MountAliasTests(MountFixture):
                 try:
                     self.write(str(owner / 'wiki/README.md'), '# Router\n' + index)
                     self.write(str(owner / 'wiki/ai-context.json'), json.dumps(cfg))
-                    self.checked_alias(1, prefix + alias_name + ': ' + reason)
+                    missing = target_name if alias_name == 'extra.md' else alias_name
+                    self.checked_alias(1, prefix + missing + ': ' + reason)
                     if target_name in ('wiki/README.md', 'AGENTS.md'):
                         cfg.setdefault('unrouted', {})[alias_name] = 'Deliberate lexical alias'
                         self.write(str(owner / 'wiki/ai-context.json'), json.dumps(cfg))
                         self.checked_alias(0)
                         cfg['unrouted'].pop(alias_name)
                     if reason == 'history file not indexed':
-                        self.write(str(owner / 'wiki/README.md'), '# Router\n[Alias](history/alias.md)\n')
+                        page = missing.split('/', 1)[1]
+                        self.write(str(owner / 'wiki/README.md'), f'# Router\n[Page]({page})\n')
                     else:
                         cfg['topics']['guide']['sources'].append({'path': alias_name})
                         self.write(str(owner / 'wiki/ai-context.json'), json.dumps(cfg))

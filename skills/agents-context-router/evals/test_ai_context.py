@@ -79,7 +79,12 @@ class CheckTests(unittest.TestCase):
         self.write('old-docs/run.md', 'Old')
         self.write('archive/docs/run.md', 'Archived')
         self.write('docs/run.md.bak', 'Backup')
+        self.write('docs/run.md!', 'Other')
+        self.write('old docs/run.md', 'Old')
         for text, code in [('[archive](../archive/docs/run.md)', 1), ('[backup](../docs/run.md.bak)', 1),
+                           ('[old](<../old docs/run.md>)', 1), ('[other](../docs/run.md!)', 1),
+                           ('![old](<../old docs/run.md>)', 1), ('[old][]\n\n[old]: <../old docs/run.md>', 1),
+                           ('_docs/run.md_', 0), ('__docs/run.md__', 0), ('old_docs/run.md_', 1),
                            ('**docs/run.md**', 0), ('|docs/run.md|', 0), ('See ./docs/run.md.', 0),
                            ('[old](../old-docs/run.md)', 1), ('[current](../docs/run.md)', 0),
                            ('docs/run.md', 0), ('See `docs/run.md`', 0)]:
@@ -92,6 +97,22 @@ class CheckTests(unittest.TestCase):
                                  [('orphan', 'docs/run.md')] if code else [])
                 if code:
                     self.assertIn('docs/run.md: indexed page not named', problems[0]['message'])
+
+    def test_indexed_destinations_are_local_to_each_source(self):
+        self.write('wiki/another.md', f'[read][ref]\n\n[ref]: ../{PAGE}?view#top')
+        self.cfg['topics']['guide']['sources'].append({'path': 'wiki/another.md'})
+        for first in ['```', '[ref]: README.md']:
+            with self.subTest(first=first):
+                self.write('wiki/guide.md', first)
+                self.check(0)
+
+        self.write('wiki/guide.md', '```')
+        self.write('wiki/another.md', f'[old](<../old {PAGE}>)')
+        self.write('old ' + PAGE, 'Archive')
+        self.assertIn(PAGE + ': indexed page not named', self.check(1))
+        self.write('wiki/guide.md', PAGE)
+        (self.root / 'wiki/another.md').unlink()
+        self.assertIn(PAGE + ': indexed page not named', self.check(1))
 
     def test_indexed_references(self):
         for surface in ['root', 'router', 'topic', 'section', 'source', 'source-section', 'basename', 'relative', 'relative-full']:
@@ -124,6 +145,7 @@ class CheckTests(unittest.TestCase):
         for index, text, code in [
                 ('wiki/README.md', '[Week](history/Week%20One.md)', 0),
                 ('wiki/README.md', '[Week](<history/Week One.md>)', 0),
+                ('wiki/README.md', '[Week][ref]\n\n[ref]: history/Week%20One.md', 0),
                 ('wiki/README.md', 'history/Week One.md', 0),
                 ('wiki/README.md', '[Week](<../other/history/Week One.md>)', 1),
                 ('wiki/README.md', '[Week](<../other/history/Week One.md>)\nhistory/Week One.md', 0),
@@ -140,6 +162,16 @@ class CheckTests(unittest.TestCase):
                 problems = json.loads(result.stdout)['problems']
                 self.assertEqual([p['message'] for p in problems],
                                  [f'wiki/history/Week One.md: history file not indexed in {index}'] if code else [])
+
+    @unittest.skipUnless(os.name == 'posix', 'literal backslash in filename')
+    def test_history_link_keeps_native_basename(self):
+        self.cfg.pop('indexed')
+        self.write(r'wiki/history/a\b.md', 'Week')
+        self.write('wiki/history/a/b.md', 'Other')
+        self.write('wiki/README.md', '[Week](history/a%5Cb.md)')
+        self.assertIn('wiki/history/a/b.md: history file not indexed', self.check(1))
+        self.write('wiki/README.md', '[Week](history/a%5Cb.md) [Other](history/a/b.md)')
+        self.check(0)
 
     def test_history_case_alias(self):
         self.cfg.pop('indexed')
@@ -1100,8 +1132,9 @@ class LinkCheckTests(unittest.TestCase):
             for path, line, raw in expected])
 
     def test_file_link_with_trailing_separator(self):
-        self.write('wiki/guide.md', '# Selected\n[Index](README.md/)\n')
-        self.assert_link_check([('wiki/guide.md', 2, 'README.md/')])
+        for dest in ['README.md/', 'README.md%2F', 'README.md/../README.md']:
+            self.write('wiki/guide.md', f'# Selected\n[Index]({dest})\n')
+            self.assert_link_check([('wiki/guide.md', 2, dest)])
         self.write('wiki/guide.md', '# Selected\n[Index](README.md)\n')
         self.assert_link_check([])
 
@@ -1133,10 +1166,12 @@ class LinkCheckTests(unittest.TestCase):
     def test_alias_after_parent_step(self):
         self.directory_alias('docs/current', 'docs/edition/sub')
         self.directory_alias('docs/edition/guides', 'shared/pages')
-        self.write('shared/pages/page.md', '[Target](../target.md)')
+        (self.root / 'shared/pages/sub').mkdir()
+        self.write('shared/pages/page.md', '[Target](../target.md) [Target](sub/../../target.md)')
         self.write('shared/target.md', '')
-        self.cfg['topics']['guide']['sources'].append({'path': 'docs/current/../guides/page.md'})
-        self.assert_link_check([('docs/edition/guides/page.md', 1, '../target.md')])
+        self.cfg['topics']['guide']['sources'].append({'path': 'docs/current/../guides/sub/../page.md'})
+        self.assert_link_check([('docs/edition/guides/page.md', 1, '../target.md'),
+                                ('docs/edition/guides/page.md', 1, 'sub/../../target.md')])
 
     def test_native_parent_step(self):
         self.directory_alias('wiki/latest', 'wiki/v2/sub')
@@ -1153,7 +1188,8 @@ class LinkCheckTests(unittest.TestCase):
     def test_compact_parent_step(self):
         self.directory_alias('docs/current', 'docs/edition/sub')
         self.write('docs/edition/run.md', '')
-        link = '[docs/run.md](../docs/current/../run.md)'
+        self.write('docs/run.md', '')
+        link = '[docs/run.md](../docs/current/../run.md) [docs/current/../run.md](../docs/run.md)'
         self.write('wiki/guide.md', '# Selected\n' + link)
         self.cfg['compactPathLinks'] = True
         self.assert_link_check([])
@@ -1169,6 +1205,17 @@ class LinkCheckTests(unittest.TestCase):
         self.write('v2/wiki/extra.md', '[Extra](missing.md)')
         self.write('v2/index.md', '[Router](lost.md)')
         self.assert_link_check([('v2/index.md', 1, 'lost.md'), ('v2/wiki/extra.md', 1, 'missing.md')])
+
+    def test_configured_wiki_parent_preserves_orphan_checks(self):
+        self.directory_alias('latest', 'v2/sub')
+        self.cfg.update(wikiDir='latest/../wiki', skipDirs=['v2'])
+        self.write('v2/wiki/README.md', '# Index')
+        self.write('v2/wiki/extra.md', 'Extra')
+        self.write('v2/wiki/history/week.md', 'Week')
+        self.save_cfg()
+        problems = json.loads(self.cli('check', '--strict', '--json').stdout)['problems']
+        self.assertCountEqual([p['file'] for p in problems], ['v2/wiki/extra.md', 'v2/wiki/history/week.md'])
+        self.assertTrue(any('history file not indexed' in p['message'] for p in problems))
 
     def test_lexical_aliases_keep_distinct_link_bases(self):
         self.write('docs/guides/page.md', '[x](../target.md)')

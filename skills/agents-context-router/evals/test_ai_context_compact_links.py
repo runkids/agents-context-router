@@ -60,6 +60,7 @@ class CompactPathLinksTests(unittest.TestCase):
     def test_other_links_are_kept_byte_for_byte(self):
         self.configure()
         kept = ('[run](../docs/run.md)\n'                     # text is not the path
+                '[wiki/README.md](README.md/)\n'
                 '[docs/run.md](run.md)\n'                     # text names another file
                 '[docs/run.md](../docs/run.md#step)\n'        # fragment
                 '[docs/run.md](../docs/run.md "Title")\n'     # title
