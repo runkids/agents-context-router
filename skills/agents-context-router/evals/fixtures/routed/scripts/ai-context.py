@@ -112,18 +112,27 @@ DEFINITION_START = re.compile(r'^ {0,3}\[((?:\\.|[^\]\\])+)\]:')
 DEFINITION_END = re.compile(r'(?:(?=[ \t\n])[ \t]*(?:\n[ \t]*)?' + TITLE + r')?[ \t]*(?:\n|$)')
 
 
-def load_cfg(path=None, root=None):
+def load_cfg(path=None, root=None, duplicates=None):
+    def collect_pairs(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                duplicates.append(key)
+            obj[key] = value
+        return obj
+
     if path is None and not os.path.exists(CFG_PATH):
         sys.exit(f'missing {CFG_PATH}; copy this script to <repo>/scripts/ and create wiki/ai-context.json, or set AI_CONTEXT_ROOT and AI_CONTEXT_CONFIG for a shared installation')
     return json.loads(read_text(CFG_PATH if path is None else path, root,
-                                f'config {path}: outside root {root}'))
+                                f'config {path}: outside root {root}'),
+                      object_pairs_hook=collect_pairs if duplicates is not None else None)
 
 
-def read_cfg(path=None, root=None):
+def read_cfg(path=None, root=None, duplicates=None):
     """Load a config; a failure names the file and the reason."""
     where = f'config {CFG_PATH if path is None else path}'
     try:
-        return load_cfg(path, root)
+        return load_cfg(path, root, duplicates)
     except UnicodeError as error:
         raise ValueError(f'{where}: invalid UTF-8: {error}') from error
     except json.JSONDecodeError as error:
@@ -350,7 +359,7 @@ KNOWN_KEYS = {
                'warnings', 'wikiDir'},
     'budgets': {'rootInstructionsMaxBytes', 'defaultTopicMaxBytes'},
     'warnings': {'sourceMaxAgeDays', 'backtickedPaths', 'repeatedLines', 'shadowedInstructions',
-                 'importedFiles', 'unknownKeys', 'routerTopics'},
+                 'importedFiles', 'unknownKeys', 'duplicateKeys', 'routerTopics'},
     'topic': {'description', 'maxBytes', 'sources'},
     'source': {'path', 'heading', 'frontmatter', 'stripFrontmatter'},
 }
@@ -488,7 +497,7 @@ def validate_mounted_cfg(cfg, root):
     validate_defaults(cfg)
 
 
-def load_mount(entry):
+def load_mount(entry, duplicates=None):
     if entry.error:
         raise ValueError(entry.error)
     try:
@@ -503,7 +512,7 @@ def load_mount(entry):
         path = configured_path(entry.config_path, entry.root, 'config')
         if not stat.S_ISREG(os.stat(path).st_mode):
             raise ValueError(f'config {path}: expected a regular file')
-        cfg = read_cfg(path, root=entry.root)
+        cfg = read_cfg(path, root=entry.root, duplicates=duplicates)
     except OSError as error:
         raise ValueError(f'config {entry.config_path}: {error}') from error
     validate_mounted_cfg(cfg, entry.root)
@@ -1714,7 +1723,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
     return warnings
 
 
-def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False):
+def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False, duplicates=()):
     owner = ROOT if root is None else root
     scope = PhysicalPath(owner)
     excluded_roots = tuple(path if isinstance(path, PhysicalPath) else PhysicalPath(path)
@@ -1774,9 +1783,13 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
     bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
                                   excluded_roots=excluded_roots, scope=scope)) + bad
+    warnings = warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace)
+    if cfg.get('warnings', {}).get('duplicateKeys'):
+        warnings.extend({'kind': 'key', 'message': f'config: duplicate key {diagnostic(key)}'}
+                        for key in duplicates)
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
-            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace)}
+            'warnings': warnings}
 
 
 def check_failed(result, strict):
@@ -1804,19 +1817,21 @@ def show_check(result, summary=True, strict=False):
     return int(check_failed(result, strict))
 
 
-def check_results(cfg, entries, detail):
+def check_results(cfg, entries, detail, duplicates):
     excluded = [entry.root for entry in entries if entry.root is not None]
-    yield collect_check(cfg, excluded_roots=excluded, detail=detail)
+    yield collect_check(cfg, excluded_roots=excluded, detail=detail, duplicates=duplicates)
     for entry in entries:
         origin = os.path.relpath(entry.root, ROOT).replace(os.sep, '/') if entry.root is not None else None
         try:
-            mounted = load_mount(entry)
+            duplicates = []
+            mounted = load_mount(entry, duplicates)
         except (OSError, ValueError) as error:
             yield {'mount': entry.name, 'root': origin, 'rootInstructions': None, 'topics': [],
                    'problems': [{'kind': 'mount', 'message': str(error)}], 'warnings': []}
             continue
         yield dict({'mount': entry.name, 'root': origin},
-                   **collect_check(mounted, root=entry.root, namespace=entry.name + '/', detail=detail))
+                   **collect_check(mounted, root=entry.root, namespace=entry.name + '/',
+                                   detail=detail, duplicates=duplicates))
 
 
 def first_match(query, topic, root, scope, strip_default):
@@ -1946,7 +1961,8 @@ def main(argv):
         print(USAGE)
         return 0
     try:
-        cfg = read_cfg()
+        duplicates = [] if args == ['check'] else None
+        cfg = read_cfg(duplicates=duplicates)
         validate_outer_shape(cfg, check=args == ['check'])
         # Validate the config-wide default up front, as mounted configs are, so a bad
         # value fails even when every source sets its own.
@@ -1981,7 +1997,7 @@ def main(argv):
         results = []
         failed = 0
         warning_count = 0
-        for result in check_results(cfg, entries, as_json):
+        for result in check_results(cfg, entries, as_json, duplicates):
             warning_count += len(result['warnings'])
             if as_json:
                 results.append(result)

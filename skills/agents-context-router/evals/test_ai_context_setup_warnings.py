@@ -45,6 +45,41 @@ class SetupWarningTests(unittest.TestCase):
         self.cfg['typo'] = 1
         self.assertEqual(self.warnings(), [])
 
+    def test_duplicate_keys_preserve_last_value(self):
+        self.write('wiki/guide.md', '# One\nFirst\n# Two\nLast\n')
+        config = r'''{"warnings":{"unknownKeys":true},"topics":{
+            "guide":{"sources":[{"path":"wiki/guide.md","heading":"One"}]},
+            "gu\u0069de":{"sources":[{"path":"wiki/guide.md","heading":"Two"}]}}}'''
+        env = {'AI_CONTEXT_ROOT': str(self.root)}
+        self.write('wiki/ai-context.json', config)
+        self.assertEqual(run_router(SCRIPT, 'check', '--strict', overrides=env).returncode, 0)
+        self.write('wiki/ai-context.json', config.replace('"unknownKeys"', '"duplicateKeys":true,"unknownKeys"'))
+        result = run_router(SCRIPT, 'check', '--strict', overrides=env)
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stdout.endswith('WARN config: duplicate key guide\n1 warning(s)\n'))
+        body = run_router(SCRIPT, 'guide', overrides=env).stdout
+        self.assertIn('Last', body)
+        self.assertNotIn('First', body)
+
+    def test_duplicates_are_local_to_each_object_and_mount(self):
+        self.write('wiki/ai-context.json', '{"topics":{},"topics":{},"mounts":{"kb":{"root":"kb"}}}')
+        (self.root / 'wiki/guide.md').unlink()
+        self.write('kb/AGENTS.md', '')
+        self.write('kb/wiki/README.md', '')
+        self.write('kb/wiki/ai-context.json', '{"topics":{},"warnings":{"duplicateKeys":false,"duplicateKeys":true},'
+                   '"a":{"key":1},"b":{"key":2}}')
+        result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        report = json.loads(result.stdout)
+        self.assertEqual(report['warnings'], [])
+        self.assertEqual(report['mounts'][0]['warnings'],
+                         [{'kind': 'key', 'message': 'config: duplicate key duplicateKeys'}])
+
+    def test_final_duplicate_setting_must_be_boolean(self):
+        self.write('wiki/ai-context.json', '{"topics":{},"warnings":{"duplicateKeys":true,"duplicateKeys":1}}')
+        result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        self.assertEqual((result.returncode, result.stdout),
+                         (1, 'FAIL warnings.duplicateKeys: expected a boolean\n'))
+
     def test_values_must_be_booleans(self):
         for name in ['shadowedInstructions', 'importedFiles', 'unknownKeys', 'routerTopics']:
             with self.subTest(name=name):

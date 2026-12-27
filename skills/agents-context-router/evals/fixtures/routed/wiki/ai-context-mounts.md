@@ -2,6 +2,8 @@
 
 Run `python3 scripts/ai-context.py ai-context-mounts` for this page. It holds the contract for mounted roots; general upkeep is in the `ai-context` topic.
 
+Each root can set `"warnings": {"duplicateKeys": true}` to flag repeated keys in a JSON object during `check`. Loads keep the last value.
+
 ## Mount an existing contained router
 
 To consume an independent router tree already inside the project, add this optional field to the active outer config:
