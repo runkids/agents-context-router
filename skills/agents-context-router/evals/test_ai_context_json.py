@@ -246,6 +246,7 @@ class JsonTests(unittest.TestCase):
 
         with patch('os.path.relpath', cross_drive):
             self.assertEqual(router['link_problems'](self.cfg, root_text='`guide`'), [])
+            self.assertEqual(router['orphans'](self.cfg)[0].file, 'AGENTS.md')
 
     @unittest.skipUnless(os.name == 'posix', 'requires POSIX parent traversal')
     def test_missing_root_parent_preserves_router_read_error(self):

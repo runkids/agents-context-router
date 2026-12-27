@@ -780,7 +780,10 @@ def child_dir(base, name):
 def selected_name(path, owner):
     """Resolve parent aliases but retain the selected file's own name."""
     path = os.path.join(owner, path.replace('\\', '/'))
-    path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    parent = os.path.dirname(path)
+    if not inside_root(parent, owner, allow_root=True):
+        return plain_path(path)
+    path = os.path.join(os.path.realpath(parent), os.path.basename(path))
     return owner_relative(path, owner, preserve_name=True).replace(os.sep, '/')
 
 
@@ -1494,6 +1497,18 @@ def reference_label(text, start, end):
     return None
 
 
+def kernel_link_path(root_file, owner, root):
+    path = os.path.join(owner, root_file if root is None else root_file.replace('\\', '/'))
+    kernel = os.path.abspath(path)
+    # The outer root opens its configured path verbatim. On POSIX, ".."
+    # after a symlink can reach a different directory than abspath selects.
+    if root is None and os.name == 'posix' and '..' in path.split(os.sep):
+        directory = os.path.realpath(os.path.dirname(path))
+        if directory != os.path.realpath(os.path.dirname(kernel)):
+            kernel = os.path.join(directory, os.path.basename(path))
+    return kernel
+
+
 def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None):
     """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
@@ -1505,14 +1520,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     wiki = cfg.get('wikiDir', 'wiki')
     router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
-    path = os.path.join(owner, root_file if root is None else root_file.replace('\\', '/'))
-    kernel = os.path.abspath(path)
-    # The outer root opens its configured path verbatim. On POSIX, ".."
-    # after a symlink can reach a different directory than abspath selects.
-    if root is None and os.name == 'posix' and '..' in path.split(os.sep):
-        directory = os.path.realpath(os.path.dirname(path))
-        if directory != os.path.realpath(os.path.dirname(kernel)):
-            kernel = os.path.join(directory, os.path.basename(path))
+    kernel = kernel_link_path(root_file, owner, root)
     paths = sources | {router}
     if root_text is not None:
         paths.add(kernel)
@@ -1590,7 +1598,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             rel = os.path.relpath(path, owner).replace(os.sep, '/')
             bad.append(Problem(f'{rel}: {role} is not a file inside repo', rel))
             continue
-        rel = os.path.relpath(path, owner).replace(os.sep, '/')
+        rel = owner_relative(path, owner, preserve_name=True).replace(os.sep, '/')
         try:
             text = root_text if path == kernel and root_text is not None else read_text(path, owner, scope=scope)
         except (ValueError, OSError) as error:
@@ -1789,6 +1797,11 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     budgets = cfg.get('budgets', {})
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
     root_cap = budgets.get('rootInstructionsMaxBytes', 8192)
+    problem_file = root_file
+    if os.path.isabs(root_file):
+        kernel = kernel_link_path(root_file, owner, root)
+        if inside_root(kernel, scope):
+            problem_file = owner_relative(kernel, owner, preserve_name=True).replace(os.sep, '/')
     root_result = {'path': root_file, 'bytes': None, 'cap': root_cap}
     root_text = None
     path = os.path.join(owner, root_file.replace('\\', '/'))
@@ -1803,9 +1816,9 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         root_size = len(root_text.encode('utf-8'))
         root_result['bytes'] = root_size
         if root_size > root_cap:
-            bad.append({'kind': 'budget', 'file': root_file, 'message': f'{root_file} {root_size} B > {root_cap}'})
+            bad.append({'kind': 'budget', 'file': problem_file, 'message': f'{root_file} {root_size} B > {root_cap}'})
     except (ValueError, OSError) as error:
-        bad.append({'kind': 'root', 'file': root_file, 'message': f'{root_file}: {error}'})
+        bad.append({'kind': 'root', 'file': problem_file, 'message': f'{root_file}: {error}'})
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
                                        scope=scope, root_text=root_text)) + bad
     root_text = root_text or ''

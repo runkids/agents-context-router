@@ -109,6 +109,21 @@ class PathSpellingTests(unittest.TestCase):
             self.assertIn(f'wiki/{name}: wiki page no topic loads', result.stdout)
         self.assertNotIn('spelling differs', result.stdout)
 
+    def test_absolute_inventory_matches_relative_fields(self):
+        fields = dict(wikiDir='wiki', historyDir='wiki/history', source='wiki/guide.md',
+                      routerFile='wiki/README.md', rootInstructions='AGENTS.md')
+        absolute = {key: str(self.root / value) for key, value in fields.items()}
+        for settings in (fields, absolute):
+            result = self.check(**settings)
+            self.assertEqual(result.returncode, 0, result.stdout)
+        write_fixture(self.root, 'wiki/new.md', '# New')
+        write_fixture(self.root, 'wiki/history/new.md', '# New')
+        for settings in (fields, absolute):
+            result = self.check(**settings)
+            self.assertEqual(result.stdout.count('FAIL'), 2, result.stdout)
+            self.assertIn('wiki/new.md: wiki page no topic loads', result.stdout)
+            self.assertIn('wiki/history/new.md: history file not indexed', result.stdout)
+
     def test_equivalent_spellings_pass(self):
         for fields in self.CASES:
             with self.subTest(fields=fields):
