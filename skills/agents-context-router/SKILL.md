@@ -86,9 +86,13 @@ Before moving files, tell active agents which topics will replace the old paths.
    - a relative Markdown link or image destination is missing, is a directory, or escapes the repo (including through symlinks);
    - there is an **orphan**: a wiki page no topic loads, a history file missing from the `wiki/README.md` index, or a nested `AGENTS.md` no topic loads.
 
-   Fix broken links relative to the page that contains them. Split oversized topics. Reserve a per-topic `maxBytes` override for a reference catalog and document why it needs one.
+   Fix broken links relative to the page that contains them. Reserve a per-topic `maxBytes` override for a reference catalog and document why it needs one.
 
-   Remove the template's sample `unrouted` entry. Give narrow exceptions a reason, for example when agents already load scoped instructions by working directory. Use `indexed` to check discovery outside the wiki and `skipDirs` only for bulky trees without instructions. For OKF wikis, use `okfReservedPages` only if reserved index and log pages should be exempt from orphan checks. See the copied `ai-context` manual for matching rules and optional warnings.
+   Fix the docs, not the caps. When a topic is too big, split it. For human-only pages or scoped instructions already loaded by cwd, use reason-bearing `"unrouted"` exceptions, and remove the template's example entry. Keys accept exact paths and case-sensitive fnmatch globs, with backslashes normalized to `/`. For example, `"projects/*/AGENTS.md": "Loaded by cwd."` also matches deeper paths: `*` crosses `/`, and `**` has no special recursive meaning. Keys match themselves and also act as patterns, regardless of file existence: `wiki/file[1].md` exempts both itself and `wiki/file1.md`. Use `wiki/file[[]1].md` to exempt the literal bracketed filename without also exempting `wiki/file1.md`. Unmatched orphans still fail. For an OKF wiki, top-level `"okfReservedPages": true` exempts its reserved `index.md` and `log.md` pages at any depth; their links are still checked.
+
+   Use `indexed` to check discovery outside the wiki and `skipDirs` only for bulky trees without instructions. See the copied `ai-context` manual for matching rules and optional warnings.
+
+   With `shadowedInstructions` enabled under `warnings`, Claude files pass if any of `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` imports the kernel. Codex does not expand imports, so a separate `AGENTS.override.md` still triggers a warning even if it contains `@AGENTS.md`. A nonblank `unrouted` reason exempts a file. Warnings fail `check` only with `--strict`.
 
 7. **Mount an existing router only if the project needs its topics.** For a router already inside the project, read `wiki/ai-context-mounts.md` and add an entry such as `"mounts": {"kb": {"root": "modules/kb-core"}}` to the outer config. Keep topic definitions and unqualified names in the inner config and tables. Verify discovery and loading with the project script, never a module script:
 

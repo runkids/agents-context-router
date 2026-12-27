@@ -29,7 +29,7 @@ path-containment, symlink, encoding and Markdown validation behavior.
 Run the relevant commands under **Local checks** in `docs/releasing.md`, and
 `git diff --check`. For skill edits, validate frontmatter, referenced paths and
 project target discovery. For workflow edits, use actionlint when available.
-CI covers Python 3.8 on Linux and Python 3.13 on Linux, macOS and Windows;
+CI covers Python 3.8 on Linux and Python 3.15 on Linux, macOS and Windows;
 local checks do not establish a green remote matrix.
 
 Before delivery, simplify the diff and confirm each finding with a concrete

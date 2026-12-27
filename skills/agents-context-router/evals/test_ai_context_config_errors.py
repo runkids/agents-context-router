@@ -60,6 +60,8 @@ class ConfigErrorTests(unittest.TestCase):
                            ({'topics': good, 'budgets': []}, 'budgets:'),
                            ({'topics': good, 'budgets': {'defaultTopicMaxBytes': '9'}},
                             'budgets.defaultTopicMaxBytes:'),
+                           ({'topics': good, 'budgets': {'defaultTopicMaxBytes': False}},
+                            'budgets.defaultTopicMaxBytes:'),
                            ({'topics': good, 'unrouted': []}, 'unrouted:'),
                            ({'topics': good, 'wikiDir': 1}, 'wikiDir:')]:
             with self.subTest(cfg=cfg):

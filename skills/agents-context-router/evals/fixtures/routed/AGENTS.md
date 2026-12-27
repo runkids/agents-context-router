@@ -1,6 +1,6 @@
 # AGENTS.md — Tidepool
 
-Tidepool crawls harbor tide tables into Postgres (Python 3.12, Playwright, Postgres 16). This file holds only the rules every task needs. Task details are loaded per topic, so the whole wiki never lands in one context.
+Tidepool crawls harbor tide tables into Postgres (Python 3.15, Playwright, Postgres 16). This file holds only the rules every task needs. Task details are loaded per topic, so the whole wiki never lands in one context.
 
 ## Language
 
