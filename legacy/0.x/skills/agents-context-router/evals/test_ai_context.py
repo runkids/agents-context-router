@@ -353,6 +353,33 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(result.stdout.endswith('ok\n'), result.stdout)
         self.assertEqual(result.stderr, '')
 
+    def test_first_line_keeps_its_indentation(self):
+        del self.cfg['indexed']
+        self.write('wiki/guide.md', '\n \t\n    # compile\n    make all\n \n\n')
+        result = self.run_cli('guide')
+        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                         (0, '<!-- wiki/guide.md -->\n    # compile\n    make all\n', ''))
+        checked = json.loads(self.run_cli('check', '--json').stdout)
+        self.assertEqual(checked['topics'][0]['bytes'], len(result.stdout.encode()) - 1)
+        preview = json.loads(self.run_cli('--preview', '--json', 'guide').stdout)
+        self.assertEqual([preview['topics'][0]['sources'][0][key] for key in ('startLine', 'endLine')], [3, 4])
+
+    @unittest.skipIf(os.name == 'nt', 'a closed pipe raises a different error on Windows')
+    def test_reader_that_closes_early_ends_the_run_quietly(self):
+        self.write('wiki/ai-context.json', json.dumps(self.cfg))
+        for command in ['guide', 'list', 'check']:
+            with self.subTest(command=command):
+                reader, writer = os.pipe()
+                os.close(reader)
+                try:
+                    result = subprocess.run([sys.executable, str(self.script), command], stdout=writer,
+                                            stderr=subprocess.PIPE, encoding='utf-8',
+                                            env={k: v for k, v in os.environ.items()
+                                                 if k not in ('AI_CONTEXT_ROOT', 'AI_CONTEXT_CONFIG', 'AI_CONTEXT_LOG')})
+                finally:
+                    os.close(writer)
+                self.assertEqual((result.returncode, result.stderr), (141, ''))
+
 
 class LinkCheckTests(unittest.TestCase):
     def setUp(self):
@@ -688,6 +715,23 @@ class LinkCheckTests(unittest.TestCase):
 
     def test_a_definition_needs_a_destination(self):
         self.assertEqual(list(router.link_destinations(['[d]', '', '[d]:'])), [])
+
+    def test_footnotes_are_not_link_definitions(self):
+        self.assertEqual(self.problems('Wait.[^when]\n\n[^when]: TBD\n'), [])
+        found = self.problems('Wait.[^when]\n\n[^when]: See [x](missing.md)\n')
+        self.assertEqual([problem.line for problem in found], [4])
+        self.assertEqual(len(self.problems('[x][^a b]\n\n[^a b]: missing.md\n')), 1)
+
+    def test_reference_defined_outside_the_selected_heading(self):
+        self.write('wiki/target.md', '')
+        found = self.problems('See [Go][ref] and ![Now][ref].\n# Other\n[ref]: target.md\n')
+        self.assertEqual([(problem.line, problem.file) for problem in found], [(2, 'wiki/guide.md')])
+        self.assertIn("defined on line 4, which topic 'guide' does not load", found[0])
+        self.assertEqual(self.problems('See [Go][ref].\n\n[ref]: target.md\n# Other\n[ref]\n'), [])
+        self.cfg['topics']['guide']['sources'].append({'path': 'wiki/guide.md', 'heading': 'Other'})
+        self.assertEqual(self.problems('See [Go][ref].\n# Other\n[ref]: target.md\n'), [])
+        del self.cfg['topics']['guide']['sources'][0]  # The section's own repeat of an earlier definition counts.
+        self.assertEqual(self.problems('[ref]: target.md\n# Other\nSee [Go][ref].\n\n[ref]: target.md\n'), [])
 
     def test_exclusions_and_url_decoding(self):
         for target in ['https://example.test/a', 'mailto:a@b.test', 'custom:thing',

@@ -1,8 +1,6 @@
 {
   "rootInstructions": "AGENTS.md",
-  "indexed": [],
   "skipDirs": [],
-  "mounts": {},
   "budgets": {
     "rootInstructionsMaxBytes": 8192,
     "defaultTopicMaxBytes": 16384
@@ -35,17 +33,6 @@
           "path": "wiki/ai-context.md"
         }
       ]
-    },
-    "ai-context-mounts": {
-      "description": "Mount another router tree: declaration rules, path limits, and mount failures.",
-      "sources": [
-        {
-          "path": "wiki/ai-context-mounts.md"
-        }
-      ]
     }
-  },
-  "unrouted": {
-    "wiki/example-human-only.md": "Replace with real exceptions, each with a reason; delete this line if none."
   }
 }

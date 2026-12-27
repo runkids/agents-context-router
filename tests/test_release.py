@@ -33,6 +33,26 @@ class ReleaseTests(unittest.TestCase):
         result = self.check_versions()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_examples_are_not_discoverable_skills(self):
+        public = ROOT / 'skills' / 'agents-context-router'
+        self.assertFalse((public / 'evals').exists())
+        self.assertEqual(list((ROOT / 'skills').rglob('SKILL.md')), [public / 'SKILL.md'])
+        self.assertEqual(list((ROOT / 'evals').rglob('SKILL.md')), [])
+
+    @unittest.skipUnless(shutil.which('npm'), 'npm is not installed')
+    def test_npm_pack_contains_only_the_public_skill(self):
+        result = subprocess.run([shutil.which('npm'), 'pack', '--dry-run', '--ignore-scripts', '--json'],
+                                env=dict(os.environ, npm_config_cache=str(self.root / 'npm-cache')),
+                                cwd=ROOT, capture_output=True, encoding='utf-8')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        files = {item['path'] for item in json.loads(result.stdout)[0]['files']}
+        self.assertEqual({f for f in files if f.endswith('/SKILL.md')},
+                         {'skills/agents-context-router/SKILL.md'})
+        self.assertFalse({f for f in files if f.startswith(('tests/', 'evals/', 'legacy/', '.skillshare/'))})
+        for path in ['skills/agents-context-router/scripts/ai-context.py', 'cordis.patch.yml',
+                     '.opencode/plugins/agents-context-router.js']:
+            self.assertIn(path, files)
+
     def test_drift_in_each_release_target_fails(self):
         version = json.loads((self.root / 'package.json').read_text(encoding='utf-8'))['version']
         for name in ['.release-please-manifest.json'] + [entry['path'] for entry in self.entries]:

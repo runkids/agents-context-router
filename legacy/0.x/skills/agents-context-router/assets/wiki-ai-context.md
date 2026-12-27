@@ -26,7 +26,7 @@ Use the same environment and script path for `list`, topic commands and CI/hooks
 
 ## Mounted roots (optional)
 
-The `"mounts"` config field adds an existing router tree inside this project, selected as `kb/guide`. Edit a mounted topic in its own root. Before adding or changing a mount, or fixing a mount failure, load the `ai-context-mounts` topic.
+The `"mounts"` config field adds an existing router tree inside this project, selected as `kb/guide`. Edit a mounted topic in its own root. For setup or troubleshooting, load `ai-context-mounts` if installed. To add it, copy the mount manual from the skill’s assets into the wiki, map the page to that topic and list it in both local tables.
 
 ## When docs must change
 
@@ -69,7 +69,7 @@ Top-level `"okfReservedPages": true` exempts OKF `**/index.md` and `**/log.md` a
 
 - Every configured content path stays inside its owning root and exists, and every heading matches exactly once.
 - Check relative Markdown links and images in each root’s `rootInstructions` (default `AGENTS.md`), full routed sources, the router index, all wiki Markdown (including history and `"unrouted"` pages) and `indexed` Markdown. An outer root’s instructions file may resolve outside the repo; its links are then not checked. Targets resolve from the page to files inside its root after symlink resolution.
-- Nested and multiline inline destinations and used reference definitions are checked; reference errors point to the definition line. Unused definitions, fenced/indented/inline code, HTML comments/raw HTML, escaped markup, external URLs, absolute paths and fragment-only links are skipped. Markdown escapes and HTML entities are decoded before removing queries/fragments and percent-decoding filenames. Heading fragments are not validated.
+- Nested and multiline inline destinations and used reference definitions are checked; reference errors point to the definition line. A reference used under a selected heading must be defined in text the same topic loads; that error points to the line of use. A GitHub footnote (`[^note]: text`) is not a definition. Unused definitions, fenced/indented/inline code, HTML comments/raw HTML, escaped markup, external URLs, absolute paths and fragment-only links are skipped. Markdown escapes and HTML entities are decoded before removing queries/fragments and percent-decoding filenames. Heading fragments are not validated.
 - `AGENTS.md` and every topic stay under their byte budgets. Split an over-budget topic; do not raise the cap.
 - Every topic is listed in its own root instructions (`AGENTS.md` by default).
 - **No orphans:**
@@ -84,6 +84,8 @@ Optional `"indexed"` patterns (default `[]`) check discovery of `.md` pages acro
 An indexed page must be a topic source, including a heading-selected one, or have its full repo-relative path named in root instructions, the configured router file, or a topic's successfully rendered text. Only selected sections count, and a basename or relative link without the full string does not. Fix a failure by naming the path in a topic page, routing it as a source, or listing an exact path or matching case-sensitive glob under `"unrouted"` with a nonblank string reason. If multiple exceptions match, one nonblank string reason is enough. Blank or non-string reasons still exempt orphans, but do not satisfy an indexed check. These references do not exempt pages from the existing wiki, history, or nested-instructions rules.
 
 `"skipDirs"` (list of strings, default `[]`) skips trees such as generated output or evidence dumps. Use exact repo-relative directory paths or case-sensitive fnmatch globs as for `"unrouted"` keys. Explicit sources, root instructions and the router file still get checked. Each root’s wiki is always walked except for mounted trees, which get their own checks.
+
+One built-in exception: unless an `indexed` pattern reaches it, the orphan scan does not enter a directory named `node_modules`, `dist`, `build`, `vendor`, `.venv` or `target`, or one whose name starts with a dot, so a nested `AGENTS.md` there is not reported. In the outer root this holds inside the wiki too: a wiki page under a `build` directory is link-checked but can stay unrouted unnoticed, so do not use those names for wiki sections. It does not apply inside a mounted root’s wiki.
 
 `check` runs in CI to catch structural drift. `list --json` and `check --json` give tools the same results and status as JSON; the script header lists the fields. Top-level `warnings` keys `sourceMaxAgeDays`, `backtickedPaths`, `repeatedLines`, `shadowedInstructions` (another instruction file that hides the kernel), `importedFiles` (`@file` imports the kernel budget misses), `unknownKeys` (config typos) and `routerTopics` (topics missing from the router index) add `WARN` lines; `--strict` exits 1 on any. Passing does not establish factual accuracy, policy compliance, freshness or complete task coverage; the targeted review above is still needed.
 

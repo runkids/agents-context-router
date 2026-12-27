@@ -66,6 +66,7 @@ Empty or unset overrides use the defaults.
 AI_CONTEXT_LOG=<file> appends one JSON line per requested topic (time, root, topic, bytes).
 The file's directory must already exist; a relative path resolves from the invocation cwd.
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
+On POSIX, when the reader closes the pipe early (for example `| head`), the run ends quietly with status 141.
 No dependencies beyond the Python 3.8+ standard library.
 """
 import difflib, fnmatch, functools, json, os, posixpath, re, stat, sys, time, unicodedata
@@ -112,11 +113,21 @@ DEFINITION_START = re.compile(r'^ {0,3}\[((?:\\.|[^\]\\])+)\]:')
 DEFINITION_END = re.compile(r'(?:(?=[ \t\n])[ \t]*(?:\n[ \t]*)?' + TITLE + r')?[ \t]*(?:\n|$)')
 
 
+def unique_keys(pairs):
+    """Refuse a repeated key: json would keep its last value and silently drop the others."""
+    seen = set()
+    for key, _ in pairs:
+        if key in seen:
+            raise KeyError(key)
+        seen.add(key)
+    return dict(pairs)
+
+
 def load_cfg(path=None, root=None):
     if path is None and not os.path.exists(CFG_PATH):
         sys.exit(f'missing {CFG_PATH}; copy this script to <repo>/scripts/ and create wiki/ai-context.json, or set AI_CONTEXT_ROOT and AI_CONTEXT_CONFIG for a shared installation')
     return json.loads(read_text(CFG_PATH if path is None else path, root,
-                                f'config {path}: outside root {root}'))
+                                f'config {path}: outside root {root}'), object_pairs_hook=unique_keys)
 
 
 def read_cfg(path=None, root=None):
@@ -128,6 +139,8 @@ def read_cfg(path=None, root=None):
         raise ValueError(f'{where}: invalid UTF-8: {error}') from error
     except json.JSONDecodeError as error:
         raise ValueError(f'{where}: invalid JSON: {error}') from error
+    except KeyError as error:
+        raise ValueError(f'{where}: duplicate key {error}') from error
     except OSError as error:
         raise ValueError(f'{where}: {error}') from error
 
@@ -642,6 +655,13 @@ def select_section(src, root=None, scope=None, strip_default=False):
     return start, lines[start:end], hs
 
 
+def trimmed(lines):
+    """Join lines as stripped text, but keep a first line's code indentation (four columns or a tab)."""
+    first = next((i for i, line in enumerate(lines) if line.strip()), len(lines))
+    text = '\n'.join(lines[first:]).rstrip()
+    return text if indent_prefix(text)[1] >= 4 else text.lstrip()
+
+
 def section(src, root=None, scope=None, strip_default=False):
     """Return one source as stripped text."""
     _, lines = section_lines(src, root, scope, strip_default)
@@ -699,7 +719,7 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
                                                where.replace('\\', '/')), display_root).replace(os.sep, '/')
         # Validate even omitted sources. Use the same read for text and original line numbers.
         start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
-        body = '\n'.join(lines).strip()
+        body = trimmed(lines)
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
         key = (ROOT if root is None else root, json.dumps(s, sort_keys=True))
@@ -940,7 +960,9 @@ def destination(text, start, end=None):
 def reference_definition(text):
     """Read one complete definition and its exact consumed line count."""
     match = DEFINITION_START.match(text)
-    found = destination(text, match.end()) if match and valid_label(match[1]) else None
+    # GitHub reads [^label]: as a footnote, whose text is prose and not a destination; its label has no spaces.
+    found = (destination(text, match.end())
+             if match and valid_label(match[1]) and not re.fullmatch(r'\^\S+', match[1]) else None)
     # Only <> may be empty; a definition needs a bare destination.
     if not found or (not found[0] and not text[:found[1]].endswith('>')) or BLANK_LINE.search(text, 0, found[1]):
         return None
@@ -1333,13 +1355,15 @@ def markdown_text(lines, found=None):
     return '\n'.join(result), definitions, block_regions(result, eligible)
 
 
-def link_destinations(lines, spans=False, code=False):
-    """Resolve inline syntax once, in source order, inside eligible blocks."""
+def link_destinations(lines, spans=False, code=False, references=None):
+    """Resolve inline syntax once, in source order, inside eligible blocks.
+    references collects (line of use, lines of every definition of its label) for each reference link."""
     text, collected, regions = markdown_text(lines)
     normalize = lambda value: re.sub(r'[ \t\r\n]+', ' ', value.strip(' \t\r\n')).casefold()
-    definitions, used = {}, set()
+    definitions, used, defined = {}, set(), {}
     for label, line, dest in collected:
         definitions.setdefault(normalize(label), (line, dest))
+        defined.setdefault(normalize(label), []).append(line)
     for begin, end, line in regions:
         # Index exact backtick-run closers without assigning token ownership yet.
         closers, latest = {}, {}
@@ -1394,6 +1418,8 @@ def link_destinations(lines, spans=False, code=False):
                             generation += 1  # Earlier link openers become inactive; images remain active.
                         if reference is not None:
                             used.add(reference)
+                            if references is not None:
+                                references.append((source_line, tuple(defined[reference])))
                         else:
                             if spans:
                                 if not image and not any(item[2] for item in stack):
@@ -1456,6 +1482,11 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
         directory = os.path.realpath(os.path.dirname(path))
         if directory != os.path.realpath(os.path.dirname(kernel)):
             kernel = os.path.join(directory, os.path.basename(path))
+    selected = {}  # page -> topic -> the sources that topic takes from the page
+    for name, topic in cfg['topics'].items():
+        for src in topic['sources']:
+            page = os.path.abspath(os.path.join(owner, src['path'].replace('\\', '/')))
+            selected.setdefault(page, {}).setdefault(name, []).append(src)
     paths = sources | {router}
     if root_text is not None:
         paths.add(kernel)
@@ -1536,7 +1567,8 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
         except (ValueError, OSError) as error:
             bad.append(Problem(f'{rel}: {error}', rel))
             continue
-        for line, raw in link_destinations(text.split('\n')):
+        references = []
+        for line, raw in link_destinations(text.split('\n'), references=references):
             dest = markdown_unescape(raw)
             if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', dest) or dest.startswith(('/', '\\', '#', '?')):
                 continue
@@ -1549,6 +1581,20 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                 target = ''
             if not inside_root(target, scope) or not os.path.isfile(target):
                 bad.append(Problem(f'{rel}:{line}: relative link {raw!r} is not a file inside repo', rel, line))
+        # A topic prints only what it selects, so a definition elsewhere on the page leaves the link without a target.
+        for name, chosen in selected.get(path, {}).items() if references else ():
+            try:
+                loaded = [(src, range(start + 1, start + len(lines) + 1)) for src in chosen for start, lines in
+                          [section_lines(src, root, scope, cfg.get('stripFrontmatter', False))]]
+            except (ValueError, OSError):
+                continue  # Rendering reports an invalid source.
+            for src, inside in loaded:
+                for used, defined in references if 'heading' in src else ():
+                    if used in inside and not any(line in lines for line in defined for _, lines in loaded):
+                        problem = Problem(f'{rel}:{used}: reference is defined on line {defined[0]}, which topic {name!r} does not load '
+                                          f'(move the definition under {src["heading"]!r}, or use an inline link)', rel, used)
+                        if problem not in bad:
+                            bad.append(problem)
     return bad
 
 
@@ -2054,4 +2100,12 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv))
+    try:
+        status = main(sys.argv)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # The reader closed the pipe early, as `| head` does. Leave quietly with the status a shell
+        # gives SIGPIPE, and point stdout elsewhere so that exiting does not flush into the pipe again.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        status = 141
+    sys.exit(status)

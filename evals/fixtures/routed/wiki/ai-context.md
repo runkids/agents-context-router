@@ -1,0 +1,90 @@
+# AI Context Router
+
+Run `python3 scripts/ai-context.py ai-context` for this standalone manual. `--version` identifies the copied router without a config. Skill updates leave it untouched. Compare local changes before replacing the script and keep the config and docs.
+
+## Layers
+
+1. **Kernel:** root `AGENTS.md` gives every agent universal rules and topic triggers.
+2. **Scoped instructions:** route nested `AGENTS.md` files or give an `"unrouted"` reason when agents load them by cwd.
+3. **Topics:** `wiki/ai-context.json` (or `AI_CONTEXT_CONFIG`) maps local topics to files or exact headings. `scripts/ai-context.py <topic>` prints those sections.
+4. **History:** index original-language milestone logs (`wiki/history/<milestone>.md`) in `wiki/README.md`. They never load by default.
+
+## Load context
+
+Run commands from the project root. From `wiki/`, use `python3 ../scripts/ai-context.py list`. For shared installations, use absolute paths for the script, root and config when changing directories.
+
+Load a clear table match directly. Use `python3 scripts/ai-context.py list` to discover topics. If you know only a symbol, `python3 scripts/ai-context.py --find <symbol>` reports its first matching line per topic. Search is literal and case-sensitive. A miss prints nothing. Read failures stop the entire request.
+
+Load one topic by name. Multiple names print in order, including repeated sources. Edit the files named in the output comments.
+
+## When docs must change
+
+Update docs **in the same change** that makes them stale:
+
+| You did this | Update this |
+|---|---|
+| Changed behaviour a topic describes | That topic's page |
+| Found a descriptive claim that contradicts code/tests | Verify and fix the stale description; report the evidence |
+| Code conflicts with a hard limit, safety rule or intended requirement | Surface the conflict to the owner; do not weaken the rule to match code |
+| Learned a lesson the hard way | Keep it in its topic; promote a one-line kernel rule only if every task needs it |
+| Finished a milestone | Add `wiki/history/<milestone>.md` and one index row in `wiki/README.md` |
+| Added a new kind of recurring task | Add a page, a JSON entry and a task row in `AGENTS.md` |
+| Added a nested `AGENTS.md` | Map it in some topic, or record a reason-bearing exception if loaded by cwd |
+
+Leave volatile state (progress counts, this week's owners, today's blocker) in the tracker, not the docs.
+
+## Evidence and review
+
+For consequential claims (safety, compatibility, limits or verification), keep a nearby source path/heading, test or decision reference, its revision/date when relevant, and status: observed, intended, inferred or unresolved. Distinguish a recorded test result from a current guarantee. Reuse existing evidence; no new metadata system is needed.
+
+When a topic is incomplete, stale or contradictory, follow its source comments and inspect the relevant raw file, code, tests or decision. Load only what resolves the gap. Record unresolved conflicts rather than silently treating implementation as policy.
+
+Before moving text, changing heading levels or editing a route, capture each affected topic with `python3 scripts/ai-context.py <topic>`. Include every topic that uses the edited page. Keep the output outside the wiki. After editing, run the same commands and compare the text. Account for each removed instruction, especially limits, verification and rollback steps. If the original output is unavailable, report that gap.
+
+For example, a new `## Recovery` after `## Deploy` moves rollback steps out of a route selecting `Deploy`. Both headings still exist and `check` can pass. Keep recovery under `### Recovery` or map the new section explicitly if deployment still needs it. Verify the rendered procedure against its source.
+
+## Adding or changing a topic
+
+1. Put the content in `wiki/<page>.md`. A topic should be a recognizable kind of work, not a single ticket or file.
+2. Map it in the active config. Reference exact headings for large pages.
+3. Add a row to `AGENTS.md` with the topic name in backticks and a specific task trigger. The wiki index points to `list` and keeps the history table.
+4. Run `python3 scripts/ai-context.py check`, then render the topic and read it as an agent would.
+
+For example, add this entry to the `topics` object:
+
+```json
+{
+  "debugging": {
+    "description": "Investigate a failed deployment.",
+    "sources": [
+      {"path": "wiki/debugging.md"},
+      {"path": "wiki/tools.md", "heading": "Failure codes"}
+    ]
+  }
+}
+```
+
+Use exact top-level Markdown hash headings. A section includes subheadings until the next heading of the same or higher rank. Missing and duplicate headings fail. Whole files are supported too.
+
+A source can set `"frontmatter": true` to ignore a closed opening metadata block during heading selection. To omit metadata from whole-file output and budgets, set `"stripFrontmatter": true` on that source or as a project default. The source overrides the default. Opening and closing delimiters must start in column zero (`---` to `---` or `...`). Inspect horizontal rules before opting in. Without an explicit topic description, `list` looks for a one-line description in the first source’s frontmatter.
+
+## Fixing check failures
+
+- Keep the kernel under 8 KiB and each topic under 16 KiB by default. Split oversized content. Kernel size counts file bytes including CRLF. Topic size counts rendered UTF-8 text with LF line endings and source comments. The final CLI newline and separators between requested topics are outside that budget.
+- Compare `list` with the kernel task table in both directions. `check` looks for each configured name in backticks anywhere in the kernel, so also look for obsolete rows. Choose a nonempty name without leading or trailing whitespace. The commands `list`, `check` and `--version` are reserved.
+- A topic needs content in at least one source after any frontmatter removal. Source markers, blank lines and the selected heading alone do not count.
+- Keep sources, instructions and the wiki index inside the project. Correct missing paths or select a unique heading. Inspect the rendered topic and verify relative links separately. The router checks routing and coverage only.
+- Route every wiki page except the index and history. Mention each history file in the index. Route nested instructions or explain exceptions in `"unrouted"`, for example `{"packages/*/AGENTS.md": "Loaded by the client in that directory."}`. Keys match literally or as case-sensitive globs. A star crosses directory separators.
+- Use `"skipDirs": ["projects/*/artifacts"]` for bulky trees without instructions. Outside the wiki the walk skips hidden folders, node_modules, dist, build, vendor and target. It never enters .git or follows directory symlinks. Explicit sources still load.
+
+## Shared installation
+
+Set `AI_CONTEXT_ROOT` to the project and optionally `AI_CONTEXT_CONFIG` to an external JSON file. Relative overrides resolve separately from the working directory. Sources always resolve from the project. Use the same environment and commands in the kernel, wiki index and CI.
+
+```sh
+AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json python3 /opt/tools/ai-context.py check
+```
+
+## Skills
+
+Skills can run checks and automate steps. No rule may live only in a skill; this page and the kernel must suffice without one.

@@ -49,6 +49,13 @@ class ConfigErrorTests(unittest.TestCase):
         self.config.mkdir()
         self.assert_one_line(('list',))
 
+    def test_duplicate_key_names_the_key(self):
+        topic = json.dumps(self.topic)
+        self.config.write_text('{"topics": {"guide": %s, "guide": %s}}' % (topic, topic), encoding='utf-8')
+        for args in [('list',), ('check',), ('check', '--json'), ('guide',)]:
+            with self.subTest(args=args):
+                self.assert_one_line(args, "duplicate key 'guide'")
+
     def test_wrong_shape_names_the_field(self):
         good = {'guide': self.topic}
         for cfg, field in [([], 'expected an object'), ({}, 'topics:'), ({'topics': []}, 'topics:'),

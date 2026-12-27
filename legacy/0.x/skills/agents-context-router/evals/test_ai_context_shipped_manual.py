@@ -20,7 +20,6 @@ class ShippedManualTests(unittest.TestCase):
         self.config = json.loads(self.asset('ai-context.json'))
         self.config['topics'] = {name: topic for name, topic in self.config['topics'].items()
                                  if name.startswith('ai-context')}
-        self.config['unrouted'] = {}
         self.config['warnings'] = dict.fromkeys(
             ['backtickedPaths', 'repeatedLines', 'shadowedInstructions', 'importedFiles',
              'unknownKeys', 'routerTopics'], True)
@@ -29,8 +28,7 @@ class ShippedManualTests(unittest.TestCase):
         write_fixture(self.root, 'scripts/ai-context.py', '')
         write_fixture(self.root, 'wiki/README.md', self.asset('wiki-README.md') + '`history/m1.md`\n')
         write_fixture(self.root, 'wiki/history/m1.md', '# M1\n')
-        for page in ('ai-context.md', 'ai-context-mounts.md'):
-            write_fixture(self.root, 'wiki/' + page, self.asset('wiki-' + page))
+        write_fixture(self.root, 'wiki/ai-context.md', self.asset('wiki-ai-context.md'))
 
     @staticmethod
     def asset(name):
@@ -40,16 +38,29 @@ class ShippedManualTests(unittest.TestCase):
         write_fixture(self.root, 'wiki/ai-context.json', json.dumps(self.config))
         return run_router(SCRIPT, 'check', *args, overrides={'AI_CONTEXT_ROOT': str(self.root)})
 
-    def test_shipped_files_pass_a_strict_check(self):
-        result = self.check('--strict')
+    def assert_manuals(self, names):
+        result = self.check('--strict', '--json')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_manual_topics_leave_a_kibibyte_of_room(self):
-        topics = json.loads(self.check('--json').stdout)['topics']
-        self.assertEqual([topic['name'] for topic in topics], ['ai-context', 'ai-context-mounts'])
+        topics = json.loads(result.stdout)['topics']
+        self.assertEqual([topic['name'] for topic in topics], names)
         for topic in topics:
             with self.subTest(topic=topic['name']):
                 self.assertLessEqual(topic['bytes'], topic['cap'] - 1024)
+
+    def test_default_setup_needs_only_the_main_manual(self):
+        for page in ('AGENTS.kernel.md', 'wiki-README.md'):
+            self.assertNotIn('ai-context-mounts', self.asset(page))
+        self.assert_manuals(['ai-context'])
+
+    def test_optional_mount_manual(self):
+        routed = SKILL / 'evals/fixtures/routed/wiki/ai-context.json'
+        topic = json.loads(routed.read_text(encoding='utf-8'))['topics']['ai-context-mounts']
+        self.config['topics']['ai-context-mounts'] = topic
+        write_fixture(self.root, 'wiki/ai-context-mounts.md', self.asset('wiki-ai-context-mounts.md'))
+        for page in ('AGENTS.md', 'wiki/README.md'):
+            path = self.root / page
+            write_fixture(self.root, page, path.read_text(encoding='utf-8') + '`ai-context-mounts`\n')
+        self.assert_manuals(['ai-context', 'ai-context-mounts'])
 
     def test_only_paths_are_reported(self):
         write_fixture(self.root, 'AGENTS.md', '`ai-context` `ai-context-mounts` `.md` `$REPO/docs/run.md` '
