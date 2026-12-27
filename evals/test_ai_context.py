@@ -60,7 +60,8 @@ class CheckTests(unittest.TestCase):
         for kernel in ('| guide | help |', '<!-- removed: `guide` -->',
                        'Tasks <!--\n`guide`\n--> end', '<!-- `guide`',
                        '````md\n```\n`guide`\n````', '  ~~~\n`guide`\n~~~',
-                       '`gui<!-- old -->de`'):
+                       '1. ```md\n   `guide`\n   ```', '~~~\nx\u2028~~~\n`guide`\n~~~',
+                       'Keep `<!--`. <!-- `guide` -->', '`gui<!-- old -->de`'):
             with self.subTest(kernel=kernel):
                 self.write('AGENTS.md', kernel)
                 output = self.check(1)
@@ -69,10 +70,18 @@ class CheckTests(unittest.TestCase):
 
     def test_kernel_keeps_visible_listings_around_comments_and_fences(self):
         for kernel in ('| `guide` | help | <!-- note -->', '<!-- old --> Load `guide`.',
-                       '<!--\n```\n-->\n- `guide`', '\ufeff~~~md\n<!--\n~~~~\n`guide`'):
+                       '<!--\n```\n-->\n- `guide`', '\ufeff~~~md\n<!--\n~~~~\n`guide`',
+                       'Keep the `<!--` marker.\n| `guide` | Deploy |',
+                       'Write ``a ` <!--`` then `guide`.',
+                       '- ~~~md\n  example\n  ~~~\n\n| `guide` | Deploy |'):
             with self.subTest(kernel=kernel):
                 (self.root / 'AGENTS.md').write_bytes(kernel.replace('\n', '\r\n').encode())
                 self.check(0)
+
+    def test_kernel_preserves_unicode_separator_in_topic_name(self):
+        self.cfg['topics']['gui\u2028de'] = self.cfg['topics'].pop('guide')
+        self.write('AGENTS.md', '`gui\u2028de`')
+        self.check(0)
 
     def test_kernel_counts_crlf_bytes_but_topic_counts_rendered_text(self):
         kernel = b'`guide`\r\n' + b'x' * 7986 + b'\r\n' * 100
