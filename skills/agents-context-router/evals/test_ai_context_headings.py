@@ -72,11 +72,13 @@ class HeadingBlockTests(unittest.TestCase):
         text = ''.join(f'## S{i}\nBody {i}.\n' for i in range(20))
         write_fixture(self.root, 'wiki/many.md', text)
         router.page_headings.cache_clear()
-        with patch.object(router, 'markdown_text', wraps=router.markdown_text) as scanned:
+        # The temporary root can be on another drive than the script's own root on Windows.
+        with patch.object(router, 'ROOT', str(self.root)), \
+                patch.object(router, 'markdown_text', wraps=router.markdown_text) as scanned:
             for i in range(20):
                 topic = {'sources': [{'path': 'wiki/many.md', 'heading': f'S{i}'}]}
                 match = router.first_match(f'Body {i}.', topic, str(self.root), router.PhysicalPath(str(self.root)), False)
-                self.assertTrue(match.endswith(f'wiki/many.md:{2 * i + 2}  S{i}'), match)
+                self.assertEqual(match, f'wiki/many.md:{2 * i + 2}  S{i}')
         self.assertEqual(scanned.call_count, 1)
 
     def test_skipping_plain_lines_keeps_block_state(self):
