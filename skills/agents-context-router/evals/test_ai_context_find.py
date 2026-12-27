@@ -89,8 +89,11 @@ class FindTests(mounts.MountFixture):
     def test_one_nonempty_query_unless_flag_is_a_topic(self):
         for args in [(), ('',), ('a', 'b')]:
             result = self.cli('--find', *args)
-            self.assert_failure(result, '--find', 'query')
+            self.assert_failure(result, '--find requires one nonempty query')
             self.assertEqual(result.stdout, '')
+        result = self.cli('--find', '--cout', 'E_CAPTCHA')
+        self.assert_failure(result, '--find', 'unknown option', '--cout', '--count')
+        self.assertEqual(result.stdout, '')
         self.cfg['topics']['--find'] = self.cfg['topics']['guide']
         self.save_configs()
         self.assertEqual(self.cli('--find', 'guide').stdout, self.cli('guide', 'guide').stdout)
@@ -137,7 +140,7 @@ class FindTests(mounts.MountFixture):
         self.cfg['topics']['guide']['sources'] = [{'path': 'wiki/two  words.md'}]
         self.save_configs()
         self.assertEqual(self.cli('--find', '--json').stdout, 'guide  wiki/two  words.md:1\n')
-        for query, fields in [('--json', {'line': 1}), ('E_BLUE', {'line': 3, 'heading': 'Team  Guide'}),
+        for query, fields in [('--cout', None), ('--json', {'line': 1}), ('E_BLUE', {'line': 3, 'heading': 'Team  Guide'}),
                               ('E_EMPTY', {'line': 5, 'heading': ''}), ('absent', None)]:
             result = self.cli('--find', '--json', query)
             self.assertEqual((result.returncode, result.stderr), (0, ''))
@@ -204,12 +207,56 @@ class FindTests(mounts.MountFixture):
         del self.cfg['mounts']
         self.save_configs()
         size = json.loads(self.cli('--preview', '--json', 'guide').stdout)['bytes']
-        revisions = [['# Guide', 'Local.', ''], ['Replacement text.']]
-        with patch.object(mounts.router, 'source_lines', side_effect=revisions) as read:
+        with patch.object(mounts.router, 'source_lines', wraps=mounts.router.source_lines) as read:
             code, output, errors = self.call_main('--find', '--bytes', 'Local.')
         self.assertEqual((code, errors), (0, ''))
         self.assertEqual(output, f'guide  wiki/guide.md:2  Guide  bytes={size}\n')
         read.assert_called_once()
+
+    def test_count_accepts_the_same_paths_as_plain_search(self):
+        self.assert_search_path('wiki/guide.md/')
+
+    def test_count_accepts_a_long_symlink_chain(self):
+        page = target = self.root / 'wiki/guide.md'
+        for i in range(50):
+            link = self.root / f'wiki/link{i}'
+            self.symlink(link, target)
+            target = link
+        if target.resolve() != page.resolve():
+            self.skipTest('long symlink chains unsupported')
+        self.assert_search_path('wiki/link49')
+
+    def assert_search_path(self, name):
+        self.cfg['topics']['guide']['sources'] = [{'path': name}]
+        self.save_configs()
+        for flags in ((), ('--count',), ('--count', '--best-effort')):
+            with self.subTest(name=name, flags=flags):
+                result = self.cli('--find', '--json', *flags, 'Local.')
+                self.assertEqual((result.returncode, result.stderr), (0, ''))
+                hit = dict(topic='guide', path=name.rstrip('/'), line=2, heading='Guide')
+                if flags:
+                    hit['count'] = 1
+                self.assertEqual(json.loads(result.stdout)['matches'], [hit])
+
+    def test_save_after_overlapping_reads_keeps_one_location(self):
+        del self.cfg['mounts']
+        page = self.root / 'wiki/guide.md'
+        self.symlink(self.root / 'wiki/alias.md', page)
+        self.cfg['topics']['guide']['sources'].insert(0, {'path': 'wiki/alias.md', 'heading': 'Guide'})
+        self.save_configs()
+        read = mounts.router.source_lines
+
+        def save_after_read(src, *args):
+            result = read(src, *args)
+            if src['path'] == 'wiki/guide.md':
+                self.write('wiki/new.md', 'Replacement').replace(page)
+            return result
+
+        with patch.object(mounts.router, 'source_lines', save_after_read), \
+                patch.object(mounts.router, 'owner_relative', wraps=mounts.router.owner_relative) as display:
+            result = self.call_main('--find', '--count', 'Local.')
+        self.assertEqual(result, (0, 'guide  wiki/alias.md:2  Guide  count=1\n', ''))
+        display.assert_called_once()
 
     def test_count_shared_lines_once_and_keep_first_alias(self):
         self.write('wiki/guide.md', '# Guide\nE_RATE\nE_RATE\n')

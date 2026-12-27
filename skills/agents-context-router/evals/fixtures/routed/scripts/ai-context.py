@@ -567,7 +567,8 @@ def topic_description(topic, root):
     try:
         if 'description' in topic:
             return topic['description']
-        return page_description(source_lines(topic['sources'][0], root, PhysicalPath(root)))
+        lines, _, _ = source_lines(topic['sources'][0], root, PhysicalPath(root))
+        return page_description(lines)
     except (OSError, ValueError, TypeError, LookupError, AttributeError):
         return ''
 
@@ -602,15 +603,17 @@ def source_path(src, root, scope):
     path = os.path.realpath(os.path.join(root, src['path'].replace('\\', '/')))
     if not inside_root(path, scope):
         raise ValueError(f'{src["path"]}: outside repo')
-    if not stat.S_ISREG(os.stat(path).st_mode):
+    info = os.stat(path)
+    if not stat.S_ISREG(info.st_mode):
         raise ValueError(f'{src["path"]}: expected a regular file')
-    return path
+    return path, (info.st_dev, info.st_ino)
 
 
 def source_lines(src, root, scope):
     """Read a source within its owning root without transforming its contents."""
-    path = source_path(src, root, scope)
-    return read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
+    path, identity = source_path(src, root, scope)
+    lines = read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
+    return lines, path, identity
 
 
 def section_lines(src, root=None, scope=None, strip_default=False):
@@ -619,7 +622,8 @@ def section_lines(src, root=None, scope=None, strip_default=False):
 
 
 def select_section(src, root=None, scope=None, strip_default=False):
-    """Return the zero-based start, the selected lines and the page's headings, None for a whole page. A source's stripFrontmatter (else the config default) drops
+    """Return start, lines, headings (None for whole pages), resolved path and file identity.
+    A source's stripFrontmatter (else the config default) drops
     a closed leading frontmatter envelope from the output and from heading discovery."""
     root = ROOT if root is None else root
     scope = scope or PhysicalPath(root)
@@ -631,17 +635,17 @@ def select_section(src, root=None, scope=None, strip_default=False):
         where = f'{src["path"]}: ' if 'stripFrontmatter' in src else ''
         raise ValueError(f'{where}stripFrontmatter: expected a boolean')
     frontmatter = frontmatter or strip
-    lines = source_lines(src, root, scope)
+    lines, path, identity = source_lines(src, root, scope)
     if 'heading' not in src:
         start = frontmatter_end(lines) if strip else 0
-        return start, lines[start:], None
+        return start, lines[start:], None, path, identity
     hs = list(headings(lines, frontmatter=frontmatter))
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
         raise ValueError(f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x')
     start, level = hits[0]
     end = next((i for i, lv, _ in hs if i > start and lv <= level), len(lines))
-    return start, lines[start:end], hs
+    return start, lines[start:end], hs, path, identity
 
 
 def section(src, root=None, scope=None, strip_default=False):
@@ -691,7 +695,7 @@ def compact_path_links(body, source, root=None, display_root=None):
     return ''.join(pieces)
 
 
-def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None, sections=None):
+def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None, selections=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     out, current = [], set()
     for index, s in enumerate(cfg['topics'][name]['sources']):
@@ -700,10 +704,10 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
             where = os.path.relpath(os.path.join(ROOT if root is None else root,
                                                where.replace('\\', '/')), display_root).replace(os.sep, '/')
         # Validate even omitted sources. Use the same read for text and original line numbers.
-        if sections is None:
+        if selections is None:
             start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
         else:
-            start, lines = sections[index]
+            start, lines = selections[index]
         body = '\n'.join(lines).strip()
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
@@ -1828,33 +1832,34 @@ def output_bytes(output):
     return len(output.replace('\n', os.linesep).encode('utf-8'))
 
 
-def first_match(query, topic, root, scope, strip_default, nfc=False, count=False, sections=None):
+def first_match(query, topic, root, scope, strip_default, nfc=False, count=False, selections=None):
     """Keep one location, but validate every source even after a hit."""
     match = None
     locations = set() if count else None
     for src in topic['sources']:
-        start, lines, found = select_section(src, root, scope, strip_default)
-        if sections is not None:
-            sections.append((start, lines))
+        start, lines, found, resolved, identity = select_section(src, root, scope, strip_default)
+        if selections is not None:
+            selections.append((start, lines))
         if match is not None and not count:
             continue
         candidates = (unicodedata.normalize('NFC', line) for line in lines) if nfc else lines
-        indices = (i for i, line in enumerate(candidates) if query in line)
-        index = next(indices, None)
-        if index is None:
+        index = None
+        for i, line in enumerate(candidates):
+            if query not in line:
+                continue
+            if index is None:
+                index = i
+            if not count:
+                break
+            locations.add((identity, start + i + 1))
+        if index is None or match is not None:
             continue
         name = src['path'].replace('\\', '/')
         path = os.path.join(root, name)
         # Keep local aliases, but relpath would collapse .. before following symlinks.
         if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
-            path = source_path(src, root, scope)
+            path = resolved
         where = owner_relative(path, ROOT).replace(os.sep, '/')
-        if count:
-            info = os.stat(path)
-            locations.add((info.st_dev, info.st_ino, start + index + 1))
-            locations.update((info.st_dev, info.st_ino, start + i + 1) for i in indices)
-            if match is not None:
-                continue
         match = {'path': where, 'line': start + index + 1}
         # Only an unsliced page can still have a frontmatter envelope.
         if found is None:
@@ -1901,13 +1906,13 @@ def find_topics(query, cfg, entries, namespaces, options):
             try:
                 if entry is None:
                     validate_topic_shape(owner, name)
-                sections = [] if '--bytes' in options else None
+                selections = [] if '--bytes' in options else None
                 match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False),
-                                    nfc=nfc, count='--count' in options, sections=sections)
+                                    nfc=nfc, count='--count' in options, selections=selections)
                 if match is not None:
-                    if sections is not None:
+                    if selections is not None:
                         body = render(owner, name, root=None if entry is None else root,
-                                      display_root=None if entry is None else ROOT, sections=sections)
+                                      display_root=None if entry is None else ROOT, selections=selections)
                         match['bytes'] = output_bytes(body + '\n')
                     matches.append(dict(topic=label, **match))
             except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:
@@ -2023,8 +2028,14 @@ def main(argv):
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
     if args[0] == '--find' and '--find' not in cfg['topics']:
         options = set(args[1:-1])
-        if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort', '--nfc', '--bytes', '--count'}:
+        allowed = {'--json', '--best-effort', '--nfc', '--bytes', '--count'}
+        unknown = options - allowed
+        if len(args) < 2 or not args[-1] or any(not arg.startswith('-') for arg in unknown):
             print('--find requires one nonempty query', file=sys.stderr)
+            return 1
+        if unknown:
+            print(f'--find: unknown option {diagnostic(sorted(unknown)[0])} before query. '
+                  f'Choose from {", ".join(sorted(allowed))}.', file=sys.stderr)
             return 1
         return find_topics(args[-1], cfg, entries, namespaces, options)
     if args == ['list']:
