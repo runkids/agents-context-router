@@ -218,6 +218,12 @@ HTML_ATTRIBUTE = r"[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\r\n]*=[ \t\r\n]*(?:[^ \t\r\
 HTML_TAG = re.compile(r'</[A-Za-z][A-Za-z0-9-]*[ \t\r\n]*>|<[A-Za-z][A-Za-z0-9-]*(?:[ \t\r\n]+' + HTML_ATTRIBUTE + r')*[ \t\r\n]*/?>')
 
 
+def list_item_indent(item):
+    prefix = item[0].rstrip(' \t')
+    padding = len(item[0].expandtabs(4)) - len(prefix)
+    return len(prefix) + (padding if 1 <= padding <= 4 else 1)
+
+
 def opening_fence(line):
     mark = FENCE.match(line)
     if mark and (mark[1][0] == '~' or '`' not in line[mark.end():]):
@@ -270,9 +276,7 @@ def scan_headings(lines, start):
         list_indent = 0
         item = LIST_MARKER.match(line)
         if item and not re.fullmatch(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*', line):
-            prefix = item[0].rstrip(' \t')
-            padding = len(item[0].expandtabs(4)) - len(prefix)
-            list_indent = len(prefix) + (padding if 1 <= padding <= 4 else 1)
+            list_indent = list_item_indent(item)
             paragraph = bool(line[item.end():].strip())
             continue
         fence = opening_fence(line)
@@ -461,34 +465,47 @@ def orphans(cfg):
 
 
 # Only equal-length backtick runs delimit a single-line code span.
-CODE_OR_COMMENT = re.compile(r'(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--')
+CODE_OR_COMMENT = re.compile(r'\\[\\`<]|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--')
+
+
+def visible_fragments(line, comment):
+    """Yield text outside comments and return whether a comment remains open."""
+    while line:
+        if comment:
+            _, end, line = line.partition('-->')
+            comment = not end
+            continue
+        opener = next((m for m in CODE_OR_COMMENT.finditer(line) if m[0] == '<!--'), None)
+        if not opener:
+            yield line
+            break
+        yield line[:opener.start()]
+        line = line[opener.end():]
+        comment = True
+    return comment
 
 
 def kernel_listings(rules):
     """Keep visible fragments separate so comments cannot splice a topic name."""
     fence = None
+    indent = 0
     comment = False
     for line in re.split(r'\r\n?|\n', rules.lstrip('\ufeff')):
         if fence:
-            if closes_fence(line, fence):
-                fence = None
-            continue
+            content = line.expandtabs(4) if indent else line
+            if not content.strip() or content.startswith(' ' * indent):
+                if closes_fence(content[indent:], fence):
+                    fence = None
+                continue
+            # A nonblank dedent ends the item. Scan this line again outside it.
+            fence = None
         if not comment:
-            fence = opening_fence(LIST_MARKER.sub('', line))
+            item = LIST_MARKER.match(line)
+            fence = opening_fence(line[item.end():] if item else line)
             if fence:
+                indent = list_item_indent(item) if item else 0
                 continue
-        while line:
-            if comment:
-                _, end, line = line.partition('-->')
-                comment = not end
-                continue
-            opener = next((m for m in CODE_OR_COMMENT.finditer(line) if m[0] == '<!--'), None)
-            if not opener:
-                yield line
-                break
-            yield line[:opener.start()]
-            line = line[opener.end():]
-            comment = True
+        comment = yield from visible_fragments(line, comment)
 
 
 def check(cfg):

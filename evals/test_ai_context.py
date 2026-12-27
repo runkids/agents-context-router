@@ -61,6 +61,7 @@ class CheckTests(unittest.TestCase):
                        'Tasks <!--\n`guide`\n--> end', '<!-- `guide`',
                        '````md\n```\n`guide`\n````', '  ~~~\n`guide`\n~~~',
                        '1. ```md\n   `guide`\n   ```', '~~~\nx\u2028~~~\n`guide`\n~~~',
+                       r'Literal \` <!-- `guide` -->', r'Literal \\<!-- `guide` -->',
                        'Keep `<!--`. <!-- `guide` -->', '`gui<!-- old -->de`'):
             with self.subTest(kernel=kernel):
                 self.write('AGENTS.md', kernel)
@@ -73,9 +74,19 @@ class CheckTests(unittest.TestCase):
                        '<!--\n```\n-->\n- `guide`', '\ufeff~~~md\n<!--\n~~~~\n`guide`',
                        'Keep the `<!--` marker.\n| `guide` | Deploy |',
                        'Write ``a ` <!--`` then `guide`.',
+                       'Literal \\<!--\n| `guide` | Deploy |',
                        '- ~~~md\n  example\n  ~~~\n\n| `guide` | Deploy |'):
             with self.subTest(kernel=kernel):
                 (self.root / 'AGENTS.md').write_bytes(kernel.replace('\n', '\r\n').encode())
+                self.check(0)
+
+    def test_kernel_resumes_after_list_fence_closes_or_dedents(self):
+        for kernel in ('10. ~~~md\n    example\n    ~~~\n\nUse `guide`.\n',
+                       '  - ~~~md\n    example\n    ~~~\n\nUse `guide`.\n',
+                       '10. ~~~md\n    sample\n    ~~~\n    Use `guide`.\n',
+                       '- ~~~md\n  example\n\n| `guide` | Deploy |'):
+            with self.subTest(kernel=kernel):
+                self.write('AGENTS.md', kernel)
                 self.check(0)
 
     def test_kernel_preserves_unicode_separator_in_topic_name(self):
