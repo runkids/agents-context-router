@@ -22,8 +22,8 @@
 ## Load Context Per Task
 
 ```sh
-python3 scripts/ai-context.py <topic>   # load a clear table match directly
-python3 scripts/ai-context.py list      # discover topics, including mounts
+python3 scripts/ai-context.py <topic>
+python3 scripts/ai-context.py list
 python3 scripts/ai-context.py --find <text>  # locate an error code or symbol in routed sections
 python3 scripts/ai-context.py check     # validate paths, headings and byte budgets
 ```
