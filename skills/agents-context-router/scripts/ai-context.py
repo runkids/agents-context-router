@@ -1342,6 +1342,9 @@ def link_destinations(lines, spans=False, code=False):
     for label, line, dest in collected:
         definitions.setdefault(normalize(label), (line, dest))
     for begin, end, line in regions:
+        if code and text[begin:end].strip() == '``':
+            yield line, ''  # Legacy empty topic, only in a block of its own.
+            continue
         # Index exact backtick-run closers without assigning token ownership yet.
         closers, latest = {}, {}
         runs = list(BACKTICKS.finditer(text, begin, end))
@@ -1625,10 +1628,28 @@ def shadowing_files(cfg, owner, scope, kernel):
                 yield rel, f'import it there with @{target}, remove {rel},' if imports else 'remove the override'
 
 
-def listed_topics(text, topics):
-    text, _, regions = markdown_text(text.split('\n'))
-    parts = [part for begin, end, _ in regions for part in INLINE_HTML.split(text[begin:end])]
-    return {name for name in topics if any(f'`{name}`' in part for part in parts)}
+def listing_padding(name):
+    return '`' in name and (name.startswith('`') or name.endswith('`')
+                            or (name.startswith(' ') and name.endswith(' ')))
+
+
+def listed_topics(spans, topics):
+    listed = set()
+    for _, name in spans:
+        if name.startswith(' ') and name.endswith(' ') and listing_padding(name[1:-1]):
+            name = name[1:-1]
+        if name in topics:
+            listed.add(name)
+    return listed
+
+
+def listing_hint(name):
+    if diagnostic(name, text=True) != name:
+        return 'Rename the topic.'
+    ticks = '`' * (1 + max(map(len, BACKTICKS.findall(name)), default=0))
+    if listing_padding(name):
+        name = f' {name} '
+    return f'Add {ticks}{name}{ticks} in backticks.'
 
 
 def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
@@ -1660,15 +1681,15 @@ def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
             text = read_text(os.path.join(owner, router), owner, scope=scope)
         except (OSError, ValueError):
             return warnings  # link_problems reports the router file.
-        listed = listed_topics(text, cfg['topics'])
+        listed = listed_topics(link_destinations(text.split('\n'), code=True), cfg['topics'])
         for name in cfg['topics']:
             if name not in listed:
                 warnings.append({'kind': 'router', 'topic': namespace + name, 'file': router,
-                                 'message': f'{name}: not listed in {router}. Add `{name}` in backticks.'})
+                                 'message': f'{name}: not listed in {router}. {listing_hint(name)}'})
     return warnings
 
 
-def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_path, namespace=''):
+def warning_records(cfg, owner, scope, root_file, root_lines, root_spans, sources, kernel_path, namespace=''):
     settings = cfg.get('warnings', {})
     if not settings:
         return []
@@ -1681,7 +1702,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
         kernel_identity = (kernel.st_dev, kernel.st_ino)
     except OSError:
         kernel_identity = None
-    pages, aged = [(kernel_identity, root_file, 0, root_text.split('\n'))], set()
+    pages, aged = [(kernel_identity, root_file, 0, root_lines, root_spans)], set()
     for source in sources:
         path = source['path'].replace('\\', '/')
         try:
@@ -1696,11 +1717,11 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
             if age > limit * 86400:
                 warnings.append({'kind': 'age', 'file': path,
                                  'message': f'{path}: last modified {int(age / 86400)} days ago (limit {limit})'})
-        pages.append((identity, path, start, lines))
+        pages.append((identity, path, start, lines, link_destinations(lines, code=True)))
     found, repeats = {}, {}
-    for identity, path, start, lines in pages:
+    for identity, path, start, lines, spans in pages:
         if settings.get('backtickedPaths'):
-            for number, span in link_destinations(lines, code=True):
+            for number, span in spans:
                 if identity == kernel_identity and span in cfg['topics']:
                     continue
                 if not (span != '.md' and re.fullmatch(r'[^\s*?\[<#:$~/\\\x00][^\s*?\[<#:$\x00]*', span)
@@ -1764,7 +1785,9 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
                                        scope=scope, root_text=root_text)) + bad
     root_text = root_text or ''
-    listed = listed_topics(root_text, cfg['topics'])
+    root_lines = root_text.split('\n')
+    root_spans = list(link_destinations(root_lines, code=True))
+    listed = listed_topics(root_spans, cfg['topics'])
     reference_text, topics, sources = [root_text], [], []
     for name, t in cfg['topics'].items():
         qualified = namespace + name
@@ -1779,7 +1802,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         if name not in listed:
             bad.append({'kind': 'unlisted', 'topic': qualified,
                         'message': f'{name}: not listed in {root_file} (agents will not know it exists). '
-                                   f'Add `{name}` in backticks.'})
+                                   + listing_hint(name)})
         sources.extend(t['sources'])
         try:
             rendered = render(cfg, name, root=root, scope=scope)
@@ -1795,7 +1818,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
                                   excluded_roots=excluded_roots, scope=scope)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
-            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace)}
+            'warnings': warning_records(cfg, owner, scope, root_file, root_lines, root_spans, sources, path, namespace)}
 
 
 def check_failed(result, strict):

@@ -14,30 +14,64 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 
 
 class JsonTests(unittest.TestCase):
+    def listings(self, row):
+        for path in ('AGENTS.md', 'wiki/README.md'):
+            self.write(path, row + '\n')
+        return run_router(self.script, 'check', '--strict')
+
     def test_only_active_exact_listings_count(self):
         self.cfg['warnings'] = {'routerTopics': True}
         self.save()
-        visible = ['| `guide` |', '| stray ` |\n| `guide` |', 'old <!--\n\n`guide` -->']
-        for row in ['<!-- `guide` -->', 'old <!-- `guide` --> row', '<!--\n`guide`\n-->',
+        visible = ['| `guide` |', 'old <!--\n\n`guide` -->', '`<!--` `guide` `-->`',
+                   '<!--\n```\n-->\n`guide`', '``guide``']
+        for row in [r'\`guide`', '[link](https://example.org "`guide`")', 'Use `<?` <!-- ?> `guide` -->',
+                    '``a`guide`b``', 'old <!--\n`guide` -->', '<!-- `guide` -->',
+                    'old <!-- `guide` --> row', '<!--\n`guide`\n-->',
                     '```\n`guide`\n```', '| guide |', '| `guide ` |', '`gui<!-- -->de`'] + visible:
             with self.subTest(row=row):
-                for path in ('AGENTS.md', 'wiki/README.md'):
-                    self.write(path, row + '\n')
-                result = run_router(self.script, 'check', '--strict')
+                result = self.listings(row)
                 listed = row in visible
                 self.assertEqual(result.returncode, 0 if listed else 1)
                 self.assertEqual(result.stdout.splitlines()[2:-1], [] if listed else [
                     'FAIL guide: not listed in AGENTS.md (agents will not know it exists). Add `guide` in backticks.',
                     'WARN guide: not listed in wiki/README.md. Add `guide` in backticks.'])
 
-    def test_literal_listing_for_unusual_keys(self):
+    def test_listing_repairs_round_trip(self):
         self.cfg['warnings'] = {'routerTopics': True}
-        self.cfg['topics'] = {name: self.cfg['topics']['guide'] for name in ('', 'a`b', '`edge')}
+        topic = self.cfg['topics']['guide']
+        for name, spelling in [('', '``'), ('a`b', '``a`b``'), ('`edge', '`` `edge ``'),
+                               (' a`b ', '``  a`b  ``'), ('a``b`', '``` a``b` ```'),
+                               ('Map<T>', '`Map<T>`'), ('a|b', '`a|b`')]:
+            with self.subTest(name=name):
+                self.cfg['topics'] = {name: topic}
+                self.save()
+                missing = self.listings('none' if name else '| `` |')
+                self.assertEqual(missing.stdout.count(f'Add {spelling} in backticks.'), 2)
+                result = self.listings(spelling if not name else 'Use ' + spelling)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_one_span_lists_one_key(self):
+        self.cfg['warnings'] = {'routerTopics': True}
+        self.cfg['topics'] = dict.fromkeys(('guide', '`guide`', ''), self.cfg['topics']['guide'])
         self.save()
-        for path in ('AGENTS.md', 'wiki/README.md'):
-            self.write(path, '| `` | `a`b` | ``edge` |\n')
-        result = run_router(self.script, 'check', '--strict')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.listings('`` `guide` ``')
+        data = self.run_json('check')
+        for field in ('problems', 'warnings'):
+            self.assertEqual([item['topic'] for item in data[field]], ['guide', ''])
+
+    def test_multiline_key_requires_literal_listing(self):
+        name = 'a\nb'
+        self.cfg['warnings'] = {'routerTopics': True}
+        self.cfg['topics'] = {name: self.cfg['topics']['guide']}
+        self.save()
+        result = self.listings(r'`a\x0ab`')
+        self.assertEqual(result.stdout.splitlines()[2:-1], [
+            r'FAIL a\x0ab: not listed in AGENTS.md (agents will not know it exists). Rename the topic.',
+            r'WARN a\x0ab: not listed in wiki/README.md. Rename the topic.'])
+        data = self.run_json('check')
+        for field in ('problems', 'warnings'):
+            self.assertEqual(data[field][0]['topic'], name)
+        self.assertEqual(self.listings(f'`{name}`').returncode, 0)
 
     def test_missing_config_stays_on_one_line(self):
         for command in ('list', 'check'):

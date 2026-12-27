@@ -25,6 +25,19 @@ class WarningTests(unittest.TestCase):
             {'kind': 'path', 'file': 'wiki/guide.md', 'line': 2,
              'message': "wiki/guide.md:2: backticked path 'api/v1.2' does not exist"}])
 
+    def test_kernel_alias_shares_topic_exemption_and_path_warning(self):
+        self.write('AGENTS.md', '`api/v1.2`\n`docs/gone.md`\n')
+        try:
+            os.link(self.root / 'AGENTS.md', self.root / 'alias.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'hard link unavailable: {error}')
+        topic = self.cfg['topics']['api/v1.2'] = self.cfg['topics'].pop('guide')
+        topic['sources'].append({'path': 'alias.md'})
+        self.save(backtickedPaths=True)
+        self.assertEqual(self.data()['warnings'], [
+            {'kind': 'path', 'file': 'AGENTS.md', 'line': 2,
+             'message': "AGENTS.md:2: backticked path 'docs/gone.md' does not exist"}])
+
     def test_first_active_path_line_across_reversed_sections(self):
         self.cfg['topics']['guide']['sources'] = [
             {'path': 'wiki/guide.md', 'heading': heading} for heading in ('Later', 'Earlier')]
