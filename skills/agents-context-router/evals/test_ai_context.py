@@ -400,16 +400,14 @@ class CheckTests(unittest.TestCase):
         self.assertEqual((full.returncode, full.stderr), (0, ''))
         self.assertEqual(full.stdout, '\n'.join(f'<!-- wiki/{name}.md -->\n{body}' for name in names))
         self.check(1)  # PAGE is still unlisted.
-        env = {key: value for key, value in os.environ.items() if not key.startswith('AI_CONTEXT_')}
         for args, status in [(names, 0), (['--version'], 0), (['check'], 1)]:
             with self.subTest(args=args):
                 # Exercise both a buffered flush and a failure before check returns its status.
-                env['PYTHONUNBUFFERED'] = '1' if args == ['check'] else ''
+                overrides = {'PYTHONUNBUFFERED': '1' if args == ['check'] else ''}
                 reader, writer = os.pipe()
                 os.close(reader)
                 with os.fdopen(writer, 'wb') as pipe:
-                    result = subprocess.run([sys.executable, str(self.script), *args], env=env,
-                                            stdout=pipe, stderr=subprocess.PIPE, encoding='utf-8')
+                    result = run_router(self.script, *args, overrides=overrides, stdout=pipe)
                 self.assertEqual((result.returncode, result.stderr), (status, ''))
 
     def test_other_stdout_errors_propagate(self):
