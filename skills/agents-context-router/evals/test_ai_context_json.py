@@ -33,11 +33,13 @@ class JsonTests(unittest.TestCase):
     def save(self):
         self.write('wiki/ai-context.json', json.dumps(self.cfg))
 
-    def run_json(self, command):
+    def run_json(self, command, *, text=None):
         result = run_router(self.script, command, '--json')
         self.assertEqual(result.stderr, '')
         data = json.loads(result.stdout)
-        self.assertEqual(result.returncode, run_router(self.script, command).returncode)
+        if text is None:
+            text = run_router(self.script, command)
+        self.assertEqual(result.returncode, text.returncode)
         self.assertEqual(data['schemaVersion'], 1)
         self.assertEqual(data['version'], run_router(self.script, '--version').stdout.split()[-1])
         return data
@@ -308,7 +310,6 @@ class JsonTests(unittest.TestCase):
         self.assertTrue(any(p['kind'] == 'budget' and p.get('topic') == 'guide'
                             for p in data['problems']))
 
-    def test_budget_advice_for_an_exact_repeat_that_fits_if_removed(self):
         (self.root / 'wiki/guide.md').unlink()
         self.write('wiki/a.md', 'Record the release tag before starting deployment.')
         source = {'path': 'wiki/a.md'}
@@ -324,7 +325,7 @@ class JsonTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn(message, result.stdout)
             self.assertTrue(any(item['kind'] == 'budget' and message in item['message']
-                                for item in self.run_json('check')['problems']))
+                                for item in self.run_json('check', text=result)['problems']))
 
     def test_mounts_and_text(self):
         self.cfg['mounts'] = {'kb': {'root': 'modules/kb'}}

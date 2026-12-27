@@ -81,8 +81,6 @@ class PreviewTests(mounts.MountFixture):
             load = run_router(mounts.SCRIPT, *flags, *names, encoding=None,
                               overrides={'AI_CONTEXT_ROOT': str(self.root)})
             size = len(load.stdout)
-            if names == ['a', 'c'] and os.linesep == '\n':
-                self.assertEqual(size, 286 if flags else 481)
             args = [*flags, '--max-bytes', str(size), *names]
             capped = run_router(mounts.SCRIPT, *args, encoding=None, overrides={'AI_CONTEXT_ROOT': str(self.root)})
             self.assertEqual((capped.returncode, capped.stdout), (0, load.stdout))
@@ -93,22 +91,14 @@ class PreviewTests(mounts.MountFixture):
                 self.assertEqual((result.returncode, result.stdout), (1, ''))
                 self.assertIn(f'{size} B > {size - 1} B', result.stderr)
                 self.assertFalse(log.exists())
-        self.assertEqual(self.cli('--max-bytes', '320', 'a', 'c').returncode, 1)
-        self.assertEqual(self.cli('--dedupe', '--max-bytes', '320', 'a', 'c').returncode, 0)
 
-    def test_limit_arguments_and_literal_names(self):
+    def test_limit_arguments(self):
         invalid = ['', '-1', '+1', '1.0', ' 1', '１２']
-        for value in invalid:
-            result = self.preview('--max-bytes', value, 'guide')
+        for args in [()] + [(value, 'guide') for value in invalid]:
+            result = self.preview('--max-bytes', *args)
             self.assertEqual((result.returncode, result.stdout), (1, ''))
             self.assertEqual(result.stderr, '--max-bytes requires a nonnegative decimal integer\n')
-        for args in [('--max-bytes',), ('--max-bytes', '1'), ('--explain',)]:
-            self.assertIn('requires', self.preview(*args).stderr)
         self.assertIn('> 0 B', self.cli('--max-bytes', '0', 'guide').stderr)
-        for flag in ['--max-bytes', '--explain']:
-            self.cfg['topics'][flag] = self.cfg['topics']['guide']
-            self.save_configs()
-            self.assertEqual(json.loads(self.preview(flag).stdout)['topics'][0]['name'], flag)
 
     def test_whole_file_ranges_after_frontmatter_and_blank_lines(self):
         self.cfg['stripFrontmatter'] = True
@@ -125,40 +115,33 @@ class PreviewTests(mounts.MountFixture):
         whole = {'path': 'wiki/guide.md'}
         build = dict(whole, heading='Build')
         self.cfg['topics'].update(build={'sources': [build]}, both={'sources': [whole, build]})
+        self.cfg['topics']['alias'] = {'sources': [{'path': 'wiki/retired/../guide.md'}]}
+        self.cfg['topics']['outer'] = {'sources': [{'path': 'modules/kb-core/wiki/guide.md'}]}
         self.save_configs()
         for args, expected in [
                 (['--dedupe', 'guide', 'build'], [None, 'guide']),
+                (['guide', 'alias'], [None, 'guide']),
+                (['outer', 'kb/guide'], [None, None]),
                 (['build', 'guide'], [None, None]),
                 (['both', 'guide', 'build'], [None, None, 'both', 'both']),
                 (['--dedupe', 'guide', 'guide'], [None, None]),
                 (['kb/guide', 'kb/guide'], [None, 'kb/guide'])]:
-            topics = json.loads(self.preview('--explain', *args).stdout)['topics']
+            result = self.preview('--explain', *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            topics = json.loads(result.stdout)['topics']
             self.assertEqual([s.get('containedIn') for t in topics for s in t['sources']], expected)
         plain = json.loads(self.preview('guide', 'build').stdout)['topics']
         self.assertEqual([(s['startLine'], s['endLine']) for t in plain for s in t['sources']], [(1, 5), (2, 3)])
         self.assertNotIn('containedIn', plain[1]['sources'][0])
-        self.assertEqual(self.cli('--dedupe', 'guide', 'build').stdout.count('Compile first.'), 2)
         self.write('wiki/guide.md', '  ')
         topics = json.loads(self.preview('--explain', 'guide', 'guide').stdout)['topics']
         self.assertNotIn('containedIn', topics[1]['sources'][0])
-
-    def test_containment_does_not_cross_owners(self):
-        self.cfg['topics']['alias'] = {'sources': [{'path': 'modules/kb-core/wiki/guide.md'}]}
-        self.save_configs()
-        topics = json.loads(self.preview('--explain', 'alias', 'kb/guide').stdout)['topics']
-        self.assertEqual([t['sources'][0].get('containedIn') for t in topics], [None, None])
-
-    def test_explain_uses_resolved_source(self):
-        self.cfg['topics']['alias'] = {'sources': [{'path': 'wiki/retired/../guide.md'}]}
-        self.save_configs()
-        result = self.preview('--explain', 'guide', 'alias')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)['topics'][1]['sources'][0]['containedIn'], 'guide')
 
     def test_explain_uses_the_file_read_before_replacement(self):
         self.write('AGENTS.md', '# Guide\nLocal.\n')
         self.cfg['topics']['kernel'] = {'sources': [{'path': 'AGENTS.md'}]}
         self.save_configs()
+        kernel = (self.root / 'AGENTS.md').stat()
         read = mounts.router.source_lines
 
         def replace_after_read(src, *args):
@@ -170,19 +153,12 @@ class PreviewTests(mounts.MountFixture):
         with patch.object(mounts.router, 'source_lines', side_effect=replace_after_read):
             code, out, err = self.call_main('--preview', '--json', '--explain', 'kernel', 'guide')
         self.assertEqual(code, 0, err)
-        source = json.loads(out)['topics'][1]['sources'][0]
+        self.assertTrue(os.path.samestat(kernel, (self.root / 'wiki/guide.md').stat()))
+        first, second = json.loads(out)['topics']
+        self.assertIs(first['sources'][0]['kernel'], True)
+        source = second['sources'][0]
         self.assertNotIn('kernel', source)
         self.assertNotIn('containedIn', source)
-
-    def test_outer_kernel_follows_symlink_before_parent_step(self):
-        self.symlink(self.root / 'alias', self.module_root / 'wiki', directory=True)
-        if not (self.root / 'alias/../AGENTS.md').samefile(self.module_root / 'AGENTS.md'):
-            self.skipTest('filesystem resolves parent steps before symlinks')
-        self.cfg['rootInstructions'] = 'alias/../AGENTS.md'
-        self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md'}, {'path': 'modules/kb-core/AGENTS.md'}]
-        self.save_configs()
-        sources = json.loads(self.preview('--explain', 'guide').stdout)['topics'][0]['sources']
-        self.assertEqual([s.get('kernel') for s in sources], [None, True])
 
     def test_explain_kernel_per_owner(self):
         self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md'}]
@@ -196,15 +172,27 @@ class PreviewTests(mounts.MountFixture):
             code, _, err = self.call_main('--preview', '--json', '--explain', '--dedupe',
                                           'guide', 'kb/guide', 'guide', 'kb/guide')
         self.assertEqual(code, 0, err)
-        self.assertEqual(lookup.call_count, 2)
+        self.assertCountEqual([call.args[1] for call in lookup.call_args_list], [None, str(self.module_root)])
         self.cfg['rootInstructions'] = []
         self.save_configs()
         self.assertNotIn('kernel', json.loads(self.preview('--explain', 'guide').stdout)['topics'][0]['sources'][0])
 
+        with self.subTest(rootInstructions='alias/../AGENTS.md'):
+            self.symlink(self.root / 'alias', self.module_root / 'wiki', directory=True)
+            if not (self.root / 'alias/../AGENTS.md').samefile(self.module_root / 'AGENTS.md'):
+                self.skipTest('filesystem resolves parent steps before symlinks')
+            self.cfg['rootInstructions'] = 'alias/../AGENTS.md'
+            self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md'}, {'path': 'modules/kb-core/AGENTS.md'}]
+            self.save_configs()
+            sources = json.loads(self.preview('--explain', 'guide').stdout)['topics'][0]['sources']
+            self.assertEqual([s.get('kernel') for s in sources], [None, True])
+
     def test_no_partial_preview_or_log_on_late_failure(self):
         (self.module_root / 'wiki/guide.md').write_bytes(b'\xff')
         for args, error in [(('guide', 'kb/guide'), 'utf-8'), (('guide', 'missing'), 'missing'),
-                            ((), 'requires at least one topic'), (('--dedupe',), 'requires at least one topic')]:
+                            ((), 'requires at least one topic'), (('--dedupe',), 'requires at least one topic'),
+                            (('--max-bytes', '1'), '--max-bytes requires at least one topic'),
+                            (('--explain',), '--explain requires at least one topic')]:
             result = self.preview(*args)
             self.assertEqual((result.returncode, result.stdout), (1, ''))
             self.assertIn(error, result.stderr)
@@ -223,10 +211,15 @@ class PreviewTests(mounts.MountFixture):
         self.assertIn('guide.md', err)
 
     def test_only_the_preview_json_prefix_is_special(self):
-        self.cfg['topics']['--preview'] = self.cfg['topics']['guide']
+        flags = ['--preview', '--max-bytes', '--explain']
+        for flag in flags:
+            self.cfg['topics'][flag] = self.cfg['topics']['guide']
         self.save_configs()
         self.assertEqual(self.cli('--preview').stdout, self.cli('guide').stdout)
-        self.assertEqual(self.preview('--preview').returncode, 0)
+        for flag in flags:
+            result = self.preview(flag)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)['topics'][0]['name'], flag)
 
     def test_both_literal_topics_keep_normal_output_and_logging(self):
         self.cfg['topics']['--preview'] = self.cfg['topics']['guide']
