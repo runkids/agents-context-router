@@ -25,7 +25,7 @@ class HelpTests(unittest.TestCase):
                 with self.subTest(config=config, flag=flag):
                     result = run_router(SCRIPT, flag, overrides={'AI_CONTEXT_ROOT': str(self.root)})
                     self.assertEqual((result.returncode, result.stderr), (0, ''))
-                    for word in ['list', 'check', '--strict', '--find', '--version', '--dedupe', '--preview']:
+                    for word in ['list', 'check', '--find', '--version']:
                         self.assertIn(word, result.stdout)
 
     def test_topic_with_the_same_name_loads(self):

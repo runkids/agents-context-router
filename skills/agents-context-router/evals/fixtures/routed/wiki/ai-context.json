@@ -1,8 +1,5 @@
 {
   "rootInstructions": "AGENTS.md",
-  "mounts": {
-    "kb": { "root": "modules/kb-core" }
-  },
   "budgets": {
     "rootInstructionsMaxBytes": 8192,
     "defaultTopicMaxBytes": 16384
@@ -19,11 +16,6 @@
     "ai-context": {
       "description": "Maintain the doc router: add, move or split topics and pages, and fix check failures.",
       "sources": [{ "path": "wiki/ai-context.md" }]
-    },
-    "ai-context-mounts": {
-      "description": "Mount another router tree: declaration rules, path limits, and mount failures.",
-      "sources": [{ "path": "wiki/ai-context-mounts.md" }]
     }
-  },
-  "unrouted": {}
+  }
 }

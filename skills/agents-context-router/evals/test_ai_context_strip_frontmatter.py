@@ -148,14 +148,6 @@ class StripFrontmatterTests(unittest.TestCase):
         result = run_router(self.script, 'check')
         self.assertEqual(result.returncode, 1)
 
-    def test_dedupe_still_collapses_identical_sources(self):
-        self.cfg['topics']['other'] = {'description': 'Other', 'sources': [{'path': 'wiki/guide.md'}]}
-        write_fixture(self.root, 'AGENTS.md', '`guide`\n`other`\n')
-        self.configure(top=True)
-        write_fixture(self.root, 'wiki/guide.md', META + 'Body.\n')
-        result = run_router(self.script, '--dedupe', 'guide', 'other')
-        self.assertOut(result, '<!-- wiki/guide.md -->\nBody.\n')
-
 
 if __name__ == '__main__':
     unittest.main()

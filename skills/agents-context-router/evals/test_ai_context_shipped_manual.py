@@ -1,4 +1,4 @@
-"""The manual the skill copies must pass strict checks and leave room for local edits."""
+"""The manual the skill copies must pass checks and leave room for local edits."""
 import json
 from pathlib import Path
 import sys
@@ -20,17 +20,12 @@ class ShippedManualTests(unittest.TestCase):
         self.config = json.loads(self.asset('ai-context.json'))
         self.config['topics'] = {name: topic for name, topic in self.config['topics'].items()
                                  if name.startswith('ai-context')}
-        self.config['unrouted'] = {}
-        self.config['warnings'] = dict.fromkeys(
-            ['backtickedPaths', 'repeatedLines', 'shadowedInstructions', 'importedFiles',
-             'unknownKeys', 'routerTopics'], True)
         write_fixture(self.root, 'AGENTS.md', self.asset('AGENTS.kernel.md'))
         write_fixture(self.root, 'README.md', '# Project\n')
         write_fixture(self.root, 'scripts/ai-context.py', '')
         write_fixture(self.root, 'wiki/README.md', self.asset('wiki-README.md') + '`history/m1.md`\n')
         write_fixture(self.root, 'wiki/history/m1.md', '# M1\n')
-        for page in ('ai-context.md', 'ai-context-mounts.md'):
-            write_fixture(self.root, 'wiki/' + page, self.asset('wiki-' + page))
+        write_fixture(self.root, 'wiki/ai-context.md', self.asset('wiki-ai-context.md'))
 
     @staticmethod
     def asset(name):
@@ -40,24 +35,15 @@ class ShippedManualTests(unittest.TestCase):
         write_fixture(self.root, 'wiki/ai-context.json', json.dumps(self.config))
         return run_router(SCRIPT, 'check', *args, overrides={'AI_CONTEXT_ROOT': str(self.root)})
 
-    def test_shipped_files_pass_a_strict_check(self):
-        result = self.check('--strict')
+    def test_default_setup_needs_only_the_main_manual(self):
+        for page in ('AGENTS.kernel.md', 'wiki-README.md'):
+            self.assertNotIn('ai-context-mounts', self.asset(page))
+        self.assertEqual(list(self.config['topics']), ['ai-context'])
+        result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_manual_topics_leave_a_kibibyte_of_room(self):
-        topics = json.loads(self.check('--json').stdout)['topics']
-        self.assertEqual([topic['name'] for topic in topics], ['ai-context', 'ai-context-mounts'])
-        for topic in topics:
-            with self.subTest(topic=topic['name']):
-                self.assertLessEqual(topic['bytes'], topic['cap'] - 1024)
-
-    def test_only_paths_are_reported(self):
-        write_fixture(self.root, 'AGENTS.md', '`ai-context` `ai-context-mounts` `.md` `$REPO/docs/run.md` '
-                                              '`docs/$NAME.md` `docs/gone.md`\n')
-        self.config['warnings'] = {'backtickedPaths': True}
-        warnings = json.loads(self.check('--json').stdout)['warnings']
-        self.assertEqual([item['message'] for item in warnings],
-                         ["AGENTS.md: backticked path 'docs/gone.md' does not exist"])
+        topic = run_router(SCRIPT, 'ai-context', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        self.assertEqual(topic.returncode, 0, topic.stderr)
+        self.assertLessEqual(len(topic.stdout.encode()), 16384 - 1024)
 
 
 if __name__ == '__main__':

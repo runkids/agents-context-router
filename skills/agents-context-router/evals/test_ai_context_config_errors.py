@@ -49,6 +49,33 @@ class ConfigErrorTests(unittest.TestCase):
         self.config.mkdir()
         self.assert_one_line(('list',))
 
+    def test_check_rejects_reserved_topic_names_only(self):
+        for name in ('check', 'list', '--version', '-h', '--help', '--find'):
+            with self.subTest(name=name):
+                write_fixture(self.root, 'AGENTS.md', f'`{name}`\n')
+                self.config.write_text(json.dumps({'topics': {name: self.topic}}), encoding='utf-8')
+                if name in ('check', 'list', '--version'):
+                    self.assert_one_line(('check',), repr(name), 'reserved')
+                else:
+                    self.assertEqual(self.cli('check').returncode, 0)
+                    self.assertIn('# Guide', self.cli(name).stdout)
+
+    def test_check_flags_edge_whitespace_without_changing_lookup(self):
+        for name in ('guide ', ' guide', 'guide\t'):
+            with self.subTest(name=name):
+                write_fixture(self.root, 'AGENTS.md', f'`guide` `{name}`\n')
+                topics = {'guide': self.topic, name: self.topic}
+                self.config.write_text(json.dumps({'topics': topics}), encoding='utf-8')
+                self.assert_one_line(('check',), repr(name), 'whitespace')
+                self.assertIn('# Guide', self.cli(name).stdout)
+
+    def test_duplicate_key_names_the_key(self):
+        topic = json.dumps(self.topic)
+        self.config.write_text('{"topics": {"guide": %s, "guide": %s}}' % (topic, topic), encoding='utf-8')
+        for args in [('list',), ('check',), ('check', '--json'), ('guide',)]:
+            with self.subTest(args=args):
+                self.assert_one_line(args, "duplicate key 'guide'")
+
     def test_wrong_shape_names_the_field(self):
         good = {'guide': self.topic}
         for cfg, field in [([], 'expected an object'), ({}, 'topics:'), ({'topics': []}, 'topics:'),

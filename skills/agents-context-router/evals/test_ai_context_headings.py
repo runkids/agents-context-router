@@ -57,6 +57,7 @@ class HeadingBlockTests(unittest.TestCase):
         for block in ['<pre>\n# build first\nmake build\n</pre>\n',
                       '<details>\n<summary>More</summary>\n## Rollback\n</details>\n',
                       '- item\n\n  ## Rollback\n',
+                      '- Verify the release\nbefore proceeding.\n  ## Internal\n  Keep this step.\n',
                       '> ## Rollback\n']:
             with self.subTest(block=block):
                 self.assert_sections('## Deploy\n\n' + block + '\nThen check the logs.\n')
@@ -74,10 +75,10 @@ class HeadingBlockTests(unittest.TestCase):
         router.page_headings.cache_clear()
         # The temporary root can be on another drive than the script's own root on Windows.
         with patch.object(router, 'ROOT', str(self.root)), \
-                patch.object(router, 'markdown_text', wraps=router.markdown_text) as scanned:
+                patch.object(router, 'scan_headings', wraps=router.scan_headings) as scanned:
             for i in range(20):
                 topic = {'sources': [{'path': 'wiki/many.md', 'heading': f'S{i}'}]}
-                match = router.first_match(f'Body {i}.', topic, str(self.root), router.PhysicalPath(str(self.root)), False)
+                match = router.first_match(f'Body {i}.', {'topics': {'guide': topic}}, 'guide')
                 self.assertEqual(match, f'wiki/many.md:{2 * i + 2}  S{i}')
         self.assertEqual(scanned.call_count, 1)
 

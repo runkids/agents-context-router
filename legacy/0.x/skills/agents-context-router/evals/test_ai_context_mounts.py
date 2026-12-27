@@ -264,6 +264,7 @@ class MountRoutingTests(MountFixture):
         self.sibling()
         config_path = self.module_root / 'wiki/ai-context.json'
         for content, category in [(b'{', 'JSON'), (b'\xff', 'UTF-8'),
+                                   (b'{"topics": {}, "topics": {}}', "duplicate key 'topics'"),
                                    (b'{"topics": {}, "mounts": {"nested": {"root": "no"}}}', 'nested')]:
             with self.subTest(category=category):
                 config_path.write_bytes(content)

@@ -55,7 +55,7 @@ class FrontmatterTests(unittest.TestCase):
                 self.assertEqual(result.stdout,
                                  '<!-- wiki/guide.md § Selected -->\n# Selected\nBody.\n---\n')
 
-    def test_option_is_a_boolean_for_local_and_mounted_sources(self):
+    def test_option_is_a_boolean(self):
         self.write('# Selected\nBody.\n')
         for value in ('true', 1, None, [], {}):
             with self.subTest(value=value):
@@ -65,8 +65,6 @@ class FrontmatterTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, '')
                 self.assertIn('frontmatter: expected a boolean', result.stderr)
-                with self.assertRaisesRegex(ValueError, 'frontmatter: expected a boolean'):
-                    router.validate_mounted_cfg(self.cfg, str(self.root))
 
     def test_frontmatter_comment_cannot_match_or_duplicate_a_body_heading(self):
         for ending in ('---', '...'):
@@ -147,21 +145,6 @@ class FrontmatterTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, '')
         self.assertIn("heading 'Selected' found 0x", result.stderr)
-
-    def test_mounted_heading_source_uses_its_own_option(self):
-        self.write('# Selected\nOuter body.\n')
-        self.cfg['mounts'] = {'kb': {'root': 'modules/kb'}}
-        write_fixture(self.root, 'wiki/ai-context.json', json.dumps(self.cfg))
-        inner = {'topics': {'guide': {'description': 'Inner guide', 'sources': [
-            {'path': 'wiki/guide.md', 'heading': 'Selected', 'frontmatter': True}]}}}
-        write_fixture(self.root, 'modules/kb/wiki/ai-context.json', json.dumps(inner))
-        write_fixture(self.root, 'modules/kb/wiki/guide.md',
-                      '---\n# Selected\ntype: Runbook\n---\n# Selected\nInner body.\n')
-        result = run_router(self.script, 'guide', 'kb/guide')
-        self.assertEqual((result.returncode, result.stderr), (0, ''))
-        self.assertEqual(result.stdout,
-                         '<!-- wiki/guide.md § Selected -->\n# Selected\nOuter body.\n\n'
-                         '<!-- modules/kb/wiki/guide.md § Selected -->\n# Selected\nInner body.\n')
 
 
 if __name__ == '__main__':
