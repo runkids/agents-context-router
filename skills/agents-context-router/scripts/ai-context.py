@@ -689,14 +689,22 @@ def compact_path_links(body, source, root=None, display_root=None):
     return ''.join(pieces)
 
 
+def display_path(src, root, scope, display_root):
+    name = src['path'].replace('\\', '/')
+    path = os.path.join(root, name)
+    # Keep local aliases, but relpath would collapse .. before following symlinks.
+    if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
+        path = source_path(src, root, scope or PhysicalPath(root))
+    return owner_relative(path, display_root).replace(os.sep, '/')
+
+
 def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     out, current = [], set()
     for s in cfg['topics'][name]['sources']:
         where = s['path']
         if display_root is not None:
-            where = os.path.relpath(os.path.join(ROOT if root is None else root,
-                                               where.replace('\\', '/')), display_root).replace(os.sep, '/')
+            where = display_path(s, ROOT if root is None else root, scope, display_root)
         # Validate even omitted sources. Use the same read for text and original line numbers.
         start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
         body = '\n'.join(lines).strip()
@@ -1829,12 +1837,7 @@ def first_match(query, topic, root, scope, strip_default):
         index = next((i for i, line in enumerate(lines) if query in line), None)
         if index is None:
             continue
-        name = src['path'].replace('\\', '/')
-        path = os.path.join(root, name)
-        # Keep local aliases, but relpath would collapse .. before following symlinks.
-        if '..' in name.split('/') or not path.startswith(os.path.join(root, '')):
-            path = source_path(src, root, scope)
-        where = owner_relative(path, ROOT).replace(os.sep, '/')
+        where = display_path(src, root, scope, ROOT)
         title = ''
         # Only an unsliced page can still have a frontmatter envelope.
         if found is None:

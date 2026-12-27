@@ -15,6 +15,25 @@ class PreviewTests(mounts.MountFixture):
         self.assertFalse(log.exists())
         return result
 
+    def test_mounted_parent_after_directory_alias(self):
+        wiki = self.module_root / 'wiki'
+        (wiki / 'v2/sub').mkdir(parents=True)
+        self.symlink(wiki / 'latest', 'v2/sub', directory=True)
+        self.write('modules/kb-core/wiki/v2/steps.md', '# Run\nNew steps\n')
+        self.write('modules/kb-core/wiki/steps.md', '# Run\nOld steps\n')
+        self.inner_cfg['topics']['run'] = {'description': 'Run', 'sources': [{'path': 'wiki/latest/../steps.md'}]}
+        self.save_configs()
+        load = self.cli('kb/run')
+        preview = self.preview('kb/run')
+        search = self.cli('--find', 'New')
+        self.assertEqual((load.returncode, preview.returncode, search.returncode), (0, 0, 0))
+        expected = '<!-- modules/kb-core/wiki/v2/steps.md -->\n# Run\nNew steps\n'
+        self.assertEqual(load.stdout, expected)
+        data = json.loads(preview.stdout)
+        self.assertEqual(data['bytes'], len(expected.replace('\n', os.linesep).encode()))
+        self.assertEqual(data['topics'][0]['sources'][0]['path'], 'modules/kb-core/wiki/v2/steps.md')
+        self.assertEqual(search.stdout, 'kb/run  modules/kb-core/wiki/v2/steps.md:2  Run\n')
+
     def test_routed_fixture_matches_load_with_mount_and_repetition(self):
         script = mounts.SKILL / 'evals/fixtures/routed/scripts/ai-context.py'
         local = {'path': 'wiki/build-and-deploy.md', 'startLine': 1, 'endLine': 16, 'omitted': False}
