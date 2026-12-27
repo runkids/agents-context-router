@@ -1816,7 +1816,8 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         item['bytes'] = size
         if size > cap:
             bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
-    bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root, router_links=router_links,
+    bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
+                                  router_links=router_links,
                                   excluded_roots=excluded_roots, scope=scope)) + bad
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
