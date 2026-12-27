@@ -15,7 +15,7 @@ cap and sources [{path, heading?}]. list topics have name and description, plus
 mount and root for mounted topics; list adds notices [{mount, message}].
 bytes is null when unreadable; a mount that cannot load has null rootInstructions
 (and null root when its root cannot be resolved).
-Problems have kind and message, plus topic, file, line (link problems only) or
+Problems have kind and message, plus topic, file, line (links and path warnings) or
 mount where they apply. Kinds: budget, source, root, unlisted, orphan, link, mount,
 config. Warnings have the same shape, with kinds age, path, repeat,
 shadow, import, key, router and command.
@@ -1679,11 +1679,11 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
         kernel_identity = (kernel.st_dev, kernel.st_ino)
     except OSError:
         kernel_identity = None
-    pages, aged = [(kernel_identity, root_file, root_text.split('\n'))], set()
+    pages, aged = [(kernel_identity, root_file, 0, root_text.split('\n'))], set()
     for source in sources:
         path = source['path'].replace('\\', '/')
         try:
-            _, lines = section_lines(source, owner, scope, cfg.get('stripFrontmatter', False))
+            start, lines = section_lines(source, owner, scope, cfg.get('stripFrontmatter', False))
             info = os.stat(os.path.join(owner, path))
         except (ValueError, OSError):
             continue  # render already reports the source as FAIL source
@@ -1694,11 +1694,13 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
             if age > limit * 86400:
                 warnings.append({'kind': 'age', 'file': path,
                                  'message': f'{path}: last modified {int(age / 86400)} days ago (limit {limit})'})
-        pages.append((identity, path, lines))
-    found, repeats = set(), {}
-    for identity, path, lines in pages:
+        pages.append((identity, path, start, lines))
+    found, repeats = {}, {}
+    for identity, path, start, lines in pages:
         if settings.get('backtickedPaths'):
-            for _, span in link_destinations(lines, code=True):
+            for number, span in link_destinations(lines, code=True):
+                if identity == kernel_identity and span in cfg['topics']:
+                    continue
                 if not (span != '.md' and re.fullmatch(r'[^\s*?\[<#:$~/\\\x00][^\s*?\[<#:$\x00]*', span)
                         and (span.endswith(('.md', '/')) or ('/' in span and os.path.splitext(span)[1]))):
                     continue
@@ -1707,11 +1709,11 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
                 except (OSError, ValueError):
                     continue
                 exists = os.path.isdir(target) if span.endswith('/') else os.path.exists(target)
-                if (inside_root(target, scope, allow_root=True) and not exists
-                        and (identity, span) not in found):
-                    found.add((identity, span))
-                    warnings.append({'kind': 'path', 'file': path,
-                                     'message': f"{path}: backticked path '{span}' does not exist"})
+                key, line = (identity, span), start + number
+                if inside_root(target, scope, allow_root=True) and not exists:
+                    if key not in found or line < found[key]['line']:
+                        found[key] = {'kind': 'path', 'file': path, 'line': line,
+                                      'message': f"{path}:{line}: backticked path '{span}' does not exist"}
         if settings.get('repeatedLines'):
             for line in markdown_text(lines)[0].split('\n'):
                 value = re.sub(r'^\d+[.)]\s+', '', ' '.join(line.split()))
@@ -1719,6 +1721,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
                         or re.fullmatch(r'[-=*_ ]+', value)):  # Setext underlines, thematic breaks
                     continue
                 repeats.setdefault(value.casefold(), (value, {}))[1].setdefault(identity, path)
+    warnings.extend(found.values())
     for value, files in repeats.values():
         if len(files) > 1:
             warnings.append({'kind': 'repeat', 'message': f"repeated line in {', '.join(files.values())}: {value}"})

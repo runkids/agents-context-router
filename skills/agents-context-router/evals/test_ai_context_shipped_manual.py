@@ -57,7 +57,7 @@ class ShippedManualTests(unittest.TestCase):
         self.config['warnings'] = {'backtickedPaths': True}
         warnings = json.loads(self.check('--json').stdout)['warnings']
         self.assertEqual([item['message'] for item in warnings],
-                         ["AGENTS.md: backticked path 'docs/gone.md' does not exist"])
+                         ["AGENTS.md:1: backticked path 'docs/gone.md' does not exist"])
 
 
 if __name__ == '__main__':

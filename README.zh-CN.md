@@ -219,7 +219,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 另有五个警告，设为 `true` 即可开启。 将 `commandTopics` 设为 `true` 可对外层根目录中与命令重名的 `check`、`list`、`--version` 主题发出警告。`shadowedInstructions` 会报告根指令文件旁边、可能被 agent 取代读取的 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 或 `AGENTS.override.md`；在 Claude 的文件中用 `@AGENTS.md` 导入根指令文件，或在 `"unrouted"` 中添加附理由的条目，即可消除。Codex 不会展开导入，因此 `AGENTS.override.md` 即使有导入仍会报告。`importedFiles` 会列出根指令文件以 `@file` 导入的每个根目录内文件及其大小，因为字节预算只计算根指令文件本身。`unknownKeys` 会指出 router 忽略的配置键（如 `budgets.defaultTopicMaxByte`），并建议相近的已知键。`routerTopics` 会报告 router 文件（默认为 `wiki/README.md`）中没有以反引号列出名称的 topic。
 
-`list` 和 `check` 的文本输出会转义控制字符和换行符，每项只占一行。 本地名称首尾有空白或包含引号、反斜杠或控制字符时，`list` 会给完整名称加引号。加载时请使用 `list --json` 中的原名。 在内核和索引中都用反引号标出准确的本地名称。HTML 注释和围栏代码块中的示例不算。
+`list` 和 `check` 的文本输出会转义控制字符和换行符，每项只占一行。 本地名称首尾有空白或包含引号、反斜杠或控制字符时，`list` 会给完整名称加引号。加载时请使用 `list --json` 中的原名。 在内核和索引中都用反引号标出准确的本地名称。HTML 注释和围栏代码块中的示例不算。 `backtickedPaths` 仅在内核中跳过与本地主题名完全匹配的内容，并按文件报告每个缺失路径首次有效出现的 `file:line`。
 
 对于不含指令的大型目录树，例如生成的输出或证据转储，可用 `"skipDirs": ["projects/*/artifacts"]`（默认 `[]`）让 `check` 不再遍历它们。每项是相对仓库的目录精确路径或区分大小写的 fnmatch glob，匹配方式与 `"unrouted"` 的键相同（`*` 可跨越 `/`）。`check` 不会进入匹配的目录，因此除非页面列为 topic 的来源或用作根指令文件或 router 索引，这些页面不会参与孤立页面、indexed 和链接检查。每个根目录的 wiki 都会被遍历，但挂载目录树从外层扫描中排除，并接受独立检查。
 

@@ -14,6 +14,29 @@ RULE = 'Never commit directly to main.'
 
 
 class WarningTests(unittest.TestCase):
+    def test_kernel_topic_is_only_exempt_in_the_kernel(self):
+        self.cfg['topics']['api/v1.2'] = self.cfg['topics'].pop('guide')
+        self.cfg['topics']['api/v1.2']['sources'].append({'path': 'AGENTS.md'})
+        self.write('AGENTS.md', '`api/v1.2`\n')
+        self.save(backtickedPaths=True)
+        self.assertEqual(self.last_line('--strict'), ('ok', 0))
+        self.write('wiki/guide.md', '# Guide\n`api/v1.2`\n')
+        self.assertEqual(self.data()['warnings'], [
+            {'kind': 'path', 'file': 'wiki/guide.md', 'line': 2,
+             'message': "wiki/guide.md:2: backticked path 'api/v1.2' does not exist"}])
+
+    def test_first_active_path_line_across_reversed_sections(self):
+        self.cfg['topics']['guide']['sources'] = [
+            {'path': 'wiki/guide.md', 'heading': heading} for heading in ('Later', 'Earlier')]
+        self.save(backtickedPaths=True)
+        for line in (7, 19):
+            self.write('wiki/guide.md', '# Skip\n`docs/gone.md`\n# Earlier\n```\n`docs/gone.md`\n```\n'
+                       + '\n' * (line - 7) + '`docs/gone.md`\n# Later\n`docs/gone.md`\n')
+            message = f"wiki/guide.md:{line}: backticked path 'docs/gone.md' does not exist"
+            self.assertEqual(self.data()['warnings'], [
+                {'kind': 'path', 'file': 'wiki/guide.md', 'line': line, 'message': message}])
+            self.assertEqual(self.run_check().stdout.splitlines()[-2:], ['WARN ' + message, 'ok, 1 warning(s)'])
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -137,9 +160,9 @@ class WarningTests(unittest.TestCase):
         self.write('wiki/guide.md', '\n\n    `docs/indented.md`\n\nplain\n')
         warnings = self.data()['warnings']
         self.assertEqual([w['message'] for w in warnings],
-                         ["AGENTS.md: backticked path 'docs/moved.md' does not exist",
-                          "AGENTS.md: backticked path 'docs/missing/' does not exist",
-                          "AGENTS.md: backticked path 'scripts/gone.py' does not exist"])
+                         ["AGENTS.md:1: backticked path 'docs/moved.md' does not exist",
+                          "AGENTS.md:2: backticked path 'docs/missing/' does not exist",
+                          "AGENTS.md:2: backticked path 'scripts/gone.py' does not exist"])
 
     def test_repeated_lines(self):
         quoted = 'a quoted line that is repeated in both files'
@@ -202,7 +225,7 @@ class WarningTests(unittest.TestCase):
         self.write('docs/real.md', 'ok')
         self.write('AGENTS.md', '`guide` `docs/real.md` `docs/` `docs/real.md/`\n')
         self.assertEqual([w['message'] for w in self.data()['warnings']],
-                         ["AGENTS.md: backticked path 'docs/real.md/' does not exist"])
+                         ["AGENTS.md:1: backticked path 'docs/real.md/' does not exist"])
 
     def test_validation(self):
         for value, field in [([], 'warnings:'), ({'sourceMaxAgeDays': True}, 'warnings.sourceMaxAgeDays:'),
