@@ -55,6 +55,16 @@ codex
 
 Codex は既定ではスキルの名前だけをモデルに渡します。`$` を入力して **agents-context-router** を選び、続けて依頼を書いてください。説明文から Codex にスキルを見つけさせるには、`codex features disable omit_skill_descriptions` を実行します。
 
+### Claude Code と Codex のプラグインの確認と更新
+
+- **Claude Code** では `claude plugin list` で確認します。`claude plugin marketplace update agents-context-router`、`claude plugin update agents-context-router@agents-context-router` の順に実行し、Claude Code を再起動してもう一度確認します。
+- **Codex** では `codex plugin marketplace upgrade agents-context-router` でカタログを更新します。インストール済みのプラグインは `codex plugin list --json` で確認します。`--available` を付けると未インストールのものも表示されます。スキルが古いままなら、`/plugins` で **agents-context-router** を再インストールしてもう一度確認します。
+- **プロジェクト内のコピー** はスキルを更新しても変わりません。プロジェクト内で `python3 scripts/ai-context.py --version` を実行します。スクリプトを差し替える前にローカルの変更を確認し、設定とドキュメントは残してください。
+
+### Cursor
+
+[Cursor のマニフェスト](.cursor-plugin/plugin.json) は同じ[スキル](skills/agents-context-router/)を参照します。ネイティブプラグインのインストールは未検証です。
+
 ### Antigravity
 
 Antigravity CLI でプラグインをインストールします。

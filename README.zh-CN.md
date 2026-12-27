@@ -55,6 +55,16 @@ codex
 
 Codex 默认只让模型看到 skill 的名称。请输入 `$` 并选择 **agents-context-router**，再写下需求。若要让 Codex 根据描述自行找到 skill，请运行 `codex features disable omit_skill_descriptions`。
 
+### 检查和更新 Claude Code 或 Codex 插件
+
+- **Claude Code** 用 `claude plugin list` 查看已安装的插件。依次运行 `claude plugin marketplace update agents-context-router` 和 `claude plugin update agents-context-router@agents-context-router`，重启 Claude Code 后再检查一次。
+- **Codex** 用 `codex plugin marketplace upgrade agents-context-router` 刷新目录。运行 `codex plugin list --json` 查看已安装的插件。加上 `--available` 还会列出未安装的插件。如果 skill 仍是旧版，请在 `/plugins` 中重新安装 **agents-context-router**，再检查一次。
+- **项目中的脚本副本** 不会随 skill 一起更新。在项目中运行 `python3 scripts/ai-context.py --version` 查看版本。替换脚本前，请先检查本地改动，保留配置和文档。
+
+### Cursor
+
+[Cursor 清单](.cursor-plugin/plugin.json) 指向同一份 [skill](skills/agents-context-router/)。原生插件的安装方式尚未测试。
+
 ### Antigravity
 
 通过 Antigravity CLI 安装插件：

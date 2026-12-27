@@ -55,6 +55,16 @@ codex
 
 Codex는 기본적으로 모델에 skill 이름만 보여 줍니다. `$`를 입력해 **agents-context-router**를 선택한 다음 요청을 작성하세요. Codex가 설명을 보고 skill을 직접 찾게 하려면 `codex features disable omit_skill_descriptions`를 실행하세요.
 
+### Claude Code와 Codex 플러그인 확인 및 업데이트
+
+- **Claude Code**에서는 `claude plugin list`로 확인하세요. `claude plugin marketplace update agents-context-router`와 `claude plugin update agents-context-router@agents-context-router`를 차례로 실행한 다음 Claude Code를 다시 시작하고 한 번 더 확인하세요.
+- **Codex**에서는 `codex plugin marketplace upgrade agents-context-router`로 카탈로그를 갱신하세요. 설치된 플러그인은 `codex plugin list --json`으로 확인하세요. `--available`을 붙이면 설치하지 않은 플러그인도 표시됩니다. 여전히 이전 버전의 skill이 설치되어 있다면 `/plugins`에서 **agents-context-router**를 다시 설치하고 확인하세요.
+- **프로젝트에 복사한 스크립트**는 skill을 업데이트해도 바뀌지 않습니다. 프로젝트에서 `python3 scripts/ai-context.py --version`을 실행하세요. 스크립트를 교체하기 전에 로컬 변경 사항을 확인하고 설정과 문서는 그대로 두세요.
+
+### Cursor
+
+[Cursor 매니페스트](.cursor-plugin/plugin.json)는 같은 [skill](skills/agents-context-router/)을 가리킵니다. 네이티브 플러그인 설치는 아직 테스트하지 않았습니다.
+
 ### Antigravity
 
 Antigravity CLI로 플러그인을 설치합니다.

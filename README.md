@@ -55,6 +55,16 @@ codex
 
 By default, Codex shows the model only the names of skills. Type `$`, select **agents-context-router**, then write your request. To let Codex find the skill from its description, run `codex features disable omit_skill_descriptions`.
 
+### Check and update the Claude Code or Codex plugin
+
+- **Claude Code.** Check `claude plugin list`. Run `claude plugin marketplace update agents-context-router`, then `claude plugin update agents-context-router@agents-context-router`. Restart Claude Code and check again.
+- **Codex.** Run `codex plugin marketplace upgrade agents-context-router` to refresh the catalog. Check installed plugins with `codex plugin list --json`. Adding `--available` includes uninstalled plugins. If the installed skill is still out of date, reinstall **agents-context-router** in `/plugins` and check again.
+- **Project copy.** Updating the skill leaves the project's script untouched. Run `python3 scripts/ai-context.py --version` in the project. Review local changes before replacing the script and keep your config and docs.
+
+### Cursor
+
+The [Cursor manifest](.cursor-plugin/plugin.json) points to the same [skill](skills/agents-context-router/). Native plugin installation is untested.
+
 ### Antigravity
 
 Install the plugin with the Antigravity CLI:
