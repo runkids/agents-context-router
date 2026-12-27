@@ -451,6 +451,27 @@ def orphans(cfg):
                     yield f'{rel}: {kind} no topic loads'
 
 
+def kernel_listings(rules):
+    """Keep visible fragments separate so comments cannot splice a topic name."""
+    fence = None
+    comment = False
+    for line in rules.lstrip('\ufeff').splitlines():
+        mark = FENCE.match(line)
+        if fence:
+            if mark and mark[1].startswith(fence) and not line[mark.end():].strip(' \t'):
+                fence = None
+            continue
+        if not comment and mark and (mark[1][0] == '~' or '`' not in line[mark.end():]):
+            fence = mark[1]
+            continue
+        while line:
+            before, delimiter, line = line.partition('-->' if comment else '<!--')
+            if not comment:
+                yield before
+            if delimiter:
+                comment = not comment
+
+
 def check(cfg):
     validate_check(cfg)
     errors = []
@@ -465,9 +486,12 @@ def check(cfg):
     kernel = cfg.get('rootInstructions', 'AGENTS.md')
     rules = read_text(kernel, newline='')  # Count the original line endings in the file budget.
     measure(kernel, rules, budgets.get('rootInstructionsMaxBytes', 8192))
+    listings = tuple(kernel_listings(rules))
     for name, topic in cfg['topics'].items():
-        if f'`{name}`' not in rules:
-            errors.append(f'{name}: not listed in {kernel}')
+        spelling = f'`{name}`'
+        if not any(spelling in part for part in listings):
+            errors.append(f'{name}: not listed in {kernel}. Add {spelling} in backticks '
+                          'outside HTML comments and fenced code.')
         try:
             body = render(cfg, name)
         except (ValueError, OSError, RuntimeError) as error:

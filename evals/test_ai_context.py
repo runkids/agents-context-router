@@ -56,6 +56,24 @@ class CheckTests(unittest.TestCase):
         output = self.check(1)
         self.assertIn(r'FAIL wiki/a\x0ab\u2028c.md: wiki page no topic loads', output.splitlines())
 
+    def test_kernel_requires_visible_backticked_name(self):
+        for kernel in ('| guide | help |', '<!-- removed: `guide` -->',
+                       'Tasks <!--\n`guide`\n--> end', '<!-- `guide`',
+                       '````md\n```\n`guide`\n````', '  ~~~\n`guide`\n~~~',
+                       '`gui<!-- old -->de`'):
+            with self.subTest(kernel=kernel):
+                self.write('AGENTS.md', kernel)
+                output = self.check(1)
+                self.assertIn('FAIL guide: not listed in AGENTS.md', output)
+                self.assertIn('`guide` in backticks', output)
+
+    def test_kernel_keeps_visible_listings_around_comments_and_fences(self):
+        for kernel in ('| `guide` | help | <!-- note -->', '<!-- old --> Load `guide`.',
+                       '<!--\n```\n-->\n- `guide`', '\ufeff~~~md\n<!--\n~~~~\n`guide`'):
+            with self.subTest(kernel=kernel):
+                (self.root / 'AGENTS.md').write_bytes(kernel.replace('\n', '\r\n').encode())
+                self.check(0)
+
     def test_kernel_counts_crlf_bytes_but_topic_counts_rendered_text(self):
         kernel = b'`guide`\r\n' + b'x' * 7986 + b'\r\n' * 100
         (self.root / 'AGENTS.md').write_bytes(kernel)
