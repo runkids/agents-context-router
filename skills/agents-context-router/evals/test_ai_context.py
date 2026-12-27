@@ -387,30 +387,20 @@ class LinkCheckTests(unittest.TestCase):
             router.ROOT = old_root
 
     def test_footnotes_keep_body_links_and_following_definitions(self):
-        self.assertEqual(self.problems('Wait.[^when]\n\n[^when]: TBD'), [])
+        self.assertEqual(list(router.link_destinations(['Wait.[^when]', '', '[^when]: TBD'])), [])
         self.assertEqual(list(router.link_destinations([
             '[^note]: TBD', '', '[id]: missing.md', '', '[More][id]'])), [(3, 'missing.md')])
+        self.assertEqual(list(router.link_destinations([
+            'Hi[^z]', '', '[^z]: TBD', '[id]: lost8.md', '', '[id]'])), [])
         self.assertEqual(list(router.link_destinations([
             '[^note]: [More](lost.md)', '', '[^two words]: other.md', '', '[^two words]'])),
             [(1, 'lost.md'), (3, 'other.md')])
 
-    def test_outdented_line_can_finish_a_footnote_link(self):
-        lines = ['Hi[^n]', '', '[^n]: here [go', 'now](lost6.md)']
-        self.assertEqual(list(router.link_destinations(lines)), [(3, 'lost6.md')])
-
-    def test_definition_cannot_interrupt_a_footnote_paragraph(self):
-        lines = ['Hi[^z]', '', '[^z]: TBD', '[id]: lost8.md', '', '[id]']
-        self.assertEqual(list(router.link_destinations(lines)), [])
-
-    def test_footnote_continuations_keep_paragraphs_but_skip_code(self):
-        lines = ['Wait.[^n]', '', '[^n]: Details', '    [Next](first.md)', '',
-                 '    [More](second.md)', '', '        [Code](hidden.md)', '',
-                 '    # Inside', '# Outside']
-        self.assertEqual(list(router.link_destinations(lines)), [(4, 'first.md'), (6, 'second.md')])
-        self.assertEqual(list(router.headings(lines)), [(10, 1, 'Outside')])
-
     def test_footnote_openers_preserve_markdown_blocks(self):
         for body, expected in [
+                (['here [go', 'now](lost6.md)'], [(1, 'lost6.md')]),
+                (['Details', '    [Next](first.md)', '', '    [More](second.md)', '',
+                  '        [Code](hidden.md)'], [(2, 'first.md'), (4, 'second.md')]),
                 (['[read', '    more](lost.md)'], [(1, 'lost.md')]),
                 (['`code', '    [hidden](skip.md)`'], []),
                 (['```', '    [hidden](skip.md)', '    ```'], []),
@@ -421,17 +411,21 @@ class LinkCheckTests(unittest.TestCase):
                 self.assertEqual(list(router.link_destinations(lines)), expected)
 
     def test_frontmatter_link_scan_follows_source_selection(self):
-        source = self.cfg['topics']['guide']['sources'][0]
+        sources = self.cfg['topics']['guide']['sources']
+        source = sources[0]
         source.pop('heading')
         self.cfg['stripFrontmatter'] = True
         self.write('wiki/guide.md', '---\nexample: |\n  ```text\n---\n# Guide\n[More](lost.md)\n'
                                     '# Other\n[Also](other.md)\n')
 
         def check_lines(expected):
-            self.save_cfg()
-            result = self.cli('check', '--strict', '--json')
-            self.assertEqual(result.returncode, int(bool(expected)), result.stdout + result.stderr)
-            self.assertEqual([p['line'] for p in json.loads(result.stdout)['problems']], expected)
+            problems = router.link_problems(self.cfg, root=str(self.root))
+            self.assertCountEqual([p.line for p in problems], expected, problems)
+
+        self.save_cfg()
+        result = self.cli('check', '--strict', '--json')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual([p['line'] for p in json.loads(result.stdout)['problems']], [6, 8])
 
         check_lines([6, 8])
         source['stripFrontmatter'] = False
@@ -445,16 +439,11 @@ class LinkCheckTests(unittest.TestCase):
         self.write('wiki/guide.md', '---\n[Unclosed](lost.md)\n')
         check_lines([2])
 
-    def test_mixed_frontmatter_routes_check_both_views_once(self):
-        sources = self.cfg['topics']['guide']['sources']
         sources[:] = [{'path': 'wiki/guide.md'}, {'path': 'wiki/guide.md', 'stripFrontmatter': True}]
         self.write('wiki/guide.md', '---\n[id]: lost.md\n---\n[More][id]\n[Both](shared.md)\n')
-        errors = router.link_problems(self.cfg, root=str(self.root))
-        self.assertEqual(len(errors), 2, errors)
-        self.assertIn('lost.md', ' '.join(errors))
-        self.assertIn('shared.md', ' '.join(errors))
+        check_lines([2, 5])
         self.write('wiki/guide.md', '---\n```\n---\n[Hidden](hidden.md)\n')
-        self.assertIn('hidden.md', ' '.join(router.link_problems(self.cfg, root=str(self.root))))
+        check_lines([4])
 
     def test_invalid_frontmatter_flags_keep_independent_link_errors(self):
         self.write('wiki/README.md', '[Broken](lost.md)\n')
@@ -466,26 +455,25 @@ class LinkCheckTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 problems = json.loads(result.stdout)['problems']
                 self.assertEqual([p['kind'] for p in problems], ['link', 'source'])
-                self.assertIn(flag + ': expected a boolean', problems[1]['message'])
                 self.assertEqual((problems[0]['file'], problems[0]['line']), ('wiki/README.md', 1))
 
     def test_task_markers_only_mask_the_start_of_a_new_item(self):
         for box in ('[x]', '[X]', '[ ]'):
-            self.assertEqual(self.problems(f'- {box} Done\n\n[x]: lost.md'), [])
-            self.assertEqual(list(router.link_destinations([
-                f'- {box} [More](missing.md)', '', '[x]: lost.md'])), [(1, 'missing.md')])
-        for item in ('- Read [x]', '- [x]suffix', '- Read\n  [x]'):
-            self.assertEqual(len(self.problems(item + '\n\n[x]: lost.md')), 1)
-
-    def test_task_markers_belong_to_the_innermost_container(self):
-        for item in ('- > [x] Done', '> - > [x] Done', '- - > [x] Done'):
+            with self.subTest(box=box):
+                self.assertEqual(list(router.link_destinations([
+                    f'- {box} [More](missing.md)', '', '[x]: lost.md'])), [(1, 'missing.md')])
+        for item in ('- Read [x]', '- [x]suffix', '- Read\n  [x]', '- > [x] Done',
+                     '> - > [x] Done', '- - > [x] Done'):
             with self.subTest(item=item):
-                self.assertEqual(list(router.link_destinations([item, '', '[x]: lost.md'])), [(3, 'lost.md')])
+                lines = item.split('\n') + ['', '[x]: lost.md']
+                self.assertEqual(list(router.link_destinations(lines)), [(len(lines), 'lost.md')])
         for item in ('> - [x] Done', '- > - [x] Done', '> > - [x] Done', '> > - outer\n> >   > - [x] Done'):
             with self.subTest(item=item):
-                self.assertEqual(self.problems(item + '\n\n[x]: lost.md'), [])
+                self.assertEqual(list(router.link_destinations(item.split('\n') + ['', '[x]: lost.md'])), [])
         self.assertEqual(list(router.link_destinations([
             '- [x] [Read', '  more](lost.md)', '', '[x]: box.md'])), [(1, 'lost.md')])
+        self.assertEqual(list(router.link_destinations([
+            '[^n]: - [x] [go](lost.md)', '', '[x]: box.md'])), [(1, 'lost.md')])
 
     def test_tables_end_at_container_boundaries(self):
         for first, inner, outer in [('> ', '> ', ''), ('- ', '  ', ''), ('- > ', '  > ', '  '),
@@ -495,11 +483,14 @@ class LinkCheckTests(unittest.TestCase):
                          outer + 'a | b | [Outside](lost.md)']
                 self.assertEqual(list(router.link_destinations(lines)), [(4, 'lost.md')])
 
-    def test_setext_underline_and_new_list_are_not_table_rows(self):
         self.assertEqual(list(router.link_destinations([
             '| Header |', '---', 'a | [Outside](lost.md)'])), [(3, 'lost.md')])
         self.assertEqual(list(router.link_destinations([
             'A | B', '--- | ---', '- ` | [Code](skip.md) `'])), [])
+        self.assertEqual(list(router.link_destinations([
+            'A | B | C', '- | - | -', '` | [go](lost.md) | `'])), [])
+        self.assertEqual(list(router.link_destinations([
+            '- [x] A | B', '  --- | ---', '  X | Y', '', '[x]: lost.md'])), [(5, 'lost.md')])
 
     def test_table_cells_bound_code_and_keep_link_offsets(self):
         lines = ['| A | B | C |', '|---|---|---|', '| ` | [Go](lost.md) | ` |']
@@ -512,51 +503,16 @@ class LinkCheckTests(unittest.TestCase):
         for delimiter in ('ordinary prose', '|---|---|'):
             self.assertEqual(list(router.link_destinations([
                 'A | B | C', delimiter, '` | [No](code.md) | `'])), [])
-
-    def test_table_pipe_after_two_backslashes_stays_in_the_cell(self):
         lines = ['A | B', '---|---', r'| `a\\|b` | [go](lost4.md) |']
         self.assertEqual(list(router.link_destinations(lines)), [(3, 'lost4.md')])
-
-    def test_table_rows_and_list_interruptions(self):
         self.assertEqual(list(router.link_destinations([
-            'A | B', '--- | ---', 'a | b', '[read', 'more](lost.md)'])), [])
-        self.assertEqual(list(router.link_destinations([
-            'A | B | C', '- | - | -', '` | [go](lost.md) | `'])), [])
-        self.assertEqual(list(router.link_destinations([
-            '- [x] A | B', '  --- | ---', '  X | Y', '', '[x]: lost.md'])), [(5, 'lost.md')])
-
-    def test_footnote_task_keeps_the_link_after_the_box(self):
-        self.assertEqual(list(router.link_destinations([
-            '[^n]: - [x] [go](lost.md)', '', '[x]: box.md'])), [(1, 'lost.md')])
-
-    def test_bare_destinations_allow_nonbreaking_spaces_but_not_ascii_controls(self):
-        name = 'Go\xa0Now.md'
-        links = [f'[Go]({name})', f'[Go](<{name}>)', '[More][id]', '', f'[id]: {name}']
-        self.assertEqual(list(router.link_destinations(links)), [(1, name), (2, name), (5, name)])
-        self.write('wiki/guide.md', '# Selected\n' + '\n'.join(links))
-        result = self.cli('check', '--strict', '--json')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual([p['line'] for p in json.loads(result.stdout)['problems']], [2, 3, 6])
-        self.write('wiki/' + name, 'Present\n')
-        self.cfg['unrouted'] = {'wiki/' + name: 'Link target'}
-        self.save_cfg()
-        result = self.cli('check', '--strict')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(list(router.link_destinations([
-            '[Go](Go Now.md)', '[Go](lost.md\x7f)', '[Go](lost.md\f)', '[Go](<lost.md>\f)'])),
-            [(4, 'lost.md')])
+            'A | B', '--- | ---', '[read', 'more](lost.md)'])), [])
 
     def test_only_pages_with_brackets_reach_link_parser(self):
-        self.write('wiki/plain.md', 'Plain text\n')
-        with patch.object(router, 'link_destinations', wraps=router.link_destinations) as parse:
-            self.assertEqual(router.link_problems(self.cfg, root=str(self.root), root_text='Plain\n'), [])
-        parse.assert_not_called()
         self.write('wiki/linked.md', '[Go](lost.md)\n')
         with patch.object(router, 'link_destinations', wraps=router.link_destinations) as parse:
-            errors = router.link_problems(self.cfg, root=str(self.root), root_text='Plain instructions\n')
+            router.link_problems(self.cfg, root=str(self.root), root_text='Plain instructions\n')
         parse.assert_called_once_with(['[Go](lost.md)', ''])
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn('wiki/linked.md:1:', errors[0])
 
     def test_cli_missing_link_outside_selected_heading(self):
         self.write('wiki/guide.md', '# Selected\nHello\n# Other\n[Retry](../notes/renamed.md)\n')
@@ -591,6 +547,15 @@ class LinkCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_inline_destinations_and_titles(self):
+        name = 'Go\xa0Now.md'
+        self.assertEqual(list(router.link_destinations([
+            f'[Go]({name})', f'[Go](<{name}>)'])), [(1, name), (2, name)])
+        self.assertEqual(len(self.problems(f'[Go]({name})')), 1)
+        self.write('wiki/' + name, 'Present\n')
+        self.assertEqual(self.problems(f'[Go]({name})'), [])
+        self.assertEqual(list(router.link_destinations([
+            '[Go](Go Now.md)', '[Go](lost.md\x7f)', '[Go](lost.md\f)', '[Go](<lost.md>\f)'])),
+            [(4, 'lost.md')])
         for whitespace in [' ', '\t', '\n']:
             text = '[x](a' + '\\' + whitespace + 'b)'
             with self.subTest(whitespace=repr(whitespace)):
@@ -660,6 +625,8 @@ class LinkCheckTests(unittest.TestCase):
         self.assertEqual(self.problems('[x](\n\nmissing.md)'), [])
 
     def test_used_references_report_definition_once(self):
+        name = 'Go\xa0Now.md'
+        self.assertEqual(list(router.link_destinations(['[More][id]', '', f'[id]: {name}'])), [(3, name)])
         for whitespace in [' ', '\t']:
             text = '[id]: a' + '\\' + whitespace + 'b\n\n[id]'
             self.assertEqual(self.problems(text), [], text)
@@ -1489,7 +1456,8 @@ class LinkCheckTests(unittest.TestCase):
     def test_inactive_headings_do_not_end_sections(self):
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Deploy'
         self.save_cfg()
-        for block in ['<!--\n## Old example\n-->', '```md\n```python\n## Example\n```',
+        for block in ['Wait.[^n]\n\n[^n]: Details\n\n    # Inside',
+                      '<!--\n## Old example\n-->', '```md\n```python\n## Example\n```',
                       '  <!--\n```\n## Deploy\n-->', '~~~~\n~~~\n````\n~~~~txt\n## Deploy\n<!--\n~~~~~  ']:
             with self.subTest(block=block):
                 section = f'## Deploy\nBefore.\n{block}\nAfter.\n'

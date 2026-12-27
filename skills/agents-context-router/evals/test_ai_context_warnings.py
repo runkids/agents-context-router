@@ -141,13 +141,6 @@ class WarningTests(unittest.TestCase):
                           "AGENTS.md: backticked path 'docs/missing/' does not exist",
                           "AGENTS.md: backticked path 'scripts/gone.py' does not exist"])
 
-    def test_repeated_lines_distinguish_task_states(self):
-        self.save(repeatedLines=True)
-        self.write('AGENTS.md', '`guide`\n- [x] ' + RULE + '\n')
-        self.write('wiki/guide.md', '- [ ] ' + RULE + '\n')
-        result = self.run_check('--strict')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
     def test_repeated_lines(self):
         quoted = 'a quoted line that is repeated in both files'
         self.save(repeatedLines=True)
@@ -156,6 +149,9 @@ class WarningTests(unittest.TestCase):
         self.assertEqual([w['message'] for w in self.data()['warnings']],
                          ['repeated line in AGENTS.md, wiki/guide.md: ' + RULE,
                           'repeated line in AGENTS.md, wiki/guide.md: ' + quoted])
+        self.write('AGENTS.md', '`guide`\n- [x] ' + RULE + '\n')
+        self.write('wiki/guide.md', '- [ ] ' + RULE + '\n')
+        self.assertEqual(self.data()['warnings'], [])
         ignored = ('# A heading that is repeated many times\n'
                    '| a repeated table row with a long enough value |\n'
                    '```\na repeated fenced line that is long enough\n```\n'

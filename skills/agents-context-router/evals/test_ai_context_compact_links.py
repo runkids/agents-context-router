@@ -84,29 +84,21 @@ class CompactPathLinksTests(unittest.TestCase):
                        f'`before`{sep}{code}{sep}{code}{sep}`after`\n')
         self.assertOut(self.guide(f'{link}{link}\n'), f'{code}{sep}{code}\n')
 
-    def test_bom_prefixed_blocks_hide_links_from_check_and_compaction(self):
+    def test_inactive_blocks_hide_links_from_check_and_compaction(self):
         self.configure()
-        for opening, closing in [('<!--', '-->'), ('```md', '```')]:
-            hidden = f'\ufeff{opening}\n\n[docs/missing.md](../docs/missing.md)\n{closing}\n'
+        missing = '[docs/missing.md](../docs/missing.md)'
+        for hidden, line in [(f'\ufeff<!--\n\n{missing}\n-->\n', 6),
+                             (f'\ufeff```md\n\n{missing}\n```\n', 6),
+                             (f'Hi[^m]\n\n[^m]: > ```text\n    > {missing}\n    > ```\n\n', 8)]:
             text = hidden + '[docs/run.md](../docs/run.md)\n'
-            with self.subTest(opening=opening, command='check'):
+            with self.subTest(hidden=hidden, command='check'):
                 result = self.guide(text + '[bad](live.md)\n', 'check')
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertNotIn('missing.md', result.stdout)
-                self.assertIn('wiki/guide.md:6:', result.stdout)
+                self.assertIn(f'wiki/guide.md:{line}:', result.stdout)
                 self.assertIn('live.md', result.stdout)
-            with self.subTest(opening=opening, command='guide'):
+            with self.subTest(hidden=hidden, command='guide'):
                 self.assertOut(self.guide(text), hidden + '`docs/run.md`\n')
-
-    def test_quoted_fence_in_a_footnote_hides_links_from_check_and_compaction(self):
-        self.configure()
-        hidden = 'Hi[^m]\n\n[^m]: > ```text\n    > [docs/lost7.md](../docs/lost7.md)\n    > ```\n'
-        text = hidden + '\n[docs/run.md](../docs/run.md)\n'
-        with self.subTest(command='check'):
-            result = self.guide(text, 'check', '--strict')
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        with self.subTest(command='guide'):
-            self.assertOut(self.guide(text), hidden + '\n`docs/run.md`\n')
 
     def test_container_prefixes_preserve_token_offsets(self):
         self.configure()
