@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts` 的每一项包含该挂载根的 `mount`、`root`、`rootInstructions`、`topics`、`problems` 和 `warnings`。`root` 相对于外层根目录，其中的 `file` 相对于挂载根目录。
 - `list` 的 topic 有 `name` 和 `description`，挂载的 topic 还有 `mount` 和 `root`。`notices` 列出根目录不存在的挂载的 `mount` 和 `message`。
 - 每个 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，适用时还有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
-- 每个 warning 结构相同，`kind` 为 `age`、`path` 或 `repeat`。
+- 每条警告都包含 `kind`（`age`、`path`、`repeat`、`shadow`、`import`、`missingImport`、`key`、`router`）和 `message`。对于 `import` 和 `missingImport`，`file` 指明包含导入语句的文件，`line` 是该语句的行号（从 1 开始）。
 - 文件或 topic 无法读取时，`bytes` 为 `null`。无法加载的挂载 `rootInstructions` 为 `null`，根目录无法解析时 `root` 也为 `null`。
 
 `list` 显示可用 topic。指定 topic 名称后，脚本只会输出映射的内容，并标注来源路径。`check` 会验证路由配置和所设上限，也会检查每个根目录的 `rootInstructions`（默认为 `AGENTS.md`）中的 Markdown 相对链接和图片。目标路径以该文件所在的目录为基准，必须指向同一根目录内的文件。例外：如果外层根目录的 `rootInstructions` 解析到仓库之外，`check` 会接受该文件，但不检查其中的链接。

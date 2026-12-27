@@ -1571,7 +1571,8 @@ def import_targets(text):
         active = INACTIVE.sub(mask, text[begin:end])
         for line, content in enumerate(active.split('\n'), start):
             for target in IMPORT.findall(content):
-                explicit = target.startswith(('./', '../')) and lines[line - 1].strip() == '@' + target
+                explicit = (target.startswith(('./', '../')) and
+                            without_initial_bom(line - 1, lines[line - 1]).strip() == '@' + target)
                 yield line, target, explicit
 
 
@@ -1593,10 +1594,10 @@ def imported_files(path, scope):
         except (OSError, ValueError):
             continue
         for line, target, explicit in import_targets(text):
-            for name in (target, target.rstrip('.,;:!?)')):
+            for name in dict.fromkeys((target, target.rstrip('.,;:!?)'))):
                 try:
                     resolved = os.path.realpath(os.path.join(os.path.dirname(current), name))
-                    if not inside_root(resolved, scope):
+                    if not scope.contains_resolved(os.path.normcase(resolved)):
                         explicit = False
                         continue
                     if not os.path.isfile(resolved):
@@ -1622,7 +1623,8 @@ def instruction_files(settings, owner, scope, root_file, kernel, sources):
         yield kernel, root_file, True
     if not settings.get('scopedOverrides'):
         return
-    seen = {os.path.realpath(os.path.dirname(kernel))}
+    folder, name = os.path.split(kernel)
+    seen = {(os.path.realpath(folder), name)}
     for source in sources:
         rel = source['path'].replace('\\', '/')
         folder, name = os.path.split(os.path.join(owner, rel))
@@ -1630,12 +1632,12 @@ def instruction_files(settings, owner, scope, root_file, kernel, sources):
             continue
         try:
             directory = os.path.realpath(folder)
-            if directory in seen or not inside_root(directory, scope, allow_root=True):
+            if (directory, name) in seen or not scope.contains_resolved(os.path.normcase(directory), allow_root=True):
                 continue
             source_path(source, owner, scope)
         except (OSError, ValueError):
             continue
-        seen.add(directory)
+        seen.add((directory, name))
         # relpath collapses '..' before following symlinks. Keep the actual neighbor.
         if '..' in rel.split('/'):
             folder = directory

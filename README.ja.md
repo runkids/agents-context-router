@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts` の各要素は、そのマウント先の `mount`、`root`、`rootInstructions`、`topics`、`problems`、`warnings` を持ちます。`root` は外側のルートからの相対パスで、その中の `file` はマウント先ルートからの相対パスです。
 - `list` の topic は `name` と `description` を持ち、マウントされた topic には `mount` と `root` も付きます。`notices` はルートが存在しないマウントの `mount` と `message` です。
 - 各 problem は `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount`、`config`）と `message` を持ち、該当する場合は `topic`、`file`、`mount` も付きます。`line` は `link` の problem だけにあります。
-- 各 warning も同じ形で、`kind` は `age`、`path`、`repeat` のいずれかです。
+- 各 warning には `kind`（`age`、`path`、`repeat`、`shadow`、`import`、`missingImport`、`key`、`router`）と `message` があります。`import` と `missingImport` では、`file` はインポート元のファイルを、`line` はインポートを記述した行の番号（1 始まり）を示します。
 - ファイルや topic を読み込めない場合、`bytes` は `null` です。読み込めないマウントは `rootInstructions: null` になり、ルートを解決できなければ `root: null` にもなります。
 
 `list` は利用できるトピックを表示します。トピック名を指定すると、対応するセクションだけを元ファイルのパス付きで表示します。`check` はルーターと設定された上限を検証します。各ルートの `rootInstructions`（デフォルトは `AGENTS.md`）でも Markdown の相対リンクと画像を検査します。リンク先はそのファイルのあるディレクトリを基準に解決し、同じルート内のファイルである必要があります。ただし、外側のルートの `rootInstructions` がリポジトリ外のファイルに解決される場合、`check` はそのファイルを受け入れますが、リンクは検査しません。

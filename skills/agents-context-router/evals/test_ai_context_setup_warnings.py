@@ -25,10 +25,11 @@ class SetupWarningTests(unittest.TestCase):
     def write(self, path, text):
         return write_fixture(self.root, path, text)
 
-    def warnings(self, *names, code=0):
+    def warnings(self, *names, code=0, strict=False):
         self.cfg['warnings'] = dict.fromkeys(names, True)
         self.write('wiki/ai-context.json', json.dumps(self.cfg))
-        result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        args = ['--strict'] if strict else []
+        result = run_router(SCRIPT, 'check', '--json', *args, overrides={'AI_CONTEXT_ROOT': str(self.root)})
         self.assertEqual((result.returncode, result.stderr), (code, ''), result.stdout)
         return json.loads(result.stdout)['warnings']
 
@@ -98,6 +99,17 @@ class SetupWarningTests(unittest.TestCase):
             self.cfg['unrouted'][pattern] = 'Local rules.'
             self.assertEqual(self.warnings('scopedOverrides'), [])
             del self.cfg['unrouted'][pattern]
+
+    def test_scoped_override_beside_a_custom_kernel(self):
+        self.cfg['rootInstructions'] = 'pkg/KERNEL.md'
+        (self.root / 'AGENTS.md').unlink()
+        self.write('pkg/KERNEL.md', '`guide`\n')
+        self.cfg['topics']['guide']['sources'].append({'path': 'pkg/AGENTS.md'})
+        self.write('pkg/AGENTS.md', 'Use A.\n')
+        self.write('pkg/AGENTS.override.md', 'Use B.\n')
+        items = self.warnings('shadowedInstructions', 'scopedOverrides', strict=True, code=1)
+        self.assertEqual([(w['kind'], w['file']) for w in items], [('shadow', 'pkg/AGENTS.override.md')])
+        self.assertIn('instead of pkg/AGENTS.md', items[0]['message'])
 
     def test_scoped_override_uses_the_named_folder_for_symlinks(self):
         self.cfg['topics']['guide']['sources'].append({'path': 'pkg/AGENTS.md'})
@@ -178,6 +190,14 @@ class SetupWarningTests(unittest.TestCase):
 
         self.write('a.md', '@leaf.md')
         self.assertEqual([w['file'] for w in self.warnings('importedFiles')], ['AGENTS.md', 'AGENTS.md', 'a.md'])
+
+    def test_missing_import_after_initial_bom(self):
+        self.write('AGENTS.md', '\ufeff@./rules.md\n`guide`\n')
+        rules = self.write('rules.md', 'Rules.')
+        self.assertEqual([w['kind'] for w in self.warnings('importedFiles', 'missingImports')], ['import'])
+        rules.unlink()
+        items = self.warnings('missingImports', strict=True, code=1)
+        self.assertEqual([(w['kind'], w['file'], w['line']) for w in items], [('missingImport', 'AGENTS.md', 1)])
 
     def test_missing_imports_are_explicit_and_independent(self):
         self.write('AGENTS.md', '`guide`\n@./rules.md\n@./docs\n@../outside.md\n'
