@@ -22,40 +22,42 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-Use the same environment and script path for `list`, topic commands and CI/hooks; update commands in the kernel, this manual and the wiki index accordingly. When using an external config, replace their default config references with the selected path, including source-of-truth statements and topic-edit steps. `AI_CONTEXT_ROOT` alone uses that root's default config. `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. Both selections are canonicalized; relative overrides resolve independently from invocation cwd, without tilde or shell-variable expansion. Relative paths inside the config resolve from the selected root, even with an external config.
+Keep script and environment consistent across `list`, loads and CI/hooks. Update commands and external config references (including source-of-truth and topic-edit instructions) in the kernel, manual and wiki index.
+
+Empty or unset overrides use defaults. `AI_CONTEXT_ROOT` alone selects its default config. `AI_CONTEXT_CONFIG` alone retains the script-derived root. Both are canonicalized independently from cwd without tilde or variable expansion. Paths inside configs resolve from the selected root.
 
 ## Topic load log
 
-Set `AI_CONTEXT_LOG=<file>` to append one JSON line per requested topic. The directory must exist. Relative paths start at the invocation cwd.
+`AI_CONTEXT_LOG=<file>` appends one JSON line per requested topic. The directory must exist. Relative paths use cwd. Add `AI_CONTEXT_LOG_GROUP=1` for `"group":[position,count]`. In an intact single-writer log, `one two` logs `[1,2]` then `[2,2]`. Separate calls each log `[1,1]`.
 
-Set `AI_CONTEXT_LOG_GROUP=1` as well to add `"group":[position,count]`. In an intact log with one writer, read consecutive rows from position 1 through the topic count, including repeats. A single call for `one two` gives `[1,2]` then `[2,2]`. Two separate calls each give `[1,1]`. Timestamps alone cannot establish call boundaries in older rows.
+After interruption, stop writers, copy the log and end any partial last line with a newline before resuming.
 
-After an interrupted write, stop all writers and keep a copy of the log. If the last line is incomplete and lacks a newline, append a newline before resuming. Otherwise the fragment can swallow the next record. Skip unreadable lines when reviewing the log.
-
-Save this as `summary.py` and run `python3 summary.py /path/to/loads.jsonl`. It reads only that file and prints one JSON line per root and topic, with the latest UTC request in `last`. Every request counts, even when `--dedupe` leaves zero bytes. Totals include UTF-8 body bytes and exclude separators and the final output newline.
+Save as `summary.py` and run `python3 summary.py loads.jsonl`. Per root and topic, count even zero-byte `--dedupe` requests, sum UTF-8 bytes excluding separators and report the latest request in UTC.
 
 ```python
-import json
-import sys
+import json, sys
 
 totals = {}
 with open(sys.argv[1], 'rb') as log:
     for line in log:
         try:
-            row = json.loads(line)
-            root, topic, stamp, size = (row[k] for k in ('root', 'topic', 'time', 'bytes'))
+            r = json.loads(line)
+            root, topic = r['root'], r['topic']
+            time, size = r['time'], r['bytes']
         except (ValueError, KeyError, TypeError):
             continue
-        if not all(isinstance(s, str) for s in (root, topic, stamp)):
+        if not all(isinstance(x, str) for x in (root, topic, time)):
             continue
         if type(size) is not int or size < 0:
             continue
-        key = (root, topic)
-        count, total, last = totals.get(key, (0, 0, stamp))
-        totals[key] = count + 1, total + size, max(last, stamp)
+        row = totals.setdefault((root, topic), dict(
+            root=root, topic=topic, requests=0, bytes=0, last=time))
+        row['requests'] += 1
+        row['bytes'] += size
+        row['last'] = max(row['last'], time)
 
-for (root, topic), (count, total, last) in totals.items():
-    print(json.dumps(dict(root=root, topic=topic, requests=count, bytes=total, last=last)))
+for row in totals.values():
+    print(json.dumps(row))
 ```
 
 ## Mounted roots (optional)
