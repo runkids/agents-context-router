@@ -61,6 +61,8 @@ def load_cfg():
         raise ValueError(f'missing {CFG_PATH}. Check AI_CONTEXT_ROOT and AI_CONTEXT_CONFIG.')
     try:
         cfg = json.loads(Path(CFG_PATH).read_text(encoding='utf-8'), object_pairs_hook=unique_keys)
+    except OSError as error:
+        raise ValueError(f'config {CFG_PATH}: {error.strerror}') from error
     except UnicodeError as error:
         raise ValueError(f'config {CFG_PATH}: invalid UTF-8: {error}') from error
     except json.JSONDecodeError as error:

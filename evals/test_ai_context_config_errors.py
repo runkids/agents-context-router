@@ -46,7 +46,8 @@ class ConfigErrorTests(unittest.TestCase):
                     self.assert_one_line(args, reason)
         self.config.unlink()
         self.config.mkdir()
-        self.assert_one_line(('list',))
+        for args in [('list',), ('check',)]:
+            self.assert_one_line(args, f'config {self.config}:')
 
     def test_check_rejects_reserved_topic_names_only(self):
         for name in ('check', 'list', '--version', '-h', '--help', '--find'):
