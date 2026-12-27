@@ -189,6 +189,8 @@ If all you have is an error code or symbol, `--find E_CAPTCHA` searches routed l
 
 Combine search options in any order before the final nonempty query. `--find --json E_CAPTCHA` returns `schemaVersion`, `version`, `ok`, `matches` and `problems`. Each match has separate `topic`, `path`, one-based `line` and optional `heading` fields. A complete miss has `ok=true` and `matches=[]`. Incomplete `--best-effort` results have `ok=false` and list failures in `problems`. `--find --json` alone searches for the literal text `--json`.
 
+- `--nfc` matches both composed and decomposed spellings of `Café`. It preserves case sensitivity and the original output text.
+
 `list --json` and `check --json` print one JSON object with `schemaVersion` (currently 1), `version`, `ok`, `topics` and `problems`; `ok` is false when the outer root or any mount has a problem (or, with `--strict`, a warning), and `check` keeps each mount's problems in its own `mounts` entry, not in top-level `problems`. Refuse schema versions you do not know: new fields keep version 1, and a breaking change bumps it. A config that cannot load or validate prints no JSON; the message goes to stderr and the exit status is 1.
 
 - `check` adds `warnings`, `rootInstructions` (`path`, `bytes`, `cap`) and `mounts`. Each topic has `name`, `description`, `bytes`, `cap` and `sources` (`path`, plus `heading` for a section source).

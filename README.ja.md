@@ -189,6 +189,8 @@ python3 scripts/ai-context.py check --json
 
 検索オプションは任意の順で組み合わせ、最後に空でない検索文字列を指定します。`--find --json E_CAPTCHA` は `schemaVersion`、`version`、`ok`、`matches`、`problems` を返します。各一致の `topic`、`path`、1 始まりの `line`、見出しがある場合の `heading` は別々のフィールドです。検索が完了して一致がなければ `ok=true`、`matches=[]` です。`--best-effort` で検索が不完全な場合は `ok=false` になり、失敗の詳細が `problems` に入ります。`--find --json` だけなら文字列 `--json` を検索します。
 
+- `--nfc` を使うと、`Café` の合成形と分解形の両方に一致します。大文字と小文字は引き続き区別し、出力には元の文字列を使います。
+
 `list --json` と `check --json` は 1 つの JSON オブジェクトを出力し、`schemaVersion`（現在は 1）、`version`、`ok`、`topics`、`problems` を含みます。外側のルートかいずれかのマウントに問題が 1 つでもあれば（`--strict` では警告でも）`ok` は false です。`check` では、各マウントの問題はトップレベルの `problems` ではなく、その `mounts` の要素に入ります。知らない schema version は拒否してください。フィールドの追加では version 1 のまま、互換性のない変更では番号が上がります。設定を読み込みまたは検証できない場合、JSON は出力されず、メッセージが stderr に出て終了ステータスは 1 です。
 
 - `check` は `warnings`、`rootInstructions`（`path`、`bytes`、`cap`）と `mounts` を追加します。各 topic は `name`、`description`、`bytes`、`cap`、`sources`（`path`、セクション指定なら `heading` も）を持ちます。

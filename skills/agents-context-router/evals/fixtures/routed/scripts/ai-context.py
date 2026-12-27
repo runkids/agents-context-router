@@ -4,7 +4,7 @@
 usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
        ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
-usage: ai-context.py --find [--json] [--best-effort] <text>
+usage: ai-context.py --find [--json] [--best-effort] [--nfc] <text>
 Search routed lines for a case-sensitive literal and print the first location
 per topic. The final argument is the literal query. A complete miss succeeds.
 --find --json returns matches [{topic, path, line, heading?}] instead of topics.
@@ -1821,14 +1821,15 @@ def check_results(cfg, entries, detail):
                    **collect_check(mounted, root=entry.root, namespace=entry.name + '/', detail=detail))
 
 
-def first_match(query, topic, root, scope, strip_default):
+def first_match(query, topic, root, scope, strip_default, nfc=False):
     """Keep one location, but validate every source even after a hit."""
     match = None
     for src in topic['sources']:
         start, lines, found = select_section(src, root, scope, strip_default)
         if match is not None:
             continue
-        index = next((i for i, line in enumerate(lines) if query in line), None)
+        candidates = (unicodedata.normalize('NFC', line) for line in lines) if nfc else lines
+        index = next((i for i, line in enumerate(candidates) if query in line), None)
         if index is None:
             continue
         name = src['path'].replace('\\', '/')
@@ -1853,6 +1854,9 @@ def first_match(query, topic, root, scope, strip_default):
 def find_topics(query, cfg, entries, options):
     matches, problems = [], []
     best_effort = '--best-effort' in options
+    nfc = '--nfc' in options
+    if nfc:
+        query = unicodedata.normalize('NFC', query)
     for entry in [None, *entries]:
         root = ROOT if entry is None else entry.root
         prefix = '' if entry is None else entry.name + '/'
@@ -1871,7 +1875,7 @@ def find_topics(query, cfg, entries, options):
             try:
                 if entry is None:
                     validate_topic_shape(owner, name)
-                match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False))
+                match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False), nfc=nfc)
                 if match is not None:
                     matches.append(dict(topic=label, **match))
             except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:
@@ -1939,6 +1943,7 @@ commands:
 options for --find (in any order before the final nonempty literal query):
   --json                     print matches and problems as JSON
   --best-effort              skip failed topics or mounts, report errors on stderr and exit 1 if any fail
+  --nfc                      compare query and routed lines in Unicode NFC, matching case
 
 options for loading topics:
   --dedupe                   print a source shared by several topics only once
@@ -1982,7 +1987,7 @@ def main(argv):
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
     if args[0] == '--find' and '--find' not in cfg['topics']:
         options = set(args[1:-1])
-        if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort'}:
+        if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort', '--nfc'}:
             print('--find requires one nonempty query', file=sys.stderr)
             return 1
         return find_topics(args[-1], cfg, entries, options)

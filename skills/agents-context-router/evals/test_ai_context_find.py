@@ -157,3 +157,16 @@ class FindTests(mounts.MountFixture):
         self.assertEqual((mount['kind'], mount['mount']), ('mount', 'kb'))
         for problem in data['problems']:
             self.assertIn(problem['message'], result.stderr)
+
+    def test_nfc_compares_both_spellings_without_changing_labels(self):
+        composed, decomposed = 'Café', 'Cafe\u0301'
+        self.write('wiki/guide.md', f'# {decomposed}\n')
+        self.write('modules/kb-core/wiki/guide.md', f'# {composed}\n')
+        self.cfg['topics'][decomposed] = self.cfg['topics'].pop('guide')
+        self.save_configs()
+        local = f'{decomposed}  wiki/guide.md:1  {decomposed}\n'
+        mounted = f'kb/guide  modules/kb-core/wiki/guide.md:1  {composed}\n'
+        for query, expected in [(composed, mounted), (decomposed, local)]:
+            self.assertEqual(self.cli('--find', query).stdout, expected)
+            self.assertEqual(self.cli('--find', '--nfc', query).stdout, local + mounted)
+        self.assertEqual(self.cli('--find', '--nfc', 'café').stdout, '')

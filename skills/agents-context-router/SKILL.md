@@ -23,7 +23,7 @@ README.md                 humans: what it is, quickstart, doc map
 
 An agent reads the kernel, picks the one topic that matches its task, and runs `python3 scripts/ai-context.py <topic>` to print only those sections, each marked `<!-- path § heading -->`, so it knows where to edit.
 
-When only an error code or symbol is known, run `python3 scripts/ai-context.py --find E_CAPTCHA`. This case-sensitive literal search reports the first matching location per topic in routed sections, including mounts. Load the relevant topic separately. By default, search errors suppress partial results. Use `--best-effort` to keep other hits. Check stderr for skipped topics or mounts and treat status 1 as incomplete even with no hits.
+When only an error code or symbol is known, run `python3 scripts/ai-context.py --find E_CAPTCHA`. This case-sensitive literal search reports the first matching location per topic in routed sections, including mounts. Load the relevant topic separately. By default, search errors suppress partial results. Use `--best-effort` to keep other hits. Check stderr for skipped topics or mounts and treat status 1 as incomplete even with no hits. Use `--nfc` when accents may be composed or decomposed. Matching still respects case.
 
 Combine options in any order before the final nonempty query. Use `--json` for separate `topic`, `path`, `line` and optional `heading` fields. Check `ok` and `problems` before treating an empty `matches` array as a miss.
 
