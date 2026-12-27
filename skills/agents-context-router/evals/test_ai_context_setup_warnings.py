@@ -165,8 +165,9 @@ class SetupWarningTests(unittest.TestCase):
             with self.subTest(kernel=kernel):
                 self.write('modules/kb/wiki/ai-context.json', json.dumps({
                     'rootInstructions': kernel, 'warnings': {'importedFiles': True},
-                    'topics': {'check': {'sources': [{'path': 'wiki/inner.md'}]}}}))
+                    'topics': {'inner': {'sources': [{'path': 'wiki/inner.md'}]}}}))
                 result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual([item['kind'] for item in json.loads(result.stdout)['mounts'][0]['warnings']], ['import'])
 
     def test_unknown_keys_suggest_a_known_one(self):

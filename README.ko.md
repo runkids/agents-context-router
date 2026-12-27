@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts`의 각 항목에는 해당 마운트 루트의 `mount`, `root`, `rootInstructions`, `topics`, `problems`, `warnings`가 있습니다. `root`는 바깥 루트 기준 상대 경로이고, 그 안의 `file`은 마운트 루트 기준 상대 경로입니다.
 - `list`의 topic에는 `name`과 `description`이 있고, 마운트된 topic에는 `mount`와 `root`도 있습니다. `notices`에는 루트가 없는 마운트의 `mount`와 `message`가 담깁니다.
 - 각 problem에는 `kind`(`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount`, `config`)와 `message`가 있고, 해당할 때 `topic`, `file`, `mount`가 붙습니다. `line`은 `link` problem에만 있습니다.
-- 각 warning도 같은 형태이며 `kind`는 `age`, `path`, `repeat` 중 하나입니다.
+- 각 warning도 같은 형태이며 `kind`는 `age`, `path`, `repeat`, `shadow`, `import`, `key`, `router`, `command` 중 하나입니다. `path`에는 `file`에서 처음 유효하게 나타난 줄 번호 `line`도 있습니다.
 - 파일이나 topic을 읽을 수 없으면 `bytes`는 `null`입니다. 불러올 수 없는 마운트는 `rootInstructions: null`이고, 루트를 해석할 수 없으면 `root: null`도 됩니다.
 
 `list`는 사용 가능한 topic을 보여 줍니다. topic 이름을 지정하면 해당 부분만 원본 경로와 함께 출력합니다. `check`는 router와 설정된 한도를 검증합니다. 각 루트의 `rootInstructions`(기본값 `AGENTS.md`)에서도 Markdown 상대 링크와 이미지를 검사합니다. 대상 경로는 해당 문서가 있는 디렉터리를 기준으로 해석하며 같은 루트 안의 파일을 가리켜야 합니다. 단, 바깥 루트의 `rootInstructions`가 저장소 밖의 파일로 해석되면 `check`는 그 파일을 허용하되 링크는 검사하지 않습니다.
@@ -219,7 +219,7 @@ OKF 형식 wiki에서는 설정 파일 최상위에 `"okfReservedPages": true`�
 
 `true`로 켜는 경고가 다섯 가지 더 있습니다. `commandTopics`를 `true`로 설정하면 바깥 루트에서 명령이 우선하는 topic 이름 `check`, `list`, `--version`에 경고합니다. `shadowedInstructions`는 루트 지침 파일 옆에 있어 대신 읽힐 수 있는 `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.override.md`를 보고합니다. Claude 파일에서 `@AGENTS.md`로 루트 지침 파일을 가져오거나 `"unrouted"`에 이유와 함께 등록하면 사라집니다. Codex는 import를 펼치지 않으므로 `AGENTS.override.md`는 import가 있어도 보고됩니다. `importedFiles`는 루트 지침 파일이 `@file`로 가져오는 루트 안의 각 파일과 크기를 보여 줍니다. 바이트 예산은 루트 지침 파일 자체만 세기 때문입니다. `unknownKeys`는 `budgets.defaultTopicMaxByte`처럼 router가 무시하는 설정 키를 알려 주고 비슷한 키를 제안합니다. `routerTopics`는 router 파일(기본값 `wiki/README.md`)에 백틱으로 감싼 이름이 없는 topic을 보고합니다.
 
-`list`와 `check`의 텍스트 출력은 제어 문자와 줄 구분자를 이스케이프해 항목마다 한 줄로 표시합니다. 로컬 이름 양끝에 공백이 있거나 따옴표, 역슬래시, 제어 문자가 있으면 `list`는 전체 이름을 따옴표로 감쌉니다. 조회할 때는 `list --json`의 정확한 이름을 사용하세요. 커널과 색인 모두에 정확한 로컬 이름을 백틱으로 감싸서 적으세요. HTML 주석이나 코드 펜스 안의 예시는 제외됩니다. `backtickedPaths`는 커널에서만 로컬 이름과 정확히 일치하는 항목을 제외하고, 없는 경로마다 각 파일의 첫 유효 위치를 `file:line`으로 표시합니다.
+`list`와 `check`는 제어 문자와 줄 구분자를 이스케이프하되 설명의 탭은 유지합니다. 로컬 이름 양끝에 공백이 있거나 따옴표, 역슬래시, 이스케이프 대상 문자가 있으면 두 명령 모두 전체 이름을 따옴표로 감쌉니다. 조회할 때는 `list --json`의 정확한 이름을 사용하세요. 커널과 색인 모두에 정확한 로컬 이름을 백틱으로 감싸서 적으세요. HTML 주석이나 코드 펜스 안의 예시는 제외됩니다. `backtickedPaths`는 커널에서만 로컬 이름과 정확히 일치하는 항목을 제외하고, 없는 경로마다 각 파일의 첫 유효 위치를 `file:line`으로 표시합니다.
 
 생성된 출력물이나 증거 덤프처럼 지침이 없는 큰 트리는 `"skipDirs": ["projects/*/artifacts"]`(기본값 `[]`)로 `check`의 탐색에서 제외할 수 있습니다. 각 항목은 저장소 기준 디렉터리의 정확한 경로이거나 대소문자를 구분하는 fnmatch glob이며, `"unrouted"` 키와 같은 방식으로 일치시킵니다(`*`는 `/`를 넘어 일치합니다). `check`는 일치하는 디렉터리에 들어가지 않으므로, topic 소스, 루트 지침 파일 또는 명시한 router 색인이 아닌 한 그 안의 페이지는 고아, indexed, 링크 검사를 받지 않습니다. 각 소유 루트의 wiki는 탐색하지만 마운트 트리는 바깥쪽 탐색에서 제외하고 독립적으로 검사합니다.
 

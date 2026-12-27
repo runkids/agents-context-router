@@ -114,7 +114,7 @@ DEFINITION_END = re.compile(r'(?:(?=[ \t\n])[ \t]*(?:\n[ \t]*)?' + TITLE + r')?[
 
 def load_cfg(path=None, root=None):
     if path is None and not os.path.exists(CFG_PATH):
-        sys.exit(f'missing {CFG_PATH}; copy this script to <repo>/scripts/ and create wiki/ai-context.json, or set AI_CONTEXT_ROOT and AI_CONTEXT_CONFIG for a shared installation')
+        sys.exit(f'missing {diagnostic(CFG_PATH, text=True)}; copy this script to <repo>/scripts/ and create wiki/ai-context.json, or set AI_CONTEXT_ROOT and AI_CONTEXT_CONFIG for a shared installation')
     return json.loads(read_text(CFG_PATH if path is None else path, root,
                                 f'config {path}: outside root {root}'))
 
@@ -241,9 +241,9 @@ def inventory_name(path, root):
     return os.path.normcase(owner_relative(path, root)).replace(os.sep, '/')
 
 
-def diagnostic(value, *, text=False):
+def diagnostic(value, *, text=False, keep_tabs=False):
     """Escape controls and, for text output, Unicode line and paragraph separators."""
-    return ''.join(f'\\x{ord(c):02x}' if unicodedata.category(c) == 'Cc' else
+    return ''.join(f'\\x{ord(c):02x}' if unicodedata.category(c) == 'Cc' and not (keep_tabs and c == '\t') else
                    f'\\u{ord(c):04x}' if text and unicodedata.category(c) in ('Zl', 'Zp') else c
                    for c in str(value)).encode('utf-8', 'backslashreplace').decode('utf-8')
 
@@ -1625,8 +1625,10 @@ def shadowing_files(cfg, owner, scope, kernel):
                 yield rel, f'import it there with @{target}, remove {rel},' if imports else 'remove the override'
 
 
-def listed_topics(text):
-    return {span for _, span in link_destinations(text.split('\n'), code=True)}
+def listed_topics(text, topics):
+    text, _, regions = markdown_text(text.split('\n'))
+    parts = [part for begin, end, _ in regions for part in INLINE_HTML.split(text[begin:end])]
+    return {name for name in topics if any(f'`{name}`' in part for part in parts)}
 
 
 def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
@@ -1658,7 +1660,7 @@ def config_warnings(cfg, owner, scope, root_file, kernel, namespace):
             text = read_text(os.path.join(owner, router), owner, scope=scope)
         except (OSError, ValueError):
             return warnings  # link_problems reports the router file.
-        listed = listed_topics(text)
+        listed = listed_topics(text, cfg['topics'])
         for name in cfg['topics']:
             if name not in listed:
                 warnings.append({'kind': 'router', 'topic': namespace + name, 'file': router,
@@ -1762,7 +1764,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
                                        scope=scope, root_text=root_text)) + bad
     root_text = root_text or ''
-    listed = listed_topics(root_text)
+    listed = listed_topics(root_text, cfg['topics'])
     reference_text, topics, sources = [root_text], [], []
     for name, t in cfg['topics'].items():
         qualified = namespace + name
@@ -1807,7 +1809,7 @@ def show_check(result, summary=True, strict=False):
         print(f"{diagnostic(namespace + root['path'], text=True):18} {root['bytes']:6} B  (cap {root['cap']})")
     for topic in result['topics']:
         if topic['bytes'] is not None:
-            print(f"{diagnostic(topic['name'], text=True):18} {topic['bytes']:6} B  (cap {topic['cap']})")
+            print(f"{catalog_name(topic['name'], result['mount']):18} {topic['bytes']:6} B  (cap {topic['cap']})")
     prefix = f'mount {diagnostic(result["mount"], text=True)}: ' if result['mount'] is not None else ''
     for problem in result['problems']:
         print(f"FAIL {prefix}{diagnostic(problem['message'], text=True)}")
@@ -1887,9 +1889,8 @@ def find_topics(query, cfg, entries):
     return 0
 
 
-def catalog_name(item):
-    name = item['name']
-    local = name[len(item['mount']) + 1:] if 'mount' in item else name
+def catalog_name(name, mount):
+    local = name[len(mount) + 1:] if mount is not None else name
     if local != local.strip() or any(c in local for c in ("'", '"', '\\')) or diagnostic(local, text=True) != local:
         return repr(name)
     return name
@@ -1992,7 +1993,9 @@ def main(argv):
             if not as_json:
                 if section == 'topics':
                     suffix = f" [{diagnostic(item['root'], text=True)}]" if 'root' in item else ''
-                    print(f"{catalog_name(item):18} {diagnostic(item['description'], text=True)}{suffix}")
+                    name = catalog_name(item['name'], item.get('mount'))
+                    description = diagnostic(item['description'], text=True, keep_tabs=True)
+                    print(f"{name:18} {description}{suffix}")
                 else:
                     label = 'NOTICE' if section == 'notices' else 'FAIL'
                     print(f"{label} mount {diagnostic(item['mount'], text=True)}: {diagnostic(item['message'], text=True)}",

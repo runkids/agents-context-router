@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts` の各要素は、そのマウント先の `mount`、`root`、`rootInstructions`、`topics`、`problems`、`warnings` を持ちます。`root` は外側のルートからの相対パスで、その中の `file` はマウント先ルートからの相対パスです。
 - `list` の topic は `name` と `description` を持ち、マウントされた topic には `mount` と `root` も付きます。`notices` はルートが存在しないマウントの `mount` と `message` です。
 - 各 problem は `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount`、`config`）と `message` を持ち、該当する場合は `topic`、`file`、`mount` も付きます。`line` は `link` の problem だけにあります。
-- 各 warning も同じ形で、`kind` は `age`、`path`、`repeat` のいずれかです。
+- warning も同じ形で、`kind` は `age`、`path`、`repeat`、`shadow`、`import`、`key`、`router`、`command` のいずれかです。`path` には `file` 内の最初の有効な行番号 `line` も含まれます。
 - ファイルや topic を読み込めない場合、`bytes` は `null` です。読み込めないマウントは `rootInstructions: null` になり、ルートを解決できなければ `root: null` にもなります。
 
 `list` は利用できるトピックを表示します。トピック名を指定すると、対応するセクションだけを元ファイルのパス付きで表示します。`check` はルーターと設定された上限を検証します。各ルートの `rootInstructions`（デフォルトは `AGENTS.md`）でも Markdown の相対リンクと画像を検査します。リンク先はそのファイルのあるディレクトリを基準に解決し、同じルート内のファイルである必要があります。ただし、外側のルートの `rootInstructions` がリポジトリ外のファイルに解決される場合、`check` はそのファイルを受け入れますが、リンクは検査しません。
@@ -219,7 +219,7 @@ OKF 形式の wiki では、設定ファイルのトップレベルに `"okfRese
 
 ほかに `true` で有効になる警告が 5 つあります。 `commandTopics` を `true` にすると、外側のルートでコマンドが優先される `check`、`list`、`--version` という topic 名に警告します。`shadowedInstructions` は、ルート指示ファイルの隣にあり、代わりに読まれる可能性がある `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md`、`AGENTS.override.md` を報告します。Claude のファイルから `@AGENTS.md` でルート指示ファイルをインポートするか、`"unrouted"` に理由付きで登録すると消えます。Codex はインポートを展開しないため、`AGENTS.override.md` はインポートがあっても報告されます。`importedFiles` は、ルート指示ファイルが `@file` でインポートするルート内の各ファイルとそのサイズを示します。バイト予算はルート指示ファイル自体しか数えないためです。`unknownKeys` は、`budgets.defaultTopicMaxByte` のようにルーターが無視する設定キーを示し、似た既知のキーを提案します。`routerTopics` は、ルーターファイル（既定は `wiki/README.md`）にバッククォート付きの名前がない topic を報告します。
 
-`list` と `check` のテキスト出力は制御文字と改行文字をエスケープし、各項目を 1 行に収めます。 `list` はローカル名の前後に空白がある場合や引用符、バックスラッシュ、制御文字を含む場合、名前全体を引用符で囲みます。読み込みには `list --json` の正確な名前を使います。 カーネルと索引の両方に、正確なローカル名をバッククォートで囲んで記載します。HTML コメントやコードフェンス内の例は対象外です。 `backtickedPaths` はカーネル内だけでローカル名との完全一致を除外し、存在しないパスごとに各ファイルで最初の有効な `file:line` を示します。
+`list` と `check` は制御文字と改行文字をエスケープしますが、説明のタブは保持します。ローカル名の前後に空白がある場合や引用符、バックスラッシュ、エスケープ対象の文字を含む場合、どちらも名前全体を引用符で囲みます。読み込みには `list --json` の正確な名前を使います。 カーネルと索引の両方に、正確なローカル名をバッククォートで囲んで記載します。HTML コメントやコードフェンス内の例は対象外です。 `backtickedPaths` はカーネル内だけでローカル名との完全一致を除外し、存在しないパスごとに各ファイルで最初の有効な `file:line` を示します。
 
 生成物や証跡のダンプなど、指示を含まない大きなツリーは `"skipDirs": ["projects/*/artifacts"]`（デフォルト `[]`）で `check` の走査対象から外せます。各要素はリポジトリ相対のディレクトリの完全一致パス、または大文字と小文字を区別する fnmatch の glob で、`"unrouted"` のキーと同じように照合されます（`*` は `/` をまたぎます）。一致したディレクトリには `check` が入らないため、トピックのソース、ルートの指示ファイル、明示したルーター索引でない限り、その中のページは孤立、indexed、リンクの検査対象になりません。各所有ルートの wiki は走査されますが、マウントのツリーは外側の走査から除外され、独自に検査されます。
 

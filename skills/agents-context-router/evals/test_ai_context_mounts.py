@@ -115,6 +115,7 @@ class MountRoutingTests(MountFixture):
         self.save_configs()
         self.assertEqual(self.cli('list').stdout.splitlines()[1],
                          "'kb/ guide'        Module guide [modules/kb-core]")
+        self.assertIn("'kb/ guide'        ", self.cli('check').stdout)
 
     def test_one_line_mounted_catalog(self):
         self.module_root = self.module_root.rename(self.root / 'modules/kb\u2028core')

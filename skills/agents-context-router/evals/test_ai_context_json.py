@@ -14,20 +14,38 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 
 
 class JsonTests(unittest.TestCase):
-    def test_only_active_exact_spans_list_topics(self):
+    def test_only_active_exact_listings_count(self):
         self.cfg['warnings'] = {'routerTopics': True}
         self.save()
+        visible = ['| `guide` |', '| stray ` |\n| `guide` |', 'old <!--\n\n`guide` -->']
         for row in ['<!-- `guide` -->', 'old <!-- `guide` --> row', '<!--\n`guide`\n-->',
-                    '```\n`guide`\n```', '| guide |', '| `guide ` |', '| `guide` |']:
+                    '```\n`guide`\n```', '| guide |', '| `guide ` |', '`gui<!-- -->de`'] + visible:
             with self.subTest(row=row):
                 for path in ('AGENTS.md', 'wiki/README.md'):
                     self.write(path, row + '\n')
                 result = run_router(self.script, 'check', '--strict')
-                listed = row == '| `guide` |'
+                listed = row in visible
                 self.assertEqual(result.returncode, 0 if listed else 1)
                 self.assertEqual(result.stdout.splitlines()[2:-1], [] if listed else [
                     'FAIL guide: not listed in AGENTS.md (agents will not know it exists). Add `guide` in backticks.',
                     'WARN guide: not listed in wiki/README.md. Add `guide` in backticks.'])
+
+    def test_literal_listing_for_unusual_keys(self):
+        self.cfg['warnings'] = {'routerTopics': True}
+        self.cfg['topics'] = {name: self.cfg['topics']['guide'] for name in ('', 'a`b', '`edge')}
+        self.save()
+        for path in ('AGENTS.md', 'wiki/README.md'):
+            self.write(path, '| `` | `a`b` | ``edge` |\n')
+        result = run_router(self.script, 'check', '--strict')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_missing_config_stays_on_one_line(self):
+        for command in ('list', 'check'):
+            result = run_router(self.script, command, overrides={
+                'AI_CONTEXT_CONFIG': str(self.root / 'missing\nconfig')})
+            self.assertEqual((result.returncode, result.stdout), (1, ''))
+            self.assertEqual(len(result.stderr.splitlines()), 1)
+            self.assertIn(r'missing\x0aconfig', result.stderr)
 
     def test_list_distinguishes_exact_names_before_padding(self):
         names = ['guide', 'guide ', "'guide '", ' guide', 'a\nb', r'a\nb', 'a"b']
@@ -38,7 +56,10 @@ class JsonTests(unittest.TestCase):
             for name in names}
         self.save()
         rows = run_router(self.script, 'list').stdout.splitlines()
-        self.assertEqual(rows, [f'{label:18} Work' for label in ['guide'] + list(map(repr, names[1:]))])
+        labels = ['guide'] + list(map(repr, names[1:]))
+        self.assertEqual(rows, [f'{label:18} Work' for label in labels])
+        budgets = run_router(self.script, 'check').stdout.splitlines()[1:1 + len(names)]
+        self.assertEqual([row[:18] for row in budgets], [f'{label:18}' for label in labels])
         self.assertEqual([t['name'] for t in self.run_json('list')['topics']], names)
         self.assertIn('Deploy', run_router(self.script, 'guide').stdout)
         self.assertIn('Rollback', run_router(self.script, 'guide ').stdout)

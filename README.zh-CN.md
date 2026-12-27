@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts` 的每一项包含该挂载根的 `mount`、`root`、`rootInstructions`、`topics`、`problems` 和 `warnings`。`root` 相对于外层根目录，其中的 `file` 相对于挂载根目录。
 - `list` 的 topic 有 `name` 和 `description`，挂载的 topic 还有 `mount` 和 `root`。`notices` 列出根目录不存在的挂载的 `mount` 和 `message`。
 - 每个 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，适用时还有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
-- 每个 warning 结构相同，`kind` 为 `age`、`path` 或 `repeat`。
+- 每个 warning 结构相同，`kind` 为 `age`、`path`、`repeat`、`shadow`、`import`、`key`、`router`、`command` 之一。`path` 还包含该路径在 `file` 中首次有效出现的行号 `line`。
 - 文件或 topic 无法读取时，`bytes` 为 `null`。无法加载的挂载 `rootInstructions` 为 `null`，根目录无法解析时 `root` 也为 `null`。
 
 `list` 显示可用 topic。指定 topic 名称后，脚本只会输出映射的内容，并标注来源路径。`check` 会验证路由配置和所设上限，也会检查每个根目录的 `rootInstructions`（默认为 `AGENTS.md`）中的 Markdown 相对链接和图片。目标路径以该文件所在的目录为基准，必须指向同一根目录内的文件。例外：如果外层根目录的 `rootInstructions` 解析到仓库之外，`check` 会接受该文件，但不检查其中的链接。
@@ -219,7 +219,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 另有五个警告，设为 `true` 即可开启。 将 `commandTopics` 设为 `true` 可对外层根目录中与命令重名的 `check`、`list`、`--version` 主题发出警告。`shadowedInstructions` 会报告根指令文件旁边、可能被 agent 取代读取的 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 或 `AGENTS.override.md`；在 Claude 的文件中用 `@AGENTS.md` 导入根指令文件，或在 `"unrouted"` 中添加附理由的条目，即可消除。Codex 不会展开导入，因此 `AGENTS.override.md` 即使有导入仍会报告。`importedFiles` 会列出根指令文件以 `@file` 导入的每个根目录内文件及其大小，因为字节预算只计算根指令文件本身。`unknownKeys` 会指出 router 忽略的配置键（如 `budgets.defaultTopicMaxByte`），并建议相近的已知键。`routerTopics` 会报告 router 文件（默认为 `wiki/README.md`）中没有以反引号列出名称的 topic。
 
-`list` 和 `check` 的文本输出会转义控制字符和换行符，每项只占一行。 本地名称首尾有空白或包含引号、反斜杠或控制字符时，`list` 会给完整名称加引号。加载时请使用 `list --json` 中的原名。 在内核和索引中都用反引号标出准确的本地名称。HTML 注释和围栏代码块中的示例不算。 `backtickedPaths` 仅在内核中跳过与本地主题名完全匹配的内容，并按文件报告每个缺失路径首次有效出现的 `file:line`。
+`list` 和 `check` 会转义控制字符和换行符，但保留描述中的制表符。本地名称首尾有空白或包含引号、反斜杠或需转义的字符时，两者都会给完整名称加引号。加载时请使用 `list --json` 中的原名。 在内核和索引中都用反引号标出准确的本地名称。HTML 注释和围栏代码块中的示例不算。 `backtickedPaths` 仅在内核中跳过与本地主题名完全匹配的内容，并按文件报告每个缺失路径首次有效出现的 `file:line`。
 
 对于不含指令的大型目录树，例如生成的输出或证据转储，可用 `"skipDirs": ["projects/*/artifacts"]`（默认 `[]`）让 `check` 不再遍历它们。每项是相对仓库的目录精确路径或区分大小写的 fnmatch glob，匹配方式与 `"unrouted"` 的键相同（`*` 可跨越 `/`）。`check` 不会进入匹配的目录，因此除非页面列为 topic 的来源或用作根指令文件或 router 索引，这些页面不会参与孤立页面、indexed 和链接检查。每个根目录的 wiki 都会被遍历，但挂载目录树从外层扫描中排除，并接受独立检查。
 
