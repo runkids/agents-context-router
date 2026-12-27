@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import unittest
 
 
 def write_fixture(root, name, text):
@@ -9,6 +10,14 @@ def write_fixture(root, name, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding='utf-8')
     return path
+
+
+def symlink(path, target, directory=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.symlink_to(target, target_is_directory=directory)
+    except (OSError, NotImplementedError) as error:
+        raise unittest.SkipTest('symlink capability unavailable: ' + str(error))
 
 
 def run_router(script, *args, overrides=None, cwd=None):

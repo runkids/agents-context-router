@@ -20,7 +20,7 @@ SKILL = Path(__file__).resolve().parents[1]
 SCRIPT = SKILL / 'scripts/ai-context.py'
 PAGE = 'projects/api/deploy-runbook.md'
 sys.dont_write_bytecode = True  # keep __pycache__ out of the shipped scripts/ folder
-from fixture_helpers import run_router, write_fixture
+from fixture_helpers import run_router, symlink, write_fixture
 
 
 spec =importlib.util.spec_from_file_location('ai_context', SCRIPT)
@@ -87,6 +87,7 @@ class CheckTests(unittest.TestCase):
                            ('_docs/run.md_', 0), ('__docs/run.md__', 0), ('old_docs/run.md_', 1),
                            ('**docs/run.md**', 0), ('|docs/run.md|', 0), ('See ./docs/run.md.', 0),
                            ('[old](../old-docs/run.md)', 1), ('[current](../docs/run.md)', 0),
+                           ('docs/run.md。', 0), ('「docs/run.md」', 0), ('“docs/run.md”', 0),
                            ('docs/run.md', 0), ('See `docs/run.md`', 0)]:
             with self.subTest(text=text):
                 self.write('wiki/guide.md', text)
@@ -147,6 +148,7 @@ class CheckTests(unittest.TestCase):
                 ('wiki/README.md', '[Week](<history/Week One.md>)', 0),
                 ('wiki/README.md', '[Week][ref]\n\n[ref]: history/Week%20One.md', 0),
                 ('wiki/README.md', 'history/Week One.md', 0),
+                ('wiki/README.md', 'old-history/Week One.md', 1),
                 ('wiki/README.md', '[Week](<../other/history/Week One.md>)', 1),
                 ('wiki/README.md', '[Week](<../other/history/Week One.md>)\nhistory/Week One.md', 0),
                 ('docs/index.md', '[Week](../wiki/history/Week%20One.md)', 0),
@@ -1140,10 +1142,7 @@ class LinkCheckTests(unittest.TestCase):
 
     def directory_alias(self, alias, target):
         (self.root / target).mkdir(parents=True)
-        try:
-            (self.root / alias).symlink_to(self.root / target, target_is_directory=True)
-        except (OSError, NotImplementedError) as error:
-            self.skipTest('symlink capability unavailable: ' + str(error))
+        symlink(self.root / alias, self.root / target, directory=True)
         if (self.root / alias / '..').resolve() != (self.root / target).parent:
             self.skipTest('platform resolves .. before following directory symlinks')
 

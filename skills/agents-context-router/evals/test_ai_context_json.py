@@ -224,8 +224,12 @@ class JsonTests(unittest.TestCase):
     def test_outer_root_on_another_drive(self):
         with patch.dict(os.environ, {'AI_CONTEXT_ROOT': str(self.root)}):
             router = runpy.run_path(str(self.script))
-        external = str(Path(router['ROOT']).parent / 'shared.md')
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        external = str(write_fixture(Path(outside.name).resolve(), 'AGENTS.md', '`guide`\n'))
+        (self.root / 'AGENTS.md').unlink()
         self.cfg['rootInstructions'] = external
+        self.save()
         relpath = os.path.relpath
 
         def cross_drive(path, start=os.curdir):
@@ -233,8 +237,11 @@ class JsonTests(unittest.TestCase):
                 raise ValueError('path is on another drive')
             return relpath(path, start)
 
-        with patch('os.path.relpath', cross_drive):
-            self.assertEqual(router['link_problems'](self.cfg, root_text='`guide`'), [])
+        with tempfile.TemporaryFile('w+') as output, patch('os.path.relpath', cross_drive), \
+                patch('sys.stdout', output), patch('sys.stderr', output):
+            self.assertEqual(router['main'](['ai-context', 'check', '--json']), 0)
+            output.seek(0)
+            self.assertEqual(json.load(output)['rootInstructions']['path'], external)
 
     @unittest.skipUnless(os.name == 'posix', 'requires POSIX parent traversal')
     def test_missing_root_parent_preserves_router_read_error(self):

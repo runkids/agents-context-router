@@ -18,7 +18,7 @@ from unittest.mock import patch
 SKILL = Path(__file__).resolve().parents[1]
 SCRIPT = SKILL / 'scripts/ai-context.py'
 sys.dont_write_bytecode = True
-from fixture_helpers import run_router, write_fixture
+from fixture_helpers import run_router, symlink, write_fixture
 
 
 spec = importlib.util.spec_from_file_location('mounted_ai_context', SCRIPT)
@@ -94,12 +94,7 @@ class MountFixture(unittest.TestCase):
             self.write('modules/other/' + path, text)
         self.save_configs()
 
-    def symlink(self, path, target, directory=False):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            path.symlink_to(target, target_is_directory=directory)
-        except (OSError, NotImplementedError) as error:
-            self.skipTest('symlink capability unavailable: ' + str(error))
+    symlink = staticmethod(symlink)
 
     def assert_failure(self, result, *details):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)

@@ -664,7 +664,7 @@ def section(src, root=None, scope=None, strip_default=False):
 def link_page_path(path):
     """Shorten each parent step only where it preserves the configured directory."""
     if os.name == 'posix' and '..' in path.split('/'):
-        base = '/' if path.startswith('/') else os.getcwd()
+        base = '/'
         for part in path.split('/'):
             if part == '..':
                 base = parent_path(base)
@@ -803,7 +803,10 @@ def skip_patterns(cfg):
 def plain_path(path):
     """A configured path without backslashes, "./" or a trailing slash."""
     path = link_page_path(os.path.join(ROOT, path.replace('\\', '/')))
-    return owner_relative(path, ROOT).replace(os.sep, '/')
+    # External paths cannot match the walk and may be on a different drive.
+    if case_alias_candidate(path, ROOT):
+        path = owner_relative(path, ROOT)
+    return path.replace(os.sep, '/')
 
 
 def wiki_path(rel, wiki, traversing=False, root=None):
@@ -866,7 +869,7 @@ def history_indexed(path, rel, files, wiki, router_text, links, cfg, root=None):
         relative = owner_relative(lexical, root)
         references += [os.path.relpath(relative, owner_relative(lexical_wiki, root)).replace(os.sep, '/'),
                        relative.replace(os.sep, '/')]
-    return any(reference in router_text for reference in references)
+    return any(named_path(router_text, reference) for reference in references)
 
 
 class Problem(str):
@@ -886,13 +889,18 @@ def reference_prose(text, destinations):
         destinations.add(re.sub(r'^(?:\.{1,2}/)+', '', path))
     if not ranges:
         return text
-    text = '\n'.join(markdown_line(i, line) for i, line in enumerate(lines))
+    text = '\n'.join(lines)
     pieces, last = [], 0
     for start, end in sorted(ranges):
         pieces.append(text[last:start])
         last = end
     pieces.append(text[last:])
     return '\n'.join(pieces)
+
+
+def path_boundary(char, punctuation, categories):
+    return (char.isspace() or char in punctuation or
+            (not char.isascii() and unicodedata.category(char) in categories))
 
 
 def named_path(text, path):
@@ -908,8 +916,8 @@ def named_path(text, path):
             end = right + len(marker)
             end += text.startswith('.', end)
             after = text[end:end + 1]
-            if ((before.isspace() or before in "'\"`[({<|*") and
-                    (after.isspace() or after in "'\"`])}>|*,:;!?#")):
+            if (path_boundary(before, "'\"`[({<|*", ('Ps', 'Pi', 'Po')) and
+                    path_boundary(after, "'\"`])}>|*,:;!?#", ('Pe', 'Pf', 'Po'))):
                 return True
         start = text.find(path, start + 1)
     return False
@@ -1291,7 +1299,10 @@ def markdown_text(lines, found=None, ranges=None):
     Append each # heading outside lists and quotes to found, as (line index, level, title).
     The other results are then incomplete, because plain lines are skipped.
     """
-    lines = [markdown_line(i, line) for i, line in enumerate(lines)]
+    normalized = [markdown_line(i, line) for i, line in enumerate(lines)]
+    if ranges is not None:
+        lines[:] = normalized  # Give the caller the same text the destination offsets address.
+    lines = normalized
     blank = lambda value: re.sub(r'[^\n]', ' ', value)
     result, definitions, eligible = [], [], []
     consumed, owner = 0, (0, 0)
@@ -1890,13 +1901,14 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
             bad.append({'kind': 'unlisted', 'topic': qualified, 'message': f'{name}: not listed in {root_file} (agents will not know it exists)'})
         sources.extend(t['sources'])
         try:
-            sections = []
+            sections = [] if cfg.get('indexed') else None
             rendered = render(cfg, name, root=root, scope=scope, sections=sections)
             size = len(rendered.encode())
         except (ValueError, OSError) as e:
             bad.append({'kind': 'source', 'topic': qualified, 'message': f'{name}: {e}'})
             continue
-        reference_text.extend(sections)
+        if sections:
+            reference_text.extend(sections)
         item['bytes'] = size
         if size > cap:
             bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
