@@ -141,9 +141,13 @@ def inside_root(path, root, allow_root=False):
         return False
 
 
+def folded_path(path):
+    return unicodedata.normalize('NFD', path).casefold()
+
+
 def case_alias_candidate(path, root):
     """Cheap rejection only; filesystem identity must still confirm an alias."""
-    path, root = (unicodedata.normalize('NFD', value).casefold() for value in (path, root))
+    path, root = folded_path(path), folded_path(root)
     try:
         return os.path.commonpath([path, root]) == root
     except ValueError:
@@ -173,15 +177,13 @@ class PhysicalPath:
             return False
         if self.identity is None:
             try:
-                info = os.stat(self.path)
-                self.identity = (info.st_dev, info.st_ino)
+                self.identity = file_identity(os.stat(self.path))
             except (OSError, ValueError):
                 return False
         current, depth = path, 0
         while True:
             try:
-                info = os.stat(current)
-                if (info.st_dev, info.st_ino) == self.identity:
+                if file_identity(os.stat(current)) == self.identity:
                     return allow_root or depth > 0
             except (OSError, ValueError):
                 pass
@@ -1610,7 +1612,7 @@ def imported_files(path, scope):
                         explicit = False
                         continue
                     info = os.stat(resolved)
-                except FileNotFoundError:
+                except (FileNotFoundError, NotADirectoryError):
                     continue
                 except (OSError, ValueError):
                     explicit = False
@@ -1671,6 +1673,32 @@ def instruction_files(settings, owner, scope, root_file, kernel, sources):
         yield os.path.join(directories[first], 'AGENTS.md'), posixpath.join(first, 'AGENTS.md'), directories
 
 
+def scoped_override_alias(path, rel, pattern, owner, scope):
+    """Confirm a literal spelling without exempting hard links in other directories."""
+    if any(char in pattern for char in '*?[') or folded_path(pattern) != folded_path(rel):
+        return False
+    candidate = os.path.join(owner, pattern)
+    return (inside_root(candidate, scope)
+            and same_file(os.path.dirname(path), os.path.dirname(candidate))
+            and same_file(path, candidate))
+
+
+def shadow_path(path, owner, scope, directories, exceptions):
+    """Return the first reporting spelling unless an exemption applies."""
+    if directories is None:
+        aliases = [os.path.relpath(path, owner).replace(os.sep, '/')]
+    else:
+        aliases = [posixpath.join(d, os.path.basename(path)) for d in directories]
+    if any(rel == pattern or fnmatch.fnmatchcase(rel, pattern)
+           for rel in aliases for pattern in exceptions):
+        return None
+    rel = min(aliases)
+    if directories is not None and any(scoped_override_alias(path, rel, pattern, owner, scope)
+                                       for pattern in exceptions):
+        return None
+    return rel
+
+
 def shadowing_files(cfg, owner, scope, kernel, directories):
     """Yield (file, reason) for instruction files that an agent may read instead of the named instructions."""
     folder, name = os.path.split(kernel)
@@ -1691,13 +1719,8 @@ def shadowing_files(cfg, owner, scope, kernel, directories):
                            for _, _, _, found, _ in imported_files(path, scope)):
             continue
         for path in paths:
-            if directories is None:
-                aliases = [os.path.relpath(path, owner).replace(os.sep, '/')]
-            else:
-                aliases = [posixpath.join(d, os.path.basename(path)) for d in directories]
-            if not any(rel == pattern or fnmatch.fnmatchcase(rel, pattern)
-                       for rel in aliases for pattern in exceptions):
-                rel = min(aliases)
+            rel = shadow_path(path, owner, scope, directories, exceptions)
+            if rel is not None:
                 target = os.path.relpath(kernel, os.path.dirname(path)).replace(os.sep, '/')
                 yield rel, f'import it there with @{target}, remove {rel},' if imports else 'remove the override'
 

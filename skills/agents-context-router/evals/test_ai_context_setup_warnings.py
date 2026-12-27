@@ -132,6 +132,18 @@ class SetupWarningTests(unittest.TestCase):
             self.skipTest('case-sensitive directory')
         self.check_scoped_aliases('PKG')
 
+    def test_single_case_alias(self):
+        self.write('pkg/AGENTS.md', 'Use A.')
+        self.write('pkg/AGENTS.override.md', 'Use B.')
+        self.cfg['topics']['guide']['sources'].append({'path': 'pkg/AGENTS.md'})
+        self.cfg['unrouted'] = {'PKG/*.md': 'Local.'}
+        items = self.warnings('scopedOverrides', strict=True, code=1)
+        self.assertEqual([w['file'] for w in items], ['pkg/AGENTS.override.md'])
+        self.cfg['unrouted'] = {'PKG/AGENTS.override.md': 'Local.'}
+        exempt = (self.root / 'PKG').exists()
+        items = self.warnings('scopedOverrides', strict=True, code=0 if exempt else 1)
+        self.assertEqual([w['file'] for w in items], [] if exempt else ['pkg/AGENTS.override.md'])
+
     def test_instruction_case_alias(self):
         self.write('pkg/agents.md', 'Use A.')
         self.write('pkg/AGENTS.override.md', 'Use B.')
@@ -251,6 +263,13 @@ class SetupWarningTests(unittest.TestCase):
 
         self.write('a.md', '@leaf.md')
         self.assertEqual([w['file'] for w in self.warnings('importedFiles')], ['AGENTS.md', 'AGENTS.md', 'a.md'])
+
+    def test_non_directory_parent(self):
+        self.write('docs', 'Regular file.')
+        self.write('AGENTS.md', '`guide`\n@./docs/page.md\n')
+        items = self.warnings('missingImports', strict=True, code=1)
+        self.assertEqual(items, [{'kind': 'missingImport', 'file': 'AGENTS.md', 'line': 2,
+                                  'message': 'AGENTS.md:2: missing import @./docs/page.md'}])
 
     def test_missing_import_after_initial_bom(self):
         self.write('AGENTS.md', '\ufeff@./rules.md\n`guide`\n')
