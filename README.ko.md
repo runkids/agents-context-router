@@ -58,8 +58,8 @@ Codex는 기본적으로 모델에 skill 이름만 보여 줍니다. `$`를 입�
 ### Claude Code와 Codex 플러그인 확인 및 업데이트
 
 - **Claude Code**에서는 `claude plugin list`로 확인하세요. `claude plugin marketplace update agents-context-router`와 `claude plugin update agents-context-router@agents-context-router`를 차례로 실행한 다음 Claude Code를 다시 시작하고 한 번 더 확인하세요.
-- **Codex**에서는 `codex plugin marketplace upgrade agents-context-router`로 카탈로그를 갱신하세요. 설치된 플러그인은 `codex plugin list --json`으로 확인하세요. `--available`을 붙이면 설치하지 않은 플러그인도 표시됩니다. 여전히 이전 버전의 skill이 설치되어 있다면 `/plugins`에서 **agents-context-router**를 다시 설치하고 확인하세요.
-- **프로젝트에 복사한 스크립트**는 skill을 업데이트해도 바뀌지 않습니다. 프로젝트에서 `python3 scripts/ai-context.py --version`을 실행하세요. 스크립트를 교체하기 전에 로컬 변경 사항을 확인하고 설정과 문서는 그대로 두세요.
+- **Codex**에서는 `codex plugin marketplace upgrade agents-context-router`로 카탈로그를 갱신하세요. 설치된 플러그인은 `codex plugin list --json`으로 확인하세요. `--available`을 붙이면 설치하지 않은 플러그인도 표시됩니다. 버전 번호로 릴리스를 확인할 수 있습니다. 아직 릴리스되지 않은 수정 사항을 확인하려면 버전 번호가 그대로여도 설치된 `SKILL.md`나 해당 번들 파일을 수정 사항이 포함된 리비전과 비교하세요. 이전 릴리스가 설치되어 있거나 수정 사항이 없다면 `/plugins`에서 **agents-context-router**를 다시 설치하고 같은 방법으로 확인하세요.
+- **프로젝트에 복사한 스크립트**는 skill을 업데이트해도 바뀌지 않습니다. 확인 방법은 [버전](#버전)을 참고하세요.
 
 ### Cursor
 

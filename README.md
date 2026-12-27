@@ -58,8 +58,8 @@ By default, Codex shows the model only the names of skills. Type `$`, select **a
 ### Check and update the Claude Code or Codex plugin
 
 - **Claude Code.** Check `claude plugin list`. Run `claude plugin marketplace update agents-context-router`, then `claude plugin update agents-context-router@agents-context-router`. Restart Claude Code and check again.
-- **Codex.** Run `codex plugin marketplace upgrade agents-context-router` to refresh the catalog. Check installed plugins with `codex plugin list --json`. Adding `--available` includes uninstalled plugins. If the installed skill is still out of date, reinstall **agents-context-router** in `/plugins` and check again.
-- **Project copy.** Updating the skill leaves the project's script untouched. Run `python3 scripts/ai-context.py --version` in the project. Review local changes before replacing the script and keep your config and docs.
+- **Codex.** Run `codex plugin marketplace upgrade agents-context-router` to refresh the catalog. Check installed plugins with `codex plugin list --json`. Adding `--available` includes uninstalled plugins. The version identifies the release. For an unreleased fix, compare the installed `SKILL.md` or affected bundled file with the revision containing the fix, even if the version is unchanged. If the release is outdated or the fix is missing, reinstall **agents-context-router** in `/plugins` and repeat the same check.
+- **Project copy.** Updating the skill leaves the project's script untouched. See [Versions](#versions) to check your copy.
 
 ### Cursor
 

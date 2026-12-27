@@ -58,8 +58,8 @@ Codex 默认只让模型看到 skill 的名称。请输入 `$` 并选择 **agent
 ### 检查和更新 Claude Code 或 Codex 插件
 
 - **Claude Code** 用 `claude plugin list` 查看已安装的插件。依次运行 `claude plugin marketplace update agents-context-router` 和 `claude plugin update agents-context-router@agents-context-router`，重启 Claude Code 后再检查一次。
-- **Codex** 用 `codex plugin marketplace upgrade agents-context-router` 刷新目录。运行 `codex plugin list --json` 查看已安装的插件。加上 `--available` 还会列出未安装的插件。如果 skill 仍是旧版，请在 `/plugins` 中重新安装 **agents-context-router**，再检查一次。
-- **项目中的脚本副本** 不会随 skill 一起更新。在项目中运行 `python3 scripts/ai-context.py --version` 查看版本。替换脚本前，请先检查本地改动，保留配置和文档。
+- **Codex** 用 `codex plugin marketplace upgrade agents-context-router` 刷新目录。运行 `codex plugin list --json` 查看已安装的插件。加上 `--available` 还会列出未安装的插件。版本号对应的是正式发布的版本。要确认尚未发布的修复，即使版本号没变，也请将已安装的 `SKILL.md` 或相关的随附文件与包含该修复的提交进行比较。如果版本过旧或缺少修复，请在 `/plugins` 中重新安装 **agents-context-router**，再用同样的方法检查。
+- **项目中的脚本副本** 不会随 skill 一起更新。检查方法见[版本](#版本)。
 
 ### Cursor
 
