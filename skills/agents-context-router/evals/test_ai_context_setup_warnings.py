@@ -74,12 +74,6 @@ class SetupWarningTests(unittest.TestCase):
         self.assertEqual(report['mounts'][0]['warnings'],
                          [{'kind': 'key', 'message': 'config: duplicate key duplicateKeys'}])
 
-    def test_final_duplicate_setting_must_be_boolean(self):
-        self.write('wiki/ai-context.json', '{"topics":{},"warnings":{"duplicateKeys":true,"duplicateKeys":1}}')
-        result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
-        self.assertEqual((result.returncode, result.stdout),
-                         (1, 'FAIL warnings.duplicateKeys: expected a boolean\n'))
-
     def test_values_must_be_booleans(self):
         for name in ['shadowedInstructions', 'importedFiles', 'unknownKeys', 'routerTopics']:
             with self.subTest(name=name):
@@ -88,6 +82,11 @@ class SetupWarningTests(unittest.TestCase):
                 result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
                 self.assertEqual((result.returncode, result.stdout),
                                  (1, f'FAIL warnings.{name}: expected a boolean\n'))
+
+        self.write('wiki/ai-context.json', '{"topics":{},"warnings":{"duplicateKeys":true,"duplicateKeys":1}}')
+        result = run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        self.assertEqual((result.returncode, result.stdout),
+                         (1, 'FAIL warnings.duplicateKeys: expected a boolean\n'))
 
     def test_shadowing_files(self):
         for name in ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.override.md']:

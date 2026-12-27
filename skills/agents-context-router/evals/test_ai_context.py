@@ -1390,10 +1390,10 @@ class RouterTests(unittest.TestCase):
         self.local_script.parent.mkdir()
         shutil.copyfile(SCRIPT, self.local_script)
         other = self.other_repo()
-        log = self.cwd / 'loads'
+        external = self.save_config(self.cwd / 'router.json')
         for root in ('', 'other'):
-            for config in ('', 'repo/wiki/ai-context.json'):
-                env = {'AI_CONTEXT_ROOT': root, 'AI_CONTEXT_CONFIG': config, 'AI_CONTEXT_LOG': str(log)}
+            for config in ('', external.name):
+                env = {'AI_CONTEXT_ROOT': root, 'AI_CONTEXT_CONFIG': config}
                 result = self.run_cli('--diagnose', env, self.local_script)
                 self.assertEqual((result.returncode, result.stderr), (0, ''))
                 data = json.loads(result.stdout)
@@ -1403,7 +1403,6 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(data['config'], str(self.cwd / config if config else selected / 'wiki/ai-context.json'))
                 self.assertEqual(data['configSource'], 'AI_CONTEXT_CONFIG' if config else 'default')
                 self.assertEqual(data['mounts'], [])
-        self.assertFalse(log.exists())
 
     def test_shared_root_and_external_config(self):
         self.assert_commands({'AI_CONTEXT_ROOT': str(self.root)})

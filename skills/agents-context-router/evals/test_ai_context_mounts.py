@@ -170,23 +170,16 @@ class MountRoutingTests(MountFixture):
             self.assertEqual((result.returncode, result.stdout), (1, ''))
             self.assertIn(f'unknown topic {name!r}; rerun this script with list', result.stderr)
 
-    def test_diagnose_rejects_extra_arguments_unless_a_topic(self):
+    def test_diagnose_rejects_extra_arguments(self):
         result = self.cli('--diagnose', '--json')
         self.assertEqual((result.returncode, result.stdout), (1, ''))
         self.assertIn('--diagnose takes no arguments and already outputs JSON', result.stderr)
-        self.cfg['topics']['--diagnose'] = self.cfg['topics']['guide']
-        self.save_configs()
-        result = self.cli('--diagnose', 'kb/guide')
-        self.assertEqual((result.returncode, result.stderr), (0, ''))
-        self.assertIn('Local.', result.stdout)
-        self.assertIn('Module.', result.stdout)
 
     def test_diagnose_inventory_skips_pages(self):
-        before = self.cli('list', '--json').stdout
+        del self.cfg['topics']['guide']['description']
+        del self.inner_cfg['topics']['guide']['description']
         self.cfg['mounts']['empty'] = {'root': 'empty'}
         self.write('empty/wiki/ai-context.json', '{"topics":{}}')
-        self.save_configs()
-        self.assertEqual(self.cli('list', '--json').stdout, before)
         self.cfg['mounts']['missing'] = {'root': 'missing'}
         self.save_configs()
         real_open = open

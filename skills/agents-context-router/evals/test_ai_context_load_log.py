@@ -58,7 +58,7 @@ class LoadLogTests(mounts.MountFixture):
         log = self.parent / 'loads.jsonl'
         self.cfg['topics']['late'] = {'description': 'late', 'sources': [{'path': 'wiki/missing.md'}]}
         self.save_configs()
-        for args in [('guide', 'missing'), ('guide', 'late'), ('list',), ('check',), ('--version',)]:
+        for args in [('guide', 'missing'), ('guide', 'late'), ('list',), ('check',), ('--version',), ('--diagnose',)]:
             self.run_logged(log, *args)
             self.assertFalse(log.exists(), args)
 

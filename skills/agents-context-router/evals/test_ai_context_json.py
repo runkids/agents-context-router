@@ -330,7 +330,8 @@ class JsonTests(unittest.TestCase):
                     self.assertFalse(mount['ok'])
                     self.assertEqual(mount['problems'][0]['kind'], 'mount')
                 elif case == 'healthy':
-                    topic = self.run_json('list')['topics'][1]
+                    catalog = self.run_json('list')
+                    topic = catalog['topics'][1]
                     self.assertEqual(topic, {'name': 'kb/guide', 'description': 'Inner',
                                              'mount': 'kb', 'root': 'modules/kb'})
                     mount = self.run_json('check')['mounts'][0]
@@ -339,6 +340,12 @@ class JsonTests(unittest.TestCase):
                     self.assertEqual(mounted_topic['name'], 'kb/guide')
                     self.assertEqual(mounted_topic['bytes'], 30)
                     self.assertEqual(mounted_topic['cap'], 16384)
+                    self.cfg['mounts']['empty'] = {'root': 'modules/empty'}
+                    self.write('modules/empty/wiki/ai-context.json', '{"topics":{}}')
+                    self.save()
+                    self.assertEqual(self.run_json('list'), catalog)
+                    del self.cfg['mounts']['empty']
+                    self.save()
                 elif case == 'orphan':
                     self.write('modules/kb/wiki/orphan.md', '# Orphan\n')
                     data = self.run_json('check')

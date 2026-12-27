@@ -99,21 +99,6 @@ class WarningTests(unittest.TestCase):
         self.write('AGENTS.md', '`guide`\n`missing/outer.md`\n')
         self.assertEqual(self.last_line('--strict'), ('2 root(s) failed, 2 warning(s)', 1))
 
-    def test_mount_verdict_is_independent_of_parent(self):
-        self.add_mount()
-        self.save()
-        for broken in (False, True):
-            if broken:
-                self.write('AGENTS.md', '`guide` [broken](missing.md)\n')
-            for flags in ((), ('--strict',)):
-                with self.subTest(broken=broken, flags=flags):
-                    result = self.run_check('--json', *flags)
-                    data = json.loads(result.stdout)
-                    self.assertEqual(result.returncode, self.run_check(*flags).returncode)
-                    self.assertIs(data['strict'], bool(flags))
-                    self.assertIs(data['mounts'][0]['ok'], not flags)
-                    self.assertIs(data['ok'], not (broken or flags))
-
     def test_age(self):
         self.cfg['topics']['guide']['sources'] += [{'path': 'wiki/guide.md', 'heading': 'Guide'},
                                                    {'path': 'wiki/missing.md'}]
@@ -234,10 +219,26 @@ class WarningTests(unittest.TestCase):
     def test_mounts(self):
         self.add_mount()
         self.save(backtickedPaths=True)
-        data = self.data()
-        self.assertEqual(len(data['warnings']), 0)
-        self.assertEqual(len(data['mounts'][0]['warnings']), 1)
-        self.assertIn('WARN mount kb:', self.run_check().stdout)
+        for broken in (False, True):
+            if broken:
+                self.write('AGENTS.md', '`guide` [broken](missing.md)\n')
+            for flags in ((), ('--strict',)):
+                with self.subTest(broken=broken, flags=flags):
+                    result = self.run_check('--json', *flags)
+                    data = json.loads(result.stdout)
+                    expected = 1 if broken or flags else 0
+                    self.assertEqual(result.returncode, expected)
+                    text = self.run_check(*flags)
+                    self.assertEqual(text.returncode, expected)
+                    self.assertEqual(result.stderr, '')
+                    self.assertEqual(len(data['warnings']), 0)
+                    self.assertEqual(len(data['mounts'][0]['warnings']), 1)
+                    self.assertIn('WARN mount kb:', text.stdout)
+                    self.assertIs(data['strict'], bool(flags))
+                    self.assertIs(data['mounts'][0]['ok'], not flags)
+                    self.assertIs(data['ok'], not (broken or flags))
+
+        self.write('AGENTS.md', '`guide`\n- ' + RULE + '\n')
         self.mounted['warnings'] = {'backtickedPaths': 'bad'}
         self.write('modules/kb/wiki/ai-context.json', json.dumps(self.mounted))
         mount = self.data()['mounts'][0]
