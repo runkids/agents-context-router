@@ -1624,6 +1624,8 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
         except (ValueError, OSError) as error:
             bad.append(Problem(f'{rel}: {error}', rel))
             continue
+        if '[' not in text:
+            continue
         for line, raw in page_destinations(text.split('\n'), sources.get(path, ())):
             dest = markdown_unescape(raw)
             if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', dest) or dest.startswith(('/', '\\', '#', '?')):

@@ -534,6 +534,18 @@ class LinkCheckTests(unittest.TestCase):
             '[Go](Go Now.md)', '[Go](lost.md\x7f)', '[Go](lost.md\f)', '[Go](<lost.md>\f)'])),
             [(4, 'lost.md')])
 
+    def test_only_pages_with_brackets_reach_link_parser(self):
+        self.write('wiki/plain.md', 'Plain text\n')
+        with patch.object(router, 'link_destinations', wraps=router.link_destinations) as parse:
+            self.assertEqual(router.link_problems(self.cfg, root=str(self.root), root_text='Plain\n'), [])
+        parse.assert_not_called()
+        self.write('wiki/linked.md', '[Go](lost.md)\n')
+        with patch.object(router, 'link_destinations', wraps=router.link_destinations) as parse:
+            errors = router.link_problems(self.cfg, root=str(self.root), root_text='Plain instructions\n')
+        parse.assert_called_once_with(['[Go](lost.md)', ''])
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn('wiki/linked.md:1:', errors[0])
+
     def test_cli_missing_link_outside_selected_heading(self):
         self.write('wiki/guide.md', '# Selected\nHello\n# Other\n[Retry](../notes/renamed.md)\n')
         result = self.cli('check')
