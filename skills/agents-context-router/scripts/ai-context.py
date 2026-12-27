@@ -1726,7 +1726,7 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
             info = os.stat(os.path.join(owner, path))
         except (ValueError, OSError):
             continue  # render already reports the source as FAIL source
-        identity = file_identity(info)
+        identity = (info.st_dev, info.st_ino)
         if limit is not None and identity not in aged:
             aged.add(identity)
             age = time.time() - info.st_mtime
