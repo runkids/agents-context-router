@@ -54,16 +54,14 @@ After a change, render the affected topics and review their claims against those
 
 ## Adding or changing a topic
 
-1. Put the content in `wiki/<page>.md`. A topic should be a recognizable kind of work, not a single ticket or file.
+1. Write `wiki/<page>.md` for a recognizable kind of work, not one ticket or file. For joined Markdown, close code fences explicitly and use BOM-free UTF-8.
 2. Map it in the active config. Reference exact headings for large pages.
 3. Add a row to this root's local topic tables in `AGENTS.md` and `wiki/README.md`; mounted topics belong to their owner's tables.
 4. Run `python3 scripts/ai-context.py check`, then render the topic and read it as an agent would.
 
-If you render the joined output as Markdown, close every code fence explicitly. A blank line and a source marker won’t close an open fence, so the next page can appear as code. Save pages as UTF-8 without a byte order mark (BOM). After a source marker, a BOM can prevent a renderer from recognizing the first heading.
-
 For a heading source, `"frontmatter": true` skips a closed leading envelope; default/false scans the whole page. First line must be `---` (optional BOM); closure is column-zero `---` or `...`. Trailing spaces/tabs are allowed. No YAML validation occurs. No closer means no envelope. Whole-file output keeps the envelope unless `stripFrontmatter` (source, or top-level default; source wins) is true: it drops a closed leading envelope from output and budgets and makes headings frontmatter-aware. Sections add no metadata. Detection reads delimiters only: a page starting `---`, `Intro`, `---` (a rule, then a setext heading) loses `Intro`. Under a top-level default, give such a page `"stripFrontmatter": false`.
 
-Top-level `"compactPathLinks": true` prints a plain link whose text is its target's root-relative path, like `[docs/run.md](../docs/run.md)`, as `` `docs/run.md` `` in output and budgets. The router keeps the original link if separators between code spans or a longer mounted path would make the replacement use more UTF-8 bytes. Mounted output uses paths relative to the outer root. Mounted budgets use paths relative to the mounted root. `check` still validates the link.
+Top-level `"compactPathLinks": true` compacts plain links labeled with the target's root-relative path (`[docs/run.md](../docs/run.md)` → `` `docs/run.md` ``) in output and budgets unless UTF-8 size grows. `check` validates links. Mounts print outer-root paths but budget native paths.
 
 Top-level `"okfReservedPages": true` exempts OKF `**/index.md` and `**/log.md` at any depth from orphan checks, not link checks.
 
