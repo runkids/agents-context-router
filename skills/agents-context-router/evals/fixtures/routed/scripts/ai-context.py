@@ -4,7 +4,7 @@
 usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
        ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
-usage: ai-context.py --find [--json] [--best-effort] [--nfc] <text>
+usage: ai-context.py --find [--json] [--best-effort] [--nfc] [--bytes] <text>
 Search routed lines for a case-sensitive literal and print the first location
 per topic. The final argument is the literal query. A complete miss succeeds.
 --find --json returns matches [{topic, path, line, heading?}] instead of topics.
@@ -1821,6 +1821,10 @@ def check_results(cfg, entries, detail):
                    **collect_check(mounted, root=entry.root, namespace=entry.name + '/', detail=detail))
 
 
+def output_bytes(output):
+    return len(output.replace('\n', os.linesep).encode('utf-8'))
+
+
 def first_match(query, topic, root, scope, strip_default, nfc=False):
     """Keep one location, but validate every source even after a hit."""
     match = None
@@ -1877,6 +1881,10 @@ def find_topics(query, cfg, entries, options):
                     validate_topic_shape(owner, name)
                 match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False), nfc=nfc)
                 if match is not None:
+                    if '--bytes' in options:
+                        body = render(owner, name, root=None if entry is None else root,
+                                      display_root=None if entry is None else ROOT, scope=scope)
+                        match['bytes'] = output_bytes(body + '\n')
                     matches.append(dict(topic=label, **match))
             except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:
                 print(f'{diagnostic(label)}: {diagnostic(error)}', file=sys.stderr)
@@ -1891,6 +1899,8 @@ def find_topics(query, cfg, entries, options):
             fields = [match['topic'], f"{match['path']}:{match['line']}"]
             if 'heading' in match:
                 fields.append(match['heading'])
+            if 'bytes' in match:
+                fields.append(f"bytes={match['bytes']}")
             print('  '.join(map(diagnostic, fields)))
     return int(bool(problems))
 
@@ -1944,6 +1954,7 @@ options for --find (in any order before the final nonempty literal query):
   --json                     print matches and problems as JSON
   --best-effort              skip failed topics or mounts, report errors on stderr and exit 1 if any fail
   --nfc                      compare query and routed lines in Unicode NFC, matching case
+  --bytes                    show UTF-8 bytes for loading each matching topic alone
 
 options for loading topics:
   --dedupe                   print a source shared by several topics only once
@@ -1987,7 +1998,7 @@ def main(argv):
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
     if args[0] == '--find' and '--find' not in cfg['topics']:
         options = set(args[1:-1])
-        if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort', '--nfc'}:
+        if len(args) < 2 or not args[-1] or options - {'--json', '--best-effort', '--nfc', '--bytes'}:
             print('--find requires one nonempty query', file=sys.stderr)
             return 1
         return find_topics(args[-1], cfg, entries, options)
@@ -2074,7 +2085,7 @@ def main(argv):
             return 1
     output = '\n\n'.join(body for _, body in rendered if body or not dedupe) + '\n'
     if preview:
-        size = len(output.replace('\n', os.linesep).encode('utf-8'))
+        size = output_bytes(output)
         print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=True, bytes=size,
                               topics=topics, problems=[]), indent=2))
     else:

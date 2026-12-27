@@ -190,6 +190,7 @@ python3 scripts/ai-context.py check --json
 搜尋選項可依任意順序組合，最後一個引數必須是非空的查詢字串。`--find --json E_CAPTCHA` 傳回 `schemaVersion`、`version`、`ok`、`matches` 和 `problems`。每筆符合的結果分別提供 `topic`、`path`、從 1 開始的 `line` 和選用的 `heading`。完整搜尋查無結果時，`ok=true`、`matches=[]`。使用 `--best-effort` 時，若搜尋不完整，則 `ok=false`，失敗詳情列在 `problems` 中。單獨執行 `--find --json` 會搜尋字面字串 `--json`。
 
 - `--nfc` 可同時比對 `Café` 的組合形式和分解形式，仍區分大小寫，輸出保留原文。
+- `--bytes` 顯示單獨載入每個符合的 topic 時的 UTF-8 位元組數，例如 `bytes=84`。此值與對該 topic 單獨執行 `--preview --json` 的結果相同。
 
 `list --json` 和 `check --json` 輸出一個 JSON 物件，包含 `schemaVersion`（目前為 1）、`version`、`ok`、`topics` 和 `problems`；只要外層根目錄或任一掛載根有問題（使用 `--strict` 時有警告也算），`ok` 就是 false；`check` 將每個掛載根的問題放在其 `mounts` 項目中，而不是頂層 `problems`。使用方應拒絕不認得的 schema version：新增欄位時仍為 1，不相容的變更會提升版本號。設定無法載入或驗證時不輸出 JSON，訊息寫到 stderr，結束狀態為 1。
 

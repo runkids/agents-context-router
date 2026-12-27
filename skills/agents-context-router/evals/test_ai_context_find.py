@@ -1,5 +1,6 @@
 """Literal discovery stays inside the sections the router can load."""
 import json
+from unittest.mock import patch
 import test_ai_context_mounts as mounts
 from fixture_helpers import run_router
 
@@ -170,3 +171,23 @@ class FindTests(mounts.MountFixture):
             self.assertEqual(self.cli('--find', query).stdout, expected)
             self.assertEqual(self.cli('--find', '--nfc', query).stdout, local + mounted)
         self.assertEqual(self.cli('--find', '--nfc', 'café').stdout, '')
+
+    def test_bytes_match_individual_previews_without_logging(self):
+        self.write('wiki/guide.md', '# Guide\nCafé\n# Details\nMore.\n')
+        self.cfg['topics']['short'] = {'sources': [{'path': 'wiki/guide.md', 'heading': 'Guide'}]}
+        self.save_configs()
+        log = self.parent / 'loads.jsonl'
+        result = run_router(mounts.SCRIPT, '--find', '--bytes', '--json', 'Guide',
+                            overrides={'AI_CONTEXT_ROOT': str(self.root), 'AI_CONTEXT_LOG': str(log)})
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertFalse(log.exists())
+        hits = json.loads(result.stdout)['matches']
+        self.assertEqual([hit['topic'] for hit in hits], ['guide', 'short', 'kb/guide'])
+        for hit in hits:
+            preview = self.cli('--preview', '--json', hit['topic'])
+            self.assertEqual(hit['bytes'], json.loads(preview.stdout)['bytes'])
+        self.assertGreater(hits[0]['bytes'], hits[1]['bytes'])
+        with patch.object(mounts.router, 'render', wraps=mounts.router.render) as render:
+            self.assertEqual(self.call_main('--find', 'Guide')[0], 0)
+            self.assertEqual(self.call_main('--find', '--bytes', 'absent')[0], 0)
+            render.assert_not_called()
