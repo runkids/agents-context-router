@@ -40,7 +40,7 @@ class HeadingBlockTests(unittest.TestCase):
         for name, body in [('Deploy', deploy), ('Rollback', rollback)]:
             result = run_router(self.script, name.lower())
             self.assertEqual((result.returncode, result.stderr), (0, ''))
-            self.assertEqual(result.stdout, f'<!-- wiki/guide.md § {name} -->\n{body.strip()}\n')
+            self.assertEqual(result.stdout, f'<!-- wiki/guide.md § {name} -->\n{body}')
 
     def test_blocks_do_not_leak_into_the_next_section(self):
         for block in ['- ```sh\n  make deploy\n  ```\n',
