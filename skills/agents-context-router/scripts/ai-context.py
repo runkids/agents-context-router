@@ -153,6 +153,10 @@ def case_alias_candidate(path, root):
         return False
 
 
+def file_identity(info):
+    return info.st_dev, info.st_ino
+
+
 class PhysicalPath:
     """A physical root resolved once for a bounded operation, never globally cached."""
     def __init__(self, path):
@@ -176,15 +180,13 @@ class PhysicalPath:
             return False
         if self.identity is None:
             try:
-                info = os.stat(self.path)
-                self.identity = (info.st_dev, info.st_ino)
+                self.identity = file_identity(os.stat(self.path))
             except (OSError, ValueError):
                 return False
         current, depth = path, 0
         while True:
             try:
-                info = os.stat(current)
-                if (info.st_dev, info.st_ino) == self.identity:
+                if file_identity(os.stat(current)) == self.identity:
                     return allow_root or depth > 0
             except (OSError, ValueError):
                 pass
@@ -194,10 +196,14 @@ class PhysicalPath:
             current, depth = parent, depth + 1
 
 
-def read_text(path, root=None, outside='outside repo', scope=None):
+def open_text(path, root=None, outside='outside repo', scope=None):
     if root is not None and not inside_root(path, scope or root):
         raise ValueError(outside)
-    with open(path, encoding='utf-8') as document:
+    return open(path, encoding='utf-8')
+
+
+def read_text(path, root=None, outside='outside repo', scope=None):
+    with open_text(path, root, outside, scope) as document:
         return document.read()
 
 
@@ -568,7 +574,8 @@ def topic_description(topic, root):
     try:
         if 'description' in topic:
             return topic['description']
-        return page_description(source_lines(topic['sources'][0], root, PhysicalPath(root)))
+        lines, _ = source_lines(topic['sources'][0], root, PhysicalPath(root))
+        return page_description(lines)
     except (OSError, ValueError, TypeError, LookupError, AttributeError):
         return ''
 
@@ -608,19 +615,22 @@ def source_path(src, root, scope):
     return path
 
 
-def source_lines(src, root, scope):
+def source_lines(src, root, scope, with_identity=False):
     """Read a source within its owning root without transforming its contents."""
     path = source_path(src, root, scope)
-    return read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
+    with open_text(path, root, f'{src["path"]}: outside repo', scope) as document:
+        identity = file_identity(os.fstat(document.fileno())) if with_identity else None
+        return document.read().split('\n'), identity
 
 
-def section_lines(src, root=None, scope=None, strip_default=False):
-    """Return the zero-based start and selected lines."""
-    return select_section(src, root, scope, strip_default)[:2]
+def section_lines(src, root=None, scope=None, strip_default=False, with_identity=False):
+    """Return the zero-based start, selected lines and optional file identity."""
+    return select_section(src, root, scope, strip_default, with_identity)[:3]
 
 
-def select_section(src, root=None, scope=None, strip_default=False):
-    """Return the zero-based start, the selected lines and the page's headings, None for a whole page. A source's stripFrontmatter (else the config default) drops
+def select_section(src, root=None, scope=None, strip_default=False, with_identity=False):
+    """Return the zero-based start, selected lines, optional file identity and headings
+    (None for a whole page). A source's stripFrontmatter (else the config default) drops
     a closed leading frontmatter envelope from the output and from heading discovery."""
     root = ROOT if root is None else root
     scope = scope or PhysicalPath(root)
@@ -632,22 +642,22 @@ def select_section(src, root=None, scope=None, strip_default=False):
         where = f'{src["path"]}: ' if 'stripFrontmatter' in src else ''
         raise ValueError(f'{where}stripFrontmatter: expected a boolean')
     frontmatter = frontmatter or strip
-    lines = source_lines(src, root, scope)
+    lines, identity = source_lines(src, root, scope, with_identity)
     if 'heading' not in src:
         start = frontmatter_end(lines) if strip else 0
-        return start, lines[start:], None
+        return start, lines[start:], identity, None
     hs = list(headings(lines, frontmatter=frontmatter))
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
         raise ValueError(f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x')
     start, level = hits[0]
     end = next((i for i, lv, _ in hs if i > start and lv <= level), len(lines))
-    return start, lines[start:end], hs
+    return start, lines[start:end], identity, hs
 
 
 def section(src, root=None, scope=None, strip_default=False):
     """Return one source as stripped text."""
-    _, lines = section_lines(src, root, scope, strip_default)
+    _, lines, _ = section_lines(src, root, scope, strip_default)
     return '\n'.join(lines).strip()
 
 
@@ -696,9 +706,10 @@ def output_bytes(text):
     return len(text.replace('\n', os.linesep).encode('utf-8'))
 
 
-def file_identity(path):
-    info = os.stat(path)
-    return info.st_dev, info.st_ino
+def instructions_path(root_file, root):
+    if root is None:
+        return os.path.join(ROOT, root_file)
+    return configured_path(root_file, root, 'rootInstructions')
 
 
 def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None,
@@ -709,9 +720,9 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
     pending = []
     if ranges is not None:
         try:
-            kernel = file_identity(configured_path(cfg.get('rootInstructions', 'AGENTS.md'),
-                                                   owner, 'rootInstructions'))
-        except (OSError, ValueError):
+            path = instructions_path(cfg.get('rootInstructions', 'AGENTS.md'), root)
+            kernel = file_identity(os.stat(path))
+        except (OSError, TypeError, ValueError):
             pass  # An invalid kernel does not prevent loading other sources.
     out, current = [], {}
     for position, s in enumerate(cfg['topics'][name]['sources'], 1):
@@ -720,7 +731,8 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
             where = os.path.relpath(os.path.join(ROOT if root is None else root,
                                                where.replace('\\', '/')), display_root).replace(os.sep, '/')
         # Validate even omitted sources. Use the same read for text and original line numbers.
-        start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
+        start, lines, identity = section_lines(s, root, scope, cfg.get('stripFrontmatter', False),
+                                               with_identity=ranges is not None)
         body = '\n'.join(lines).strip()
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
@@ -742,7 +754,6 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
             if 'heading' in s:
                 source['heading'] = s['heading']
             if ranges is not None:
-                identity = file_identity(os.path.join(owner, s['path'].replace('\\', '/')))
                 if identity == kernel:
                     source['kernel'] = True
                 if not omitted and first is not None:
@@ -1703,18 +1714,18 @@ def warning_records(cfg, owner, scope, root_file, root_text, sources, kernel_pat
     if limit is None and not settings.get('backtickedPaths') and not settings.get('repeatedLines'):
         return warnings  # The rest reads every source again.
     try:
-        kernel_identity = file_identity(kernel_path)
+        kernel_identity = file_identity(os.stat(kernel_path))
     except OSError:
         kernel_identity = None
     pages, aged = [(kernel_identity, root_file, root_text.split('\n'))], set()
     for source in sources:
         path = source['path'].replace('\\', '/')
         try:
-            _, lines = section_lines(source, owner, scope, cfg.get('stripFrontmatter', False))
+            _, lines, _ = section_lines(source, owner, scope, cfg.get('stripFrontmatter', False))
             info = os.stat(os.path.join(owner, path))
         except (ValueError, OSError):
             continue  # render already reports the source as FAIL source
-        identity = (info.st_dev, info.st_ino)
+        identity = file_identity(info)
         if limit is not None and identity not in aged:
             aged.add(identity)
             age = time.time() - info.st_mtime
@@ -1770,8 +1781,7 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     root_text = None
     path = os.path.join(owner, root_file.replace('\\', '/'))
     try:
-        path = (os.path.join(owner, root_file) if root is None else
-                configured_path(root_file, owner, 'rootInstructions'))
+        path = instructions_path(root_file, root)
         if root is not None and not stat.S_ISREG(os.stat(path).st_mode):
             raise ValueError('expected a regular file')
         # Read the kernel without section stripping; its own whitespace and
@@ -1867,7 +1877,7 @@ def first_match(query, topic, root, scope, strip_default):
     """Keep one location, but validate every source even after a hit."""
     match = None
     for src in topic['sources']:
-        start, lines, found = select_section(src, root, scope, strip_default)
+        start, lines, _, found = select_section(src, root, scope, strip_default)
         if match is not None:
             continue
         index = next((i for i, line in enumerate(lines) if query in line), None)
@@ -1949,7 +1959,8 @@ def log_loads(rendered):
         print(f'cannot write AI_CONTEXT_LOG: {diagnostic(error)}', file=sys.stderr)
 
 
-USAGE = """usage: ai-context.py [<command> | [<options>] <topic> [<topic>...]]
+USAGE = """usage: ai-context.py [<command>]
+       ai-context.py [--preview --json [--explain]] [--dedupe] [--max-bytes N] <topic> [<topic>...]
 
 Print only the doc sections a task needs.
 

@@ -144,14 +144,47 @@ class PreviewTests(mounts.MountFixture):
         topics = json.loads(self.preview('--explain', 'guide', 'guide').stdout)['topics']
         self.assertNotIn('containedIn', topics[1]['sources'][0])
 
-    def test_containment_tracks_physical_files_within_one_owner(self):
-        path = self.module_root / 'wiki/guide.md'
-        path.unlink()
-        os.link(self.root / 'wiki/guide.md', path)
+    def test_containment_does_not_cross_owners(self):
         self.cfg['topics']['alias'] = {'sources': [{'path': 'modules/kb-core/wiki/guide.md'}]}
         self.save_configs()
-        topics = json.loads(self.preview('--explain', 'guide', 'alias', 'kb/guide').stdout)['topics']
-        self.assertEqual([t['sources'][0].get('containedIn') for t in topics], [None, 'guide', None])
+        topics = json.loads(self.preview('--explain', 'alias', 'kb/guide').stdout)['topics']
+        self.assertEqual([t['sources'][0].get('containedIn') for t in topics], [None, None])
+
+    def test_explain_uses_resolved_source(self):
+        self.cfg['topics']['alias'] = {'sources': [{'path': 'wiki/retired/../guide.md'}]}
+        self.save_configs()
+        result = self.preview('--explain', 'guide', 'alias')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['topics'][1]['sources'][0]['containedIn'], 'guide')
+
+    def test_explain_uses_the_file_read_before_replacement(self):
+        self.write('AGENTS.md', '# Guide\nLocal.\n')
+        self.cfg['topics']['kernel'] = {'sources': [{'path': 'AGENTS.md'}]}
+        self.save_configs()
+        read = mounts.router.source_lines
+
+        def replace_after_read(src, *args):
+            result = read(src, *args)
+            if src['path'] == 'wiki/guide.md':
+                (self.root / 'AGENTS.md').replace(self.root / 'wiki/guide.md')
+            return result
+
+        with patch.object(mounts.router, 'source_lines', side_effect=replace_after_read):
+            code, out, err = self.call_main('--preview', '--json', '--explain', 'kernel', 'guide')
+        self.assertEqual(code, 0, err)
+        source = json.loads(out)['topics'][1]['sources'][0]
+        self.assertNotIn('kernel', source)
+        self.assertNotIn('containedIn', source)
+
+    def test_outer_kernel_follows_symlink_before_parent_step(self):
+        self.symlink(self.root / 'alias', self.module_root / 'wiki', directory=True)
+        if not (self.root / 'alias/../AGENTS.md').samefile(self.module_root / 'AGENTS.md'):
+            self.skipTest('filesystem resolves parent steps before symlinks')
+        self.cfg['rootInstructions'] = 'alias/../AGENTS.md'
+        self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md'}, {'path': 'modules/kb-core/AGENTS.md'}]
+        self.save_configs()
+        sources = json.loads(self.preview('--explain', 'guide').stdout)['topics'][0]['sources']
+        self.assertEqual([s.get('kernel') for s in sources], [None, True])
 
     def test_explain_kernel_per_owner(self):
         self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md'}]
