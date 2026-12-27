@@ -1,6 +1,6 @@
 # CLAUDE.md — Tidepool
 
-Tidepool crawls harbor tide tables into Postgres (Python 3.12, Playwright, Postgres 16).
+Tidepool crawls harbor tide tables into Postgres (Python 3.15, Playwright, Postgres 16).
 
 ## Rules
 

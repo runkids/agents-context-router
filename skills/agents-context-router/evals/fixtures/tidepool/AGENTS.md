@@ -1,6 +1,6 @@
 # AGENTS.md — Tidepool
 
-Tidepool is a crawler that collects tide tables from harbor-authority sites and stores them in Postgres. Stack: Python 3.12, Playwright, Postgres 16. This is the only instruction file for agents. Read all of it before any task.
+Tidepool is a crawler that collects tide tables from harbor-authority sites and stores them in Postgres. Stack: Python 3.15, Playwright, Postgres 16. This is the only instruction file for agents. Read all of it before any task.
 
 ## Language
 
