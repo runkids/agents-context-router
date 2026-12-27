@@ -59,9 +59,12 @@ class DedupeTests(mounts.MountFixture):
         self.assertEqual((result.returncode, result.stderr), (0, ''))
         self.assertEqual(result.stdout, self.cli('guide', 'kb/guide', 'other/guide').stdout)
 
-    def test_shared_root_uses_each_mounts_rendering_options(self):
+    def add_plain_mount(self):
         self.cfg['mounts']['plain'] = {'root': 'modules/kb-core', 'config': 'plain.json'}
         self.write('modules/kb-core/plain.json', json.dumps(self.inner_cfg))
+
+    def test_shared_root_uses_each_mounts_rendering_options(self):
+        self.add_plain_mount()
         self.write('modules/kb-core/wiki/guide.md', '---\nstatus: draft\n---\n# Guide\n'
                    '[wiki/long-reference-name.md](long-reference-name.md)\n')
         for option in ('stripFrontmatter', 'compactPathLinks'):
@@ -79,13 +82,20 @@ class DedupeTests(mounts.MountFixture):
                                      [False, False, True, True])
 
     def test_source_override_masks_different_mount_defaults(self):
-        self.cfg['mounts']['plain'] = {'root': 'modules/kb-core', 'config': 'plain.json'}
-        self.inner_cfg['topics']['guide']['sources'][0]['stripFrontmatter'] = False
-        self.write('modules/kb-core/plain.json', json.dumps(self.inner_cfg))
-        self.inner_cfg['stripFrontmatter'] = True
-        self.save_configs()
-        self.assertEqual(self.cli('--dedupe', 'kb/guide', 'plain/guide').stdout,
-                         self.cli('kb/guide').stdout)
+        self.write('modules/kb-core/wiki/guide.md', '---\nstatus: draft\n---\n# Guide\nModule.\n')
+        for options in [{'stripFrontmatter': False}, {'heading': 'Guide', 'frontmatter': True}]:
+            self.inner_cfg = self.config('Module guide')
+            self.inner_cfg['topics']['guide']['sources'][0].update(options)
+            self.add_plain_mount()
+            self.inner_cfg['stripFrontmatter'] = True
+            self.save_configs()
+            for names in [('kb/guide', 'plain/guide'), ('plain/guide', 'kb/guide')]:
+                with self.subTest(options=options, names=names):
+                    args = ('--dedupe', *names)
+                    result = self.cli(*args)
+                    preview = json.loads(self.cli('--preview', '--json', *args).stdout)
+                    omitted = [t['sources'][0]['omitted'] for t in preview['topics']]
+                    self.assertEqual((result.stdout, omitted), (self.cli(names[0]).stdout, [False, True]))
 
     def test_late_errors_leave_stdout_empty(self):
         for source, text, error in [({'path': 'wiki/missing.md'}, '', 'missing.md'),

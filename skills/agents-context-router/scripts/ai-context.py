@@ -714,7 +714,7 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
         body = '\n'.join(lines[first:end])
         # Mounts sharing a root and an identical source can still render it differently.
         key = (ROOT if root is None else root, json.dumps(s, sort_keys=True),
-               s.get('stripFrontmatter', strip_default), compact)
+               start, len(lines), compact)
         current.add(key)
         omitted = seen is not None and key in seen
         if sources is not None:
