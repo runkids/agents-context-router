@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts` 的每一項包含該掛載根的 `mount`、`root`、`rootInstructions`、`topics`、`problems` 和 `warnings`。`root` 相對於外層根目錄，其中的 `file` 相對於掛載根目錄。
 - `list` 的 topic 有 `name` 和 `description`，掛載的 topic 還有 `mount` 和 `root`。`notices` 列出根目錄不存在的掛載的 `mount` 和 `message`。
 - 每個 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，適用時還有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
-- 每個 warning 結構相同，`kind` 為 `age`、`path` 或 `repeat`。
+- 每個 warning 結構相同，`kind` 為 `age`、`budget`、`path`、`repeat`、`shadow`、`import`、`key` 或 `router`。
 - 檔案或 topic 無法讀取時，`bytes` 為 `null`。無法載入的掛載 `rootInstructions` 為 `null`，根目錄無法解析時 `root` 也為 `null`。
 
 `list` 顯示可用的 topic。指定 topic 名稱後，腳本只會輸出對應內容，並標示來源路徑。`check` 會驗證路由和設定的上限，也會檢查每個根目錄的 `rootInstructions`（預設為 `AGENTS.md`）中的 Markdown 相對連結和圖片。目標路徑以該檔案所在的目錄為基準，必須指向同一根目錄內的檔案。例外：如果外層根目錄的 `rootInstructions` 解析到儲存庫之外，`check` 會接受該檔案，但不檢查其中的連結。
@@ -216,6 +216,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 對於 OKF 格式的 wiki，可在設定檔頂層設定 `"okfReservedPages": true`，讓 `check` 不再把保留頁面 `index.md` 和 `log.md`（名稱精確比對，位於 wiki 下任意層級）回報為孤立頁面。這些頁面中的連結仍會檢查。預設值為 `false`。
 
 如需不會讓 `check` 失敗的警告，可在根目錄設定檔頂層加入 `"warnings"` 物件：`"warnings": {"sourceMaxAgeDays": 90, "backtickedPaths": true, "repeatedLines": true}`。缺少某個鍵時，對應警告關閉。`sourceMaxAgeDays` 對超過指定天數未修改的路由來源檔案發出警告；clone 或 CI checkout 會重設修改時間，因此它較適合長期使用的工作副本。`backtickedPaths` 對核心或路由章節中以反引號包住、從根目錄解析後指向根目錄內卻不存在的路徑（如 `` `docs/run.md` ``）發出警告；只有不含空白、glob 字元、`<`、`#`、`:` 或 `$`，不是絕對路徑或以 `~` 開頭，並且以 `.md` 或 `/` 結尾、或含 `/` 且帶副檔名的片段才算路徑；以 `/` 結尾的片段必須是目錄。`repeatedLines` 對在核心與路由來源中兩個以上檔案裡出現、長度至少 30 個字元的行發出警告，比對時忽略大小寫、空白和清單標記；重複依實體檔案計算，因此同一檔案被路由進兩個主題（整份或依標題），或經符號連結、硬連結引用，都不算重複；作為來源被路由的核心也算同一個檔案。除非 `stripFrontmatter` 將其去除，frontmatter 行也會參與比對。略過 `#` 標題、以 `|` 開頭的行、只由 `=`、`-`、`*`、`_` 和空格組成的行（Setext 底線和分隔線）以及程式碼圍欄，因此重複的 Setext 標題文字或不帶 `|` 的表格列仍可能被回報。`check` 在該根目錄的 `FAIL` 行之後以 `WARN` 行輸出這些警告，結束狀態仍為 0，最後的摘要形如 `ok, 2 warning(s)` 或 `1 problem(s), 2 warning(s)`；`check --strict` 在有任何警告時以 1 結束，沒有問題時摘要只是 `2 warning(s)`。有掛載根時，最後一行附上警告總數，如 `1 root(s) failed, 2 warning(s)`。每個掛載根使用自己設定中的 `warnings`。
+
+`"warnings": {"budgetPercent": 90}` 在用量超過 90% 且未超出上限時回報剩餘位元組數。可設定 0 到 100 之間的任意數值。`check` 計算核心檔案的位元組數和各主題算繪後的 UTF-8 本文大小（含本機來源標記）。預覽計算完整輸出，包括掛載顯示路徑、分隔符號和末尾的平台換行符號。
 
 另有四個警告，設為 `true` 即可開啟。`shadowedInstructions` 會回報根指令檔旁邊、可能被 agent 取代讀取的 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 或 `AGENTS.override.md`；在 Claude 的檔案中用 `@AGENTS.md` 匯入根指令檔，或在 `"unrouted"` 加上附理由的項目，即可消除。Codex 不會展開匯入，因此 `AGENTS.override.md` 即使有匯入仍會回報。`importedFiles` 會列出根指令檔以 `@file` 匯入的每個根目錄內檔案及其大小，因為位元組預算只計算根指令檔本身。`unknownKeys` 會指出 router 忽略的設定鍵（如 `budgets.defaultTopicMaxByte`），並建議相近的已知鍵。`routerTopics` 會回報 router 檔案（預設為 `wiki/README.md`）中沒有以反引號列出名稱的 topic。
 

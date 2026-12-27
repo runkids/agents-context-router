@@ -125,6 +125,40 @@ class WarningTests(unittest.TestCase):
                 warning, = data['warnings']
                 self.assertEqual(warning['message'], f'wiki/guide.md: last modified about {elapsed} {unit} ago (exceeded limit of {cutoff} {unit})')
 
+    def test_budget_boundaries(self):
+        (self.root / 'AGENTS.md').write_bytes(b'`guide`\n' + b'x' * 8168)
+        self.assertEqual(self.data()['warnings'], [])
+        self.save(budgetPercent=99.5, unknownKeys=True)
+        data = self.data()
+        self.assertTrue(data['ok'])
+        self.assertEqual(data['warnings'], [{'kind': 'budget', 'file': 'AGENTS.md',
+                                             'message': 'AGENTS.md: 8176/8192 B (16 B left)'}])
+
+        self.cfg['budgets'] = {'rootInstructionsMaxBytes': 100}
+        for size, percent, warns in ((90, 90, False), (100, 90, True), (100, 100, False),
+                                     (101, 90, False), (8, 0, True)):
+            with self.subTest(size=size, percent=percent):
+                (self.root / 'AGENTS.md').write_bytes(b'`guide`\n' + b'x' * (size - 8))
+                self.save(budgetPercent=percent)
+                data = self.data()
+                self.assertEqual(data['ok'], size <= 100)
+                self.assertEqual(any(w.get('file') == 'AGENTS.md' for w in data['warnings']), warns)
+
+        self.cfg['budgets'] = {'rootInstructionsMaxBytes': 0}
+        self.write('AGENTS.md', '')
+        self.save(budgetPercent=0)
+        data = self.data()
+        self.assertEqual(data['rootInstructions']['bytes'], 0)
+        self.assertEqual([(w['kind'], w['topic']) for w in data['warnings']], [('budget', 'guide')])
+
+        self.cfg['budgets'] = {'rootInstructionsMaxBytes': 100}
+        (self.root / 'AGENTS.md').write_bytes(b'`guide`\n')
+        (self.root / 'wiki/guide.md').unlink()
+        self.save(budgetPercent=0)
+        data = self.data()
+        self.assertIsNone(data['topics'][0]['bytes'])
+        self.assertEqual([(w['kind'], w['file']) for w in data['warnings']], [('budget', 'AGENTS.md')])
+
     def test_age(self):
         self.cfg['topics']['guide']['sources'] += [{'path': 'wiki/guide.md', 'heading': 'Guide'},
                                                    {'path': 'wiki/missing.md'}]
@@ -233,6 +267,11 @@ class WarningTests(unittest.TestCase):
     def test_validation(self):
         for value, field in [([], 'warnings:'), ({'sourceMaxAgeDays': True}, 'warnings.sourceMaxAgeDays:'),
                              ({'sourceMaxAgeDays': -1}, 'warnings.sourceMaxAgeDays:'),
+                             ({'budgetPercent': True}, 'warnings.budgetPercent:'),
+                             ({'budgetPercent': -1}, 'warnings.budgetPercent:'),
+                             ({'budgetPercent': 100.1}, 'warnings.budgetPercent:'),
+                             ({'budgetPercent': '90'}, 'warnings.budgetPercent:'),
+                             ({'budgetPercent': None}, 'warnings.budgetPercent:'),
                              ({'backtickedPaths': 1}, 'warnings.backtickedPaths:'),
                              ({'repeatedLines': 'yes'}, 'warnings.repeatedLines:')]:
             with self.subTest(value=value):

@@ -906,6 +906,17 @@ class MountCheckTests(MountFixture):
         self.inner_cfg['topics']['guide']['maxBytes'] = 38
         self.save_configs()
         self.checked()
+        self.cfg['warnings'] = {'budgetPercent': 100}
+        self.inner_cfg['warnings'] = {'budgetPercent': 90}
+        self.save_configs()
+        data = json.loads(self.cli('check', '--json').stdout)
+        self.assertTrue(data['ok'])
+        self.assertEqual(data['warnings'], [])
+        self.assertEqual(data['mounts'][0]['warnings'], [
+            {'kind': 'budget', 'file': 'AGENTS.md',
+             'message': f'AGENTS.md: {root_bytes}/{root_bytes} B (0 B left)'},
+            {'kind': 'budget', 'topic': 'kb/guide', 'message': 'guide: 38/38 B (0 B left)'}])
+        del self.cfg['warnings'], self.inner_cfg['warnings']
         self.inner_cfg['budgets']['rootInstructionsMaxBytes'] = root_bytes - 1
         self.save_configs()
         self.assertIn(f'FAIL mount kb: AGENTS.md {root_bytes} B > {root_bytes - 1}', self.checked(1))

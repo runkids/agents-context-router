@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts` の各要素は、そのマウント先の `mount`、`root`、`rootInstructions`、`topics`、`problems`、`warnings` を持ちます。`root` は外側のルートからの相対パスで、その中の `file` はマウント先ルートからの相対パスです。
 - `list` の topic は `name` と `description` を持ち、マウントされた topic には `mount` と `root` も付きます。`notices` はルートが存在しないマウントの `mount` と `message` です。
 - 各 problem は `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount`、`config`）と `message` を持ち、該当する場合は `topic`、`file`、`mount` も付きます。`line` は `link` の problem だけにあります。
-- 各 warning も同じ形で、`kind` は `age`、`path`、`repeat` のいずれかです。
+- 各 warning も同じ形で、`kind` は `age`、`budget`、`path`、`repeat`、`shadow`、`import`、`key`、`router` のいずれかです。
 - ファイルや topic を読み込めない場合、`bytes` は `null` です。読み込めないマウントは `rootInstructions: null` になり、ルートを解決できなければ `root: null` にもなります。
 
 `list` は利用できるトピックを表示します。トピック名を指定すると、対応するセクションだけを元ファイルのパス付きで表示します。`check` はルーターと設定された上限を検証します。各ルートの `rootInstructions`（デフォルトは `AGENTS.md`）でも Markdown の相対リンクと画像を検査します。リンク先はそのファイルのあるディレクトリを基準に解決し、同じルート内のファイルである必要があります。ただし、外側のルートの `rootInstructions` がリポジトリ外のファイルに解決される場合、`check` はそのファイルを受け入れますが、リンクは検査しません。
@@ -216,6 +216,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 OKF 形式の wiki では、設定ファイルのトップレベルに `"okfReservedPages": true` を書くと、予約ページの `index.md` と `log.md`（完全一致の名前、wiki 配下の任意の階層）を、孤立ページとして `check` が報告しなくなります。その中のリンクは引き続き検査されます。既定値は `false` です。
 
 `check` を失敗させない警告がほしい場合は、ルートの設定ファイルのトップレベルに `"warnings"` オブジェクトを書きます: `"warnings": {"sourceMaxAgeDays": 90, "backtickedPaths": true, "repeatedLines": true}`。キーがなければその警告は無効です。`sourceMaxAgeDays` は、指定日数より長く更新されていないルーティング先のソースファイルを警告します。clone や CI の checkout では更新日時がリセットされるため、長く使う作業コピーで役に立ちます。`backtickedPaths` は、カーネルやルーティングされたセクション内のバッククォートで囲まれたパス（`` `docs/run.md` `` など）のうち、ルートから解決してルート内を指すのに存在しないものを警告します。パスとみなすのは、空白、glob 文字、`<`、`#`、`:`、`$` を含まず、絶対パスでも `~` 始まりでもなく、`.md` か `/` で終わるか、`/` を含み拡張子を持つものだけです。`/` で終わるものはディレクトリでなければなりません。`repeatedLines` は、カーネルとルーティングされたソースのうち 2 つ以上のファイルに現れる 30 文字以上の行を警告します。大文字小文字、空白、リスト記号は無視します。重複は物理ファイル単位で数えるため、1 つのファイルを 2 つの topic に（ファイル全体でも見出し単位でも）ルーティングしても、シンボリックリンクやハードリンク経由で参照しても重複にはならず、ソースとしてルーティングされたカーネルも 1 つのファイルとして数えます。`stripFrontmatter` で取り除かない限り、frontmatter の行も比較されます。`#` の見出し、`|` で始まる行、`=`・`-`・`*`・`_` と空白だけの行（Setext の下線や区切り線）、コードフェンスは対象外なので、Setext 見出しの本文や `|` のない表の行は重複として報告されることがあります。`check` はこれらをそのルートの `FAIL` 行の後に `WARN` 行として出力し、終了ステータスは 0 のままです。最後の要約は `ok, 2 warning(s)` や `1 problem(s), 2 warning(s)` のようになります。`check --strict` では警告が 1 つでもあれば 1 で終了し、問題がなければ要約は `2 warning(s)` だけです。マウントがある場合、最終行に警告の合計が付きます（例: `1 root(s) failed, 2 warning(s)`）。各マウントは自身の設定の `warnings` を使います。
+
+`"warnings": {"budgetPercent": 90}` を指定すると、使用率が 90% を超え、上限以内の場合に残りのバイト数を表示します。0～100 の数値を指定できます。`check` はカーネルのファイルサイズと、ローカルの出典マーカーを含む各トピックの描画後の UTF-8 本文を計測します。プレビューはマウント先の表示パス、区切り、末尾の OS 固有の改行を含む出力全体を計測します。
 
 ほかに `true` で有効になる警告が 4 つあります。`shadowedInstructions` は、ルート指示ファイルの隣にあり、代わりに読まれる可能性がある `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md`、`AGENTS.override.md` を報告します。Claude のファイルから `@AGENTS.md` でルート指示ファイルをインポートするか、`"unrouted"` に理由付きで登録すると消えます。Codex はインポートを展開しないため、`AGENTS.override.md` はインポートがあっても報告されます。`importedFiles` は、ルート指示ファイルが `@file` でインポートするルート内の各ファイルとそのサイズを示します。バイト予算はルート指示ファイル自体しか数えないためです。`unknownKeys` は、`budgets.defaultTopicMaxByte` のようにルーターが無視する設定キーを示し、似た既知のキーを提案します。`routerTopics` は、ルーターファイル（既定は `wiki/README.md`）にバッククォート付きの名前がない topic を報告します。
 

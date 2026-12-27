@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts`의 각 항목에는 해당 마운트 루트의 `mount`, `root`, `rootInstructions`, `topics`, `problems`, `warnings`가 있습니다. `root`는 바깥 루트 기준 상대 경로이고, 그 안의 `file`은 마운트 루트 기준 상대 경로입니다.
 - `list`의 topic에는 `name`과 `description`이 있고, 마운트된 topic에는 `mount`와 `root`도 있습니다. `notices`에는 루트가 없는 마운트의 `mount`와 `message`가 담깁니다.
 - 각 problem에는 `kind`(`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount`, `config`)와 `message`가 있고, 해당할 때 `topic`, `file`, `mount`가 붙습니다. `line`은 `link` problem에만 있습니다.
-- 각 warning도 같은 형태이며 `kind`는 `age`, `path`, `repeat` 중 하나입니다.
+- 각 warning도 같은 형태이며 `kind`는 `age`, `budget`, `path`, `repeat`, `shadow`, `import`, `key`, `router` 중 하나입니다.
 - 파일이나 topic을 읽을 수 없으면 `bytes`는 `null`입니다. 불러올 수 없는 마운트는 `rootInstructions: null`이고, 루트를 해석할 수 없으면 `root: null`도 됩니다.
 
 `list`는 사용 가능한 topic을 보여 줍니다. topic 이름을 지정하면 해당 부분만 원본 경로와 함께 출력합니다. `check`는 router와 설정된 한도를 검증합니다. 각 루트의 `rootInstructions`(기본값 `AGENTS.md`)에서도 Markdown 상대 링크와 이미지를 검사합니다. 대상 경로는 해당 문서가 있는 디렉터리를 기준으로 해석하며 같은 루트 안의 파일을 가리켜야 합니다. 단, 바깥 루트의 `rootInstructions`가 저장소 밖의 파일로 해석되면 `check`는 그 파일을 허용하되 링크는 검사하지 않습니다.
@@ -216,6 +216,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 OKF 형식 wiki에서는 설정 파일 최상위에 `"okfReservedPages": true`를 두면 예약 페이지인 `index.md`와 `log.md`(정확한 이름, wiki 아래 모든 깊이)를 고아 페이지로 `check`가 보고하지 않습니다. 그 안의 링크는 계속 검사합니다. 기본값은 `false`입니다.
 
 `check`를 실패시키지 않는 경고를 받으려면 루트 설정 파일 최상위에 `"warnings"` 객체를 둡니다: `"warnings": {"sourceMaxAgeDays": 90, "backtickedPaths": true, "repeatedLines": true}`. 키가 없으면 그 경고는 꺼져 있습니다. `sourceMaxAgeDays`는 지정한 일수보다 오래 수정되지 않은 라우팅된 source 파일을 경고합니다. clone이나 CI checkout은 수정 시각을 초기화하므로 오래 쓰는 작업 사본에서 유용합니다. `backtickedPaths`는 커널이나 라우팅된 섹션에서 백틱으로 감싼 경로(예: `` `docs/run.md` ``)를 루트 기준으로 해석했을 때 루트 안을 가리키지만 존재하지 않으면 경고합니다. 공백, glob 문자, `<`, `#`, `:`, `$`가 없고, 절대 경로나 `~`로 시작하는 경로가 아니며, `.md`나 `/`로 끝나거나 `/`와 확장자를 가진 경우에만 경로로 봅니다. `/`로 끝나는 경로는 디렉터리여야 합니다. `repeatedLines`는 커널과 라우팅된 source 중 두 개 이상의 파일에 나오는 30자 이상의 줄을 경고합니다. 대소문자, 공백, 목록 기호는 무시합니다. 반복은 물리 파일 단위로 세므로, 한 파일을 두 topic에(파일 전체든 제목 단위든) 라우팅하거나 심볼릭 링크·하드 링크로 참조해도 반복이 아니며, source로 라우팅된 커널도 한 파일로 셉니다. `stripFrontmatter`로 제거하지 않으면 frontmatter 줄도 비교합니다. `#` 제목, `|`로 시작하는 줄, `=`·`-`·`*`·`_`와 공백만으로 된 줄(Setext 밑줄과 구분선), 코드 펜스는 건너뛰므로 Setext 제목 텍스트나 `|` 없는 표 행은 반복으로 보고될 수 있습니다. `check`는 이를 해당 루트의 `FAIL` 줄 뒤에 `WARN` 줄로 출력하고 종료 상태는 0을 유지합니다. 마지막 요약은 `ok, 2 warning(s)`나 `1 problem(s), 2 warning(s)`처럼 나옵니다. `check --strict`는 경고가 하나라도 있으면 1로 종료하며, 문제가 없으면 요약은 `2 warning(s)`뿐입니다. 마운트가 있으면 마지막 줄에 경고 합계가 붙습니다(예: `1 root(s) failed, 2 warning(s)`). 각 마운트는 자체 설정의 `warnings`를 씁니다.
+
+`"warnings": {"budgetPercent": 90}` 설정은 사용량이 90%를 넘고 한도 이내일 때 남은 바이트 수를 표시합니다. 0부터 100까지의 숫자를 지정할 수 있습니다. `check`는 커널 파일의 바이트 수와 로컬 출처 표시를 포함한 각 토픽의 렌더링된 UTF-8 본문을 셉니다. 미리보기는 마운트 표시 경로, 구분자, 마지막 운영체제별 줄바꿈을 포함한 전체 출력을 셉니다.
 
 `true`로 켜는 경고가 네 가지 더 있습니다. `shadowedInstructions`는 루트 지침 파일 옆에 있어 대신 읽힐 수 있는 `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.override.md`를 보고합니다. Claude 파일에서 `@AGENTS.md`로 루트 지침 파일을 가져오거나 `"unrouted"`에 이유와 함께 등록하면 사라집니다. Codex는 import를 펼치지 않으므로 `AGENTS.override.md`는 import가 있어도 보고됩니다. `importedFiles`는 루트 지침 파일이 `@file`로 가져오는 루트 안의 각 파일과 크기를 보여 줍니다. 바이트 예산은 루트 지침 파일 자체만 세기 때문입니다. `unknownKeys`는 `budgets.defaultTopicMaxByte`처럼 router가 무시하는 설정 키를 알려 주고 비슷한 키를 제안합니다. `routerTopics`는 router 파일(기본값 `wiki/README.md`)에 백틱으로 감싼 이름이 없는 topic을 보고합니다.
 

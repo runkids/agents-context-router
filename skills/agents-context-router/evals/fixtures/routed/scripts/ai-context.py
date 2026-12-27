@@ -17,8 +17,10 @@ bytes is null when unreadable; a mount that cannot load has null rootInstruction
 (and null root when its root cannot be resolved).
 Problems have kind and message, plus topic, file, line (link problems only) or
 mount where they apply. Kinds: budget, source, root, unlisted, orphan, link, mount,
-config. Warnings have the same shape, with kinds age, path, repeat,
-shadow, import, key and router.
+config. Warnings have the same shape, with kinds age, budget, path, repeat,
+shadow, import, key and router. warnings.budgetPercent (0–100) warns above
+that percentage through the cap. Kernel bytes are file bytes. Topic bytes
+count the UTF-8 body with local source markers, excluding the final output newline.
 ok is false when the outer root or any mount has a problem, or a warning in strict mode; check keeps each
 mount's problems in its mounts entry, not in top-level problems. Inside a
 mount, file is relative to that mount's root, and the mount's root is relative
@@ -350,7 +352,7 @@ KNOWN_KEYS = {
                'rootInstructions', 'routerFile', 'skipDirs', 'stripFrontmatter', 'topics', 'unrouted',
                'warnings', 'wikiDir'},
     'budgets': {'rootInstructionsMaxBytes', 'defaultTopicMaxBytes'},
-    'warnings': {'sourceMaxAgeDays', 'backtickedPaths', 'repeatedLines', 'shadowedInstructions',
+    'warnings': {'sourceMaxAgeDays', 'budgetPercent', 'backtickedPaths', 'repeatedLines', 'shadowedInstructions',
                  'importedFiles', 'unknownKeys', 'routerTopics'},
     'topic': {'description', 'maxBytes', 'sources'},
     'source': {'path', 'heading', 'frontmatter', 'stripFrontmatter'},
@@ -379,7 +381,11 @@ def validate_defaults(cfg):
         days = warnings['sourceMaxAgeDays']
         if isinstance(days, bool) or not isinstance(days, (int, float)) or not days >= 0:
             raise ValueError('warnings.sourceMaxAgeDays: expected a nonnegative number')
-    for field in sorted(KNOWN_KEYS['warnings'] - {'sourceMaxAgeDays'}):
+    if 'budgetPercent' in warnings:
+        percent = warnings['budgetPercent']
+        if isinstance(percent, bool) or not isinstance(percent, (int, float)) or not 0 <= percent <= 100:
+            raise ValueError('warnings.budgetPercent: expected a number from 0 to 100')
+    for field in sorted(KNOWN_KEYS['warnings'] - {'sourceMaxAgeDays', 'budgetPercent'}):
         if not isinstance(warnings.get(field, False), bool):
             raise ValueError(f'warnings.{field}: expected a boolean')
     for field in ('stripFrontmatter', 'compactPathLinks', 'okfReservedPages'):
@@ -1737,6 +1743,13 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
                      **{key: getattr(message, key) for key in ('file', 'line')
                         if getattr(message, key, None) is not None})
                 for message in messages]
+    percent = cfg.get('warnings', {}).get('budgetPercent')
+    warnings = []
+    def warn_budget(name, size, cap, **location):
+        if percent is not None and size > 0 and 100 * size / cap > percent:
+            warnings.append({'kind': 'budget', **location,
+                             'message': f'{name}: {size}/{cap} B ({cap - size} B left)'})
+
     bad = []
     budgets = cfg.get('budgets', {})
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
@@ -1757,6 +1770,8 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         root_result['bytes'] = root_size
         if root_size > root_cap:
             bad.append({'kind': 'budget', 'file': root_file, 'message': f'{root_file} {root_size} B > {root_cap}'})
+        else:
+            warn_budget(root_file, root_size, root_cap, file=root_file)
     except (ValueError, OSError) as error:
         bad.append({'kind': 'root', 'file': root_file, 'message': f'{root_file}: {error}'})
     bad = records('link', link_problems(cfg, root=root, excluded_roots=excluded_roots,
@@ -1786,11 +1801,14 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
         item['bytes'] = size
         if size > cap:
             bad.append({'kind': 'budget', 'topic': qualified, 'message': f'{name}: {size} B > {cap} (split the topic; do not raise the cap)'})
+        else:
+            warn_budget(name, size, cap, topic=qualified)
     bad = records('orphan', orphans(cfg, '\n'.join(reference_text), root=root,
                                   excluded_roots=excluded_roots, scope=scope)) + bad
+    warnings.extend(warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace))
     return {'mount': namespace[:-1] if namespace else None, 'rootInstructions': root_result,
             'topics': topics, 'problems': bad,
-            'warnings': warning_records(cfg, owner, scope, root_file, root_text, sources, path, namespace)}
+            'warnings': warnings}
 
 
 def check_failed(result, strict):

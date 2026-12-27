@@ -70,7 +70,7 @@ Top-level `"okfReservedPages": true` exempts OKF `**/index.md` and `**/log.md` a
 - Every configured content path stays inside its owning root and exists, and every heading matches exactly once.
 - Check relative Markdown links and images in each root’s `rootInstructions` (default `AGENTS.md`), full routed sources, the router index, all wiki Markdown (including history and `"unrouted"` pages) and `indexed` Markdown. An outer root’s instructions file may resolve outside the repo; its links are then not checked. Targets resolve from the page to files inside its root after symlink resolution.
 - Nested and multiline inline destinations and used reference definitions are checked; reference errors point to the definition line. Unused definitions, fenced/indented/inline code, HTML comments/raw HTML, escaped markup, external URLs, absolute paths and fragment-only links are skipped. Markdown escapes and HTML entities are decoded before removing queries/fragments and percent-decoding filenames. Heading fragments are not validated.
-- `AGENTS.md` and every topic stay under their byte budgets. Split an over-budget topic; do not raise the cap.
+- `AGENTS.md` and every topic stay within budget (file bytes for the kernel, UTF-8 body with local source markers for topics). Split an over-budget topic; do not raise the cap.
 - Every topic is listed in its own root instructions (`AGENTS.md` by default).
 - **No orphans:**
   - every `wiki/` page (history excluded) is loaded by some topic;
@@ -85,13 +85,13 @@ An indexed page must be a topic source, including a heading-selected one, or hav
 
 `"skipDirs"` (list of strings, default `[]`) skips trees such as generated output or evidence dumps. Use exact repo-relative directory paths or case-sensitive fnmatch globs as for `"unrouted"` keys. Explicit sources, root instructions and the router file still get checked. Each root’s wiki is always walked except for mounted trees, which get their own checks.
 
-`check` runs in CI to catch structural drift. `list --json` and `check --json` give tools the same results and status as JSON; the script header lists the fields. Top-level `warnings` keys `sourceMaxAgeDays`, `backtickedPaths`, `repeatedLines`, `shadowedInstructions` (another instruction file that hides the kernel), `importedFiles` (`@file` imports the kernel budget misses), `unknownKeys` (config typos) and `routerTopics` (topics missing from the router index) add `WARN` lines; `--strict` exits 1 on any. Passing does not establish factual accuracy, policy compliance, freshness or complete task coverage; the targeted review above is still needed.
+`check` runs in CI to catch structural drift. `list --json` and `check --json` give tools the same results and status as JSON; the script header lists the fields. Top-level `warnings` keys `budgetPercent` (0–100, warn above this share through the cap), `sourceMaxAgeDays`, `backtickedPaths`, `repeatedLines`, `shadowedInstructions` (another instruction file that hides the kernel), `importedFiles` (`@file` imports the kernel budget misses), `unknownKeys` (config typos) and `routerTopics` (topics missing from the router index) add `WARN` lines; `--strict` exits 1 on any. Passing does not establish factual accuracy, policy compliance, freshness or complete task coverage; the targeted review above is still needed.
 
 ## Combining topics
 
 `python3 scripts/ai-context.py --dedupe a b` prints each identical source (root, path, heading, options) once, in its first topic. All still validate. Single-topic output and `check` budgets stay unchanged. A local topic named `--dedupe` takes precedence.
 
-`--preview --json [--dedupe] a b` reports total UTF-8 bytes and ordered paths, headings, original line ranges and omissions without bodies or `AI_CONTEXT_LOG` writes. If both `--preview` and `--json` are local topics, they load normally.
+`--preview --json [--dedupe] a b` reports total UTF-8 bytes (including mounted paths, separators and final native newline) and ordered paths, headings, original line ranges and omissions without bodies or `AI_CONTEXT_LOG` writes. If both `--preview` and `--json` are local topics, they load normally.
 
 ## Skills
 
