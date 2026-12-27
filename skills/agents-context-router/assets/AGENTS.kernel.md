@@ -22,9 +22,9 @@
 ## Load Context Per Task
 
 ```sh
-python3 scripts/ai-context.py list      # topics and when to pick them
+python3 scripts/ai-context.py <topic>   # load a clear table match directly
+python3 scripts/ai-context.py list      # discover topics, including mounts
 python3 scripts/ai-context.py --find <text>  # locate an error code or symbol in routed sections
-python3 scripts/ai-context.py <topic>   # print only that topic's sections
 python3 scripts/ai-context.py check     # validate paths, headings and byte budgets
 ```
 
@@ -34,9 +34,7 @@ python3 scripts/ai-context.py check     # validate paths, headings and byte budg
 | `ai-context` | Adding, moving or splitting docs and topics; `check` failures |
 | `ai-context-mounts` | Adding or fixing a mounted router tree |
 
-Pick the single closest topic. Load a second one only for a task that really crosses two seams.
-
-This table lists local topics. Use `list` for mounted topics such as `kb/guide`; each mounted root keeps its own config, instructions and index.
+If one row fits, load that topic directly. Use `list` when unsure or to find mounted topics such as `kb/guide`. Load a second topic only when the task needs both.
 
 When no topic fits, read `wiki/README.md`. If routed context is incomplete or contradictory, inspect the relevant raw source, code or tests before acting; do not load the whole wiki by default. To add a topic:
 1. Put the content in `wiki/`.

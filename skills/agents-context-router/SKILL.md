@@ -41,6 +41,8 @@ Before you start, read `references/gotchas.md`. It lists the traps that make thi
 
 List every file an agent loads automatically: root and nested `AGENTS.md`/`CLAUDE.md`, and anything they `@import`. Also list the files agents are told to read "first". Record their byte sizes (`wc -c`). These numbers go in your final report as before and after.
 
+Before moving files, sketch the kernel and compare its byte count with the instructions loaded today. If the split would add text to every task, keep the rules in place. If several agents need one shared file, a short kernel can hold just the essential rules, a topic table with the load command and a verification command.
+
 Keep a backup of each original outside the repo (or rely on git), because step 3 moves text and you will diff against it.
 
 ### 2. Classify every section
@@ -62,7 +64,7 @@ Some text changes buckets. A lesson belongs in its task topic unless an agent wo
 2. Create `wiki/history/` and move milestone logs there **verbatim**, in their original language. Do not translate or summarise while moving. Verbatim moves are diffable and lose nothing. The one exception is relative links, which break in the new folder and fail `check`: after the move, change only their paths (`docs/m1.md` becomes `../../docs/m1.md`). If the target no longer exists, keep the link text, drop the link, and list it in your report.
 3. Design topics around **tasks the agent will be doing**, not around the old file order. Aim for 5–12 topics. Each one gets a kebab-case name and a single "use when…" line. Ask: "an agent is about to do X; which pages must it see?"
 4. Write the topic pages. Move reference text and runbooks in, and cut the duplication the old file had.
-5. Rewrite `AGENTS.md` as the kernel. Start from `assets/AGENTS.kernel.md`. It holds:
+5. Rewrite `AGENTS.md` as the kernel. Use `assets/AGENTS.kernel.md` as a checklist. Keep only what the project needs.
    - the one-paragraph purpose;
    - the language rules, stated once;
    - the always-apply rules, including **Keep the docs true**, verbatim or adapted;
