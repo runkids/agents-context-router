@@ -99,6 +99,21 @@ class WarningTests(unittest.TestCase):
         self.write('AGENTS.md', '`guide`\n`missing/outer.md`\n')
         self.assertEqual(self.last_line('--strict'), ('2 root(s) failed, 2 warning(s)', 1))
 
+    def test_mount_verdict_is_independent_of_parent(self):
+        self.add_mount()
+        self.save()
+        for broken in (False, True):
+            if broken:
+                self.write('AGENTS.md', '`guide` [broken](missing.md)\n')
+            for flags in ((), ('--strict',)):
+                with self.subTest(broken=broken, flags=flags):
+                    result = self.run_check('--json', *flags)
+                    data = json.loads(result.stdout)
+                    self.assertEqual(result.returncode, self.run_check(*flags).returncode)
+                    self.assertIs(data['strict'], bool(flags))
+                    self.assertIs(data['mounts'][0]['ok'], not flags)
+                    self.assertIs(data['ok'], not (broken or flags))
+
     def test_age(self):
         self.cfg['topics']['guide']['sources'] += [{'path': 'wiki/guide.md', 'heading': 'Guide'},
                                                    {'path': 'wiki/missing.md'}]

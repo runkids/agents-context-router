@@ -187,7 +187,7 @@ python3 scripts/ai-context.py check --json
 
 エラーコードやシンボルしか分からない場合、`--find E_CAPTCHA` でルーティング対象の行だけを、大文字と小文字を区別して文字列検索できます。該当するトピックごとに、最初に一致した位置と直近の見出しを `debugging  wiki/debugging.md:16  Failure codes` のように一覧順で 1 回ずつ表示します。本文は別途読み込んでください。一致しなければ出力なしで終了コード 0、ソースやマウントを読み込めなければ途中の結果を出力せず終了コード 1 になります。
 
-`list --json` と `check --json` は 1 つの JSON オブジェクトを出力し、`schemaVersion`（現在は 1）、`version`、`ok`、`topics`、`problems` を含みます。外側のルートかいずれかのマウントに問題が 1 つでもあれば（`--strict` では警告でも）`ok` は false です。`check` では、各マウントの問題はトップレベルの `problems` ではなく、その `mounts` の要素に入ります。知らない schema version は拒否してください。フィールドの追加では version 1 のまま、互換性のない変更では番号が上がります。設定を読み込みまたは検証できない場合、JSON は出力されず、メッセージが stderr に出て終了ステータスは 1 です。
+`list --json` と `check --json` は 1 つの JSON オブジェクトを出力し、`schemaVersion`（現在は 1）、`version`、`ok`、`topics`、`problems` を含みます。外側のルートかいずれかのマウントに問題が 1 つでもあれば（`--strict` では警告でも）`ok` は false です。`check` では、各マウントの問題はトップレベルの `problems` ではなく、その `mounts` の要素に入ります。知らない schema version は拒否してください。フィールドの追加では version 1 のまま、互換性のない変更では番号が上がります。設定を読み込みまたは検証できない場合、JSON は出力されず、メッセージが stderr に出て終了ステータスは 1 です。 `check --json` は `strict` と各マウントの `ok` も記録します。
 
 - `check` は `warnings`、`rootInstructions`（`path`、`bytes`、`cap`）と `mounts` を追加します。各 topic は `name`、`description`、`bytes`、`cap`、`sources`（`path`、セクション指定なら `heading` も）を持ちます。
 - `mounts` の各要素は、そのマウント先の `mount`、`root`、`rootInstructions`、`topics`、`problems`、`warnings` を持ちます。`root` は外側のルートからの相対パスで、その中の `file` はマウント先ルートからの相対パスです。

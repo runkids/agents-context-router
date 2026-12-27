@@ -108,6 +108,8 @@ Some text changes buckets. A lesson belongs in its task topic unless an agent wo
    python3 scripts/ai-context.py check --json
    ```
 
+   `check --json` records `strict` and each mount’s `ok`.
+
    Mount names reserve `name/` against local topic collisions and allow no slash, backslash, whitespace, controls, `.` or `..`. Roots must be strict physical descendants; config/content/checked relative links stay inside their owner after symlinks. Relative roots use the outer root; relative config/docs use the inner root. Contained absolute paths work, without tilde/variable expansion. Inner mounts must be absent or empty. The router reads existing data and neither fetches a module nor executes it.
 
    `check` applies each root's own discovery, budgets, orphan/history/indexed/link rules and exceptions. Native topic bytes exclude longer mounted display prefixes; the unstripped kernel keeps its own cap. Outer automatic inventories exclude mounted physical trees and aliases, including when an inner config is invalid; explicit outer sources/router still get checked. A contained missing root is a path-bearing `list` notice/status 0 unless another error occurs, but fails `check` or a selected topic. Other mount/config errors fail while healthy list/check entries continue. Topic calls load only requested mounted configs and buffer every body before printing, so a late error leaves stdout empty. See the copied `ai-context-mounts` topic for the full contract; absent or empty `mounts` keeps a single root. Compare local customizations before deliberately replacing an older copied router; updating this skill alone does not update that copy.

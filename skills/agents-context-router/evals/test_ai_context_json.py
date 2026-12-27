@@ -327,6 +327,7 @@ class JsonTests(unittest.TestCase):
                     self.assertEqual(run_router(self.script, 'check', '--json').returncode, 1)
                     mount = data['mounts'][0]
                     self.assertEqual((mount['mount'], mount['root']), ('kb', 'modules/kb'))
+                    self.assertFalse(mount['ok'])
                     self.assertEqual(mount['problems'][0]['kind'], 'mount')
                 elif case == 'healthy':
                     topic = self.run_json('list')['topics'][1]

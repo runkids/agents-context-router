@@ -39,6 +39,8 @@ The router reads data only: it neither acquires a module nor runs a script from 
 
 ## Each root owns its checks
 
+`check --json` records whether `--strict` was used in `strict`. Each mount's `ok` reflects its own problems, load failures and, in strict mode, warnings. Top-level `ok` covers all roots.
+
 `list` keeps local rows first, then namespaced mounted rows in declaration/topic order, with origin such as `[modules/kb-core]`. Mounted source comments show outer-relative paths such as `<!-- modules/kb-core/wiki/guide.md -->`.
 
 `check` visits the outer root and every available mount using each root's own `rootInstructions`, budgets, `wikiDir`, `historyDir`, `routerFile`, `indexed`, `skipDirs` and `unrouted`. Outer discovery tables never need to copy inner topics: the inner kernel names unqualified `guide`, and the caller selects `kb/guide`. Parent or sibling references, exceptions and budgets cannot satisfy an inner requirement. Change a mounted topic in its own config and local tables.

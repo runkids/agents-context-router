@@ -9,7 +9,7 @@ Search routed lines for a case-sensitive literal and print the first location
 per topic. An empty result is still a success.
 
 JSON output (schemaVersion 1) has schemaVersion, version, ok, topics, problems.
-check adds warnings, rootInstructions {path, bytes, cap} and mounts [{mount, root,
+check adds strict, warnings, rootInstructions {path, bytes, cap} and mounts [{mount, root, ok,
 rootInstructions, topics, problems, warnings}]; its topics have name, description, bytes,
 cap and sources [{path, heading?}]. list topics have name and description, plus
 mount and root for mounted topics; list adds notices [{mount, message}].
@@ -2000,15 +2000,18 @@ def main(argv):
         for result in check_results(cfg, entries, as_json, duplicates):
             warning_count += len(result['warnings'])
             if as_json:
+                root_failed = check_failed(result, strict)
+                failed += root_failed
+                if result['mount'] is not None:
+                    result['ok'] = not root_failed
                 results.append(result)
-                failed += check_failed(result, strict)
             else:
                 failed += show_check(result, summary=not entries, strict=strict)
         if as_json:
             main_result = results[0].copy()
             main_result.pop('mount')
             print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not failed,
-                                  **main_result, mounts=results[1:]), indent=2))
+                                  strict=strict, **main_result, mounts=results[1:]), indent=2))
         elif entries:
             summary = f'{failed} root(s) failed' if failed else 'ok'
             print(summary + (f', {warning_count} warning(s)' if warning_count else ''))
