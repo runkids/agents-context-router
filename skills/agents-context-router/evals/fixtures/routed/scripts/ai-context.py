@@ -141,9 +141,13 @@ def inside_root(path, root, allow_root=False):
         return False
 
 
+def folded_name(value):
+    return unicodedata.normalize('NFD', value).casefold()
+
+
 def case_alias_candidate(path, root):
     """Cheap rejection only; filesystem identity must still confirm an alias."""
-    path, root = (unicodedata.normalize('NFD', value).casefold() for value in (path, root))
+    path, root = map(folded_name, (path, root))
     try:
         return os.path.commonpath([path, root]) == root
     except ValueError:
@@ -771,11 +775,12 @@ def selected_name(path, owner):
     """Resolve parent aliases but retain the selected file's own name."""
     path = os.path.join(owner, path.replace('\\', '/'))
     path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
-    return os.path.normcase(owner_relative(path, owner, preserve_name=True)).replace(os.sep, '/')
+    return owner_relative(path, owner, preserve_name=True).replace(os.sep, '/')
 
 
 def inventory_exemptions(paths, owner):
-    return {name(path, owner) for path in paths for name in (inventory_name, selected_name)}
+    return {os.path.normcase(name(path, owner)).replace(os.sep, '/')
+            for path in paths for name in (inventory_name, selected_name)}
 
 
 def directory_name(path, owner, scope):
@@ -805,6 +810,40 @@ class Problem(str):
         return result
 
 
+def disk_spelling(value, owner, scope, excluded_roots, entries, mismatches):
+    """Keep exact entries distinct, even when two names share an inode."""
+    path = os.path.join(owner, value.replace('\\', '/'))
+    if '..' in path.replace(os.sep, '/').split('/') or not inside_root(path, scope, allow_root=True):
+        return value
+    relative = owner_relative(path, owner, preserve_name=True)
+    if relative == '..' or relative.startswith('..' + os.sep):
+        return value
+    directory = owner
+    for part in relative.split(os.sep):
+        if directory not in entries:
+            if excluded_path(directory, excluded_roots) or not inside_root(directory, scope, allow_root=True):
+                return value
+            try:
+                with os.scandir(directory) as listing:
+                    entries[directory] = {entry.name for entry in listing}
+            except OSError:
+                return value
+        names = entries[directory]
+        candidate = os.path.join(directory, part)
+        if part not in names:
+            folded = folded_name(part)
+            matches = [name for name in names if folded_name(name) == folded]
+            if len(matches) == 1 and same_file(candidate, os.path.join(directory, matches[0])):
+                actual = os.path.join(directory, matches[0])
+                configured, observed = (os.path.relpath(p, owner).replace(os.sep, '/')
+                                        for p in (candidate, actual))
+                mismatches[configured] = Problem(
+                    f'{configured}: spelling differs from {observed} on disk', kind='config')
+                candidate = actual
+        directory = candidate
+    return directory
+
+
 def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
     """Docs that exist on disk but that no agent can reach through the router."""
     owner = ROOT if root is None else root
@@ -829,7 +868,14 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                 configured_path(value, owner, field, allow_root=True)
         except ValueError as error:
             return [Problem(str(error), kind='config')]
-        exemptions = inventory_exemptions((root_file, router), owner)
+    entries, mismatches = {}, {}
+    def observed(value):
+        return disk_spelling(value, owner, scope, excluded_roots, entries, mismatches)
+    wiki, history, root_file = map(observed, (wiki, history, root_file))
+    routed = {observed(path) for path in sorted(routed)}
+    router_path = observed(router)
+    if root is not None:
+        exemptions = inventory_exemptions((root_file, router_path), owner)
         routed = {inventory_name(path, owner) for path in routed}
         root_file = inventory_name(root_file, owner)
     allowed = {p.replace('\\', '/'): reason for p, reason in cfg.get('unrouted', {}).items()}
@@ -838,13 +884,14 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
     except (ValueError, OSError):
         router_text = ''  # link_problems reports the invalid or unreadable router.
     reference_text += '\n' + router_text
+    router = router_path
     if root is not None:
         router = inventory_name(router, owner)
     else:
         router, root_file = (selected_name(path, owner) for path in (router, root_file))
         routed = {selected_name(path, owner) for path in routed}
     wiki, history = (directory_name(path, owner, scope) for path in (wiki, history))
-    bad = []
+    bad = list(mismatches.values())
     skip = {'.git', 'node_modules', 'dist', 'build', 'vendor', '.venv', 'target'}
     prefixes = indexed_prefixes(indexed)
     def walk_error(error):
@@ -866,9 +913,9 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
             if excluded_path(path, excluded_roots):
                 continue
             rel = os.path.relpath(path, owner).replace(os.sep, '/')
-            if not f.endswith('.md'):
+            if not f.lower().endswith('.md'):
                 continue
-            scanned = os.path.normcase(rel).replace(os.sep, '/')
+            scanned = rel if root is None else os.path.normcase(rel).replace(os.sep, '/')
             identity = scanned if root is None else inventory_name(path, owner)
             reasons = [reason for pattern, reason in allowed.items()
                        if rel == pattern or fnmatch.fnmatchcase(rel, pattern)]
@@ -884,14 +931,14 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
                 continue
             if okf and f in ('index.md', 'log.md') and wiki_path(scanned, wiki):
                 continue
-            if scanned.startswith(history + '/') or history == '.':
+            if wiki_path(scanned, history):
                 if not history_indexed(path, rel, wiki, router_text, cfg, root=owner):
                     bad.append(Problem(f'{rel}: history file not indexed in {router}', rel))
-            elif scanned.startswith(wiki + '/') or wiki == '.':
+            elif wiki_path(scanned, wiki):
                 if (scanned != router and identity not in routed
                         and (root is None or scanned != root_file)):
                     bad.append(Problem(f'{rel}: wiki page no topic loads (map it, or list it under "unrouted" with a reason)', rel))
-            elif f == 'AGENTS.md' and scanned != root_file and identity not in routed:
+            elif f.lower() == 'agents.md' and scanned != root_file and identity not in routed:
                 bad.append(Problem(f'{rel}: scoped instructions no topic loads', rel))
     return bad
 
@@ -1449,7 +1496,6 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     sources = {os.path.abspath(os.path.join(owner, s['path'].replace('\\', '/')))
                for t in cfg['topics'].values() for s in t['sources']}
     wiki = cfg.get('wikiDir', 'wiki')
-    skip_wiki = directory_name(wiki, owner, scope)
     router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
     path = os.path.join(owner, root_file if root is None else root_file.replace('\\', '/'))
@@ -1466,6 +1512,8 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
     bad, indexed_paths = [], set()
     indexed = cfg.get('indexed', [])
     if isinstance(indexed, list) and indexed and all(isinstance(pattern, str) for pattern in indexed):
+        observed = disk_spelling(wiki, owner, scope, excluded_roots, {}, {})
+        skip_wiki = directory_name(observed, owner, scope)
         prefixes, skip_dirs = indexed_prefixes(indexed), skip_patterns(cfg) or []
         def walk_error(error):
             rel = os.path.relpath(error.filename or owner, owner).replace(os.sep, '/')
@@ -1475,7 +1523,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             if root is not None:
                 for name in dirs:
                     rel = child_dir(base, name)
-                    if (name.endswith('.md') and any(fnmatch.fnmatch(rel, pattern) for pattern in indexed)
+                    if (name.lower().endswith('.md') and any(fnmatch.fnmatch(rel, pattern) for pattern in indexed)
                             and not excluded_path(os.path.join(directory, name), excluded_roots)
                             and not skipped_dir(rel, skip_dirs, skip_wiki)):
                         bad.append(Problem(f'{rel}: indexed page is not a file inside repo', rel))
@@ -1487,7 +1535,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             if base != '.' and skipped_dir(base, skip_dirs, skip_wiki):
                 continue
             for name in files:
-                if not name.endswith('.md'):
+                if not name.lower().endswith('.md'):
                     continue
                 path = os.path.join(directory, name)
                 if excluded_path(path, excluded_roots):
@@ -1516,7 +1564,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
                         continue
                     if entry.is_dir():
                         pending.append((entry.path, ancestors | {canonical}))
-                    elif entry.name.endswith('.md'):
+                    elif entry.name.lower().endswith('.md'):
                         wiki_paths.add(os.path.abspath(entry.path))
         except OSError as error:
             bad.append(Problem(f'{os.path.relpath(directory, owner).replace(os.sep, "/")}: cannot scan wiki directory: {error}', os.path.relpath(directory, owner).replace(os.sep, '/')))

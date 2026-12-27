@@ -57,6 +57,18 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result.stderr, '')
         return result.stdout
 
+    def test_mixed_case_markdown_and_scoped_instructions(self):
+        self.cfg['indexed'] = ['docs/*.MD']
+        self.write('wiki/NEWS.MD', '[wiki](gone.md)')
+        self.write('docs/NEWS.MD', '[indexed](gone.md)')
+        self.write('src/agents.md', 'Instructions')
+        output = self.check(1)
+        self.assertIn('wiki/NEWS.MD: wiki page no topic loads', output)
+        self.assertIn('docs/NEWS.MD: indexed page not named', output)
+        self.assertIn('src/agents.md: scoped instructions', output)
+        for directory in ('wiki', 'docs'):
+            self.assertIn(f'{directory}/NEWS.MD:1: relative link', output)
+
     def test_indexed_opt_in(self):
         for patterns, code in [(None, 0), ([], 0), (['projects/*/*-runbook.md'], 1)]:
             with self.subTest(patterns=patterns):

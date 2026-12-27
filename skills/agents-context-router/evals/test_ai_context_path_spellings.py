@@ -61,6 +61,54 @@ class PathSpellingTests(unittest.TestCase):
         result = self.check(wikiDir='.', routerFile='wiki/README.md', skipDirs=['notes'])
         self.assertIn('notes/new.md: wiki page no topic loads', result.stdout)
 
+    def test_default_wiki_case_mismatch_keeps_discovery(self):
+        (self.root / 'wiki').rename(self.root / 'Wiki')
+        if not (self.root / 'wiki').exists():
+            self.skipTest('requires a case-insensitive filesystem')
+        write_fixture(self.root, 'Wiki/new.md', '# New')
+        result = self.check()
+        self.assertEqual(result.stdout.count('spelling differs'), 1, result.stdout)
+        self.assertIn('wiki: spelling differs from Wiki', result.stdout)
+        self.assertIn('Wiki/new.md: wiki page no topic loads', result.stdout)
+        self.assertNotIn('guide.md: wiki page', result.stdout)
+
+    def test_source_aliases_match_disk_spelling(self):
+        for actual, configured in [('guide.md', 'Guide.md'), ('cafe\u0301.md', 'café.md')]:
+            with self.subTest(configured=configured):
+                if actual != 'guide.md':
+                    (self.root / 'wiki/guide.md').rename(self.root / 'wiki' / actual)
+                if not (self.root / 'wiki' / configured).exists():
+                    self.skipTest('requires filesystem aliases')
+                result = self.check(source='wiki/' + configured)
+                self.assertIn(f'wiki/{configured}: spelling differs from wiki/{actual}', result.stdout)
+                self.assertNotIn('wiki page no topic loads', result.stdout)
+
+    def test_exact_or_ambiguous_entries_never_substitute_another_name(self):
+        owner = str(self.root)
+        entries = {owner: {'wiki'}, str(self.root / 'wiki'): {'Guide.md', 'guide.md'}}
+        with patch.object(router, 'same_file', return_value=True) as identity:
+            for name in ('guide.md', 'GUIDE.md'):
+                mismatches = {}
+                path = router.disk_spelling('wiki/' + name, owner, router.PhysicalPath(owner),
+                                            (), entries, mismatches)
+                self.assertEqual(path, str(self.root / 'wiki' / name))
+                self.assertFalse(mismatches)
+            identity.assert_not_called()
+
+    def test_distinct_entries_sharing_target_are_not_spelling_aliases(self):
+        guide = self.root / 'wiki/guide.md'
+        if (self.root / 'wiki/Guide.md').exists():
+            self.skipTest('requires a case-sensitive filesystem')
+        os.link(guide, self.root / 'wiki/Guide.md')
+        try:
+            (self.root / 'wiki/GUIDE.md').symlink_to(guide)
+        except OSError as error:
+            self.skipTest(str(error))
+        result = self.check()
+        for name in ('Guide.md', 'GUIDE.md'):
+            self.assertIn(f'wiki/{name}: wiki page no topic loads', result.stdout)
+        self.assertNotIn('spelling differs', result.stdout)
+
     def test_equivalent_spellings_pass(self):
         for fields in self.CASES:
             with self.subTest(fields=fields):
