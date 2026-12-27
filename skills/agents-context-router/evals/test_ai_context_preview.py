@@ -21,6 +21,8 @@ class PreviewTests(mounts.MountFixture):
         self.symlink(wiki / 'latest', 'v2/sub', directory=True)
         self.write('modules/kb-core/wiki/v2/steps.md', '# Run\nNew steps\n')
         self.write('modules/kb-core/wiki/steps.md', '# Run\nOld steps\n')
+        if (wiki / 'latest/../steps.md').resolve() != wiki / 'v2/steps.md':
+            self.skipTest('platform resolves .. before following directory symlinks')
         self.inner_cfg['topics']['run'] = {'description': 'Run', 'sources': [{'path': 'wiki/latest/../steps.md'}]}
         self.save_configs()
         load = self.cli('kb/run')

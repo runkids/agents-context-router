@@ -1458,26 +1458,45 @@ def reference_label(text, start, end):
     return None
 
 
+def link_page_path(path):
+    """Preserve the configured link base unless shortening it changes directories."""
+    short = os.path.abspath(path)
+    if os.name == 'posix' and '..' in path.split(os.sep):
+        directory = os.path.realpath(os.path.dirname(path))
+        if directory != os.path.realpath(os.path.dirname(short)):
+            return os.path.join(directory, os.path.basename(path))
+    return short
+
+
+def link_target(page, dest):
+    # Leading dot steps refer to the configured page, even through a directory alias.
+    # Leave the rest to the filesystem, including internal alias/.. and trailing slashes.
+    base = os.path.dirname(page)
+    if os.altsep:
+        dest = dest.replace(os.altsep, os.sep)
+    while dest.startswith(('.' + os.sep, '..' + os.sep)):
+        step, _, dest = dest.partition(os.sep)
+        if step == '..':
+            base = os.path.dirname(base)
+        dest = dest.lstrip(os.sep)
+    return os.path.join(base, dest)
+
+
 def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None, router_links=None):
     """Check links in root instructions, routed sources, wiki pages, and indexed pages."""
     owner = ROOT if root is None else root
     scope = scope or PhysicalPath(owner)
     excluded_roots = tuple(path if isinstance(path, PhysicalPath) else PhysicalPath(path)
                            for path in excluded_roots)
-    sources = {os.path.abspath(os.path.join(owner, s['path'].replace('\\', '/')))
+    sources = {link_page_path(os.path.join(owner, s['path'].replace('\\', '/')))
                for t in cfg['topics'].values() for s in t['sources']}
     wiki = cfg.get('wikiDir', 'wiki')
     skip_wiki = plain_path(wiki) if root is None else wiki
-    router = os.path.abspath(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
+    router = link_page_path(os.path.join(owner, cfg.get('routerFile', f'{wiki}/README.md').replace('\\', '/')))
     root_file = cfg.get('rootInstructions', 'AGENTS.md')
     path = os.path.join(owner, root_file if root is None else root_file.replace('\\', '/'))
-    kernel = os.path.abspath(path)
-    # The outer root opens its configured path verbatim. On POSIX, ".."
-    # after a symlink can reach a different directory than abspath selects.
-    if root is None and os.name == 'posix' and '..' in path.split(os.sep):
-        directory = os.path.realpath(os.path.dirname(path))
-        if directory != os.path.realpath(os.path.dirname(kernel)):
-            kernel = os.path.join(directory, os.path.basename(path))
+    # Mounted instructions are opened through configured_path, which uses abspath.
+    kernel = link_page_path(path) if root is None else os.path.abspath(path)
     paths = sources | {router}
     if root_text is not None:
         paths.add(kernel)
@@ -1535,7 +1554,7 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None,
                     if entry.is_dir():
                         pending.append((entry.path, ancestors | {canonical}))
                     elif entry.name.endswith('.md'):
-                        wiki_paths.add(os.path.abspath(entry.path))
+                        wiki_paths.add(link_page_path(entry.path))
         except OSError as error:
             bad.append(Problem(f'{os.path.relpath(directory, owner).replace(os.sep, "/")}: cannot scan wiki directory: {error}', os.path.relpath(directory, owner).replace(os.sep, '/')))
     for path in sorted(paths | wiki_paths):
@@ -1567,11 +1586,8 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None,
             dest = unquote(re.split(r'[?#]', dest, maxsplit=1)[0])
             if not dest:
                 continue
-            try:
-                target = os.path.realpath(os.path.normpath(os.path.join(os.path.dirname(path), dest)))
-            except (OSError, ValueError):
-                target = ''
-            if not inside_root(target, scope) or not os.path.isfile(target):
+            target = link_target(path, dest)
+            if target.endswith(os.sep) or not inside_root(target, scope) or not os.path.isfile(target):
                 bad.append(Problem(f'{rel}:{line}: relative link {raw!r} is not a file inside repo', rel, line))
             elif path == router and router_links is not None:
                 router_links.targets.add(inventory_name(target, owner))

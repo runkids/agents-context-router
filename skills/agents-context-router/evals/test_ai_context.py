@@ -1074,6 +1074,58 @@ class LinkCheckTests(unittest.TestCase):
                     self.assertEqual(len(self.problems('[x](' + dest + ')')), 1)
         self.assertEqual(self.problems('[x](https&#58;//example.test) [x](&#47;absolute)'), [])
 
+    def assert_link_check(self, expected):
+        self.save_cfg()
+        result = self.cli('check', '--strict', '--json')
+        self.assertEqual(result.returncode, int(bool(expected)), result.stdout + result.stderr)
+        problems = json.loads(result.stdout)['problems']
+        self.assertEqual(problems, [
+            {'kind': 'link', 'file': path, 'line': line,
+             'message': f'{path}:{line}: relative link {raw!r} is not a file inside repo'}
+            for path, line, raw in expected])
+
+    def test_file_link_with_trailing_separator(self):
+        self.write('wiki/guide.md', '# Selected\n[Index](README.md/)\n')
+        self.assert_link_check([('wiki/guide.md', 2, 'README.md/')])
+        self.write('wiki/guide.md', '# Selected\n[Index](README.md)\n')
+        self.assert_link_check([])
+
+    def directory_alias(self, alias, target):
+        (self.root / target).mkdir(parents=True)
+        try:
+            (self.root / alias).symlink_to(self.root / target, target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest('symlink capability unavailable: ' + str(error))
+        if (self.root / alias / '..').resolve() != (self.root / target).parent:
+            self.skipTest('platform resolves .. before following directory symlinks')
+
+    def test_source_and_destination_parent_after_directory_alias(self):
+        self.directory_alias('docs/current', 'docs/edition/sub')
+        self.write('docs/edition/guide.md', '# Guide\n[More](lost.md)\n')
+        (self.root / 'wiki/guide.md').unlink()
+        for source in ['docs/edition/guide.md', 'docs/current/../guide.md']:
+            with self.subTest(source=source):
+                self.cfg['topics']['guide']['sources'] = [{'path': source}]
+                self.assert_link_check([('docs/edition/guide.md', 2, 'lost.md')])
+        self.write('docs/edition/lost.md', '')
+        self.write('wiki/README.md', '[More](../docs/current/../lost.md)')
+        self.assert_link_check([])
+        self.write('docs/lost.md', '')
+        (self.root / 'docs/edition/lost.md').unlink()
+        self.assert_link_check([('docs/edition/guide.md', 2, 'lost.md'),
+                                ('wiki/README.md', 1, '../docs/current/../lost.md')])
+
+    def test_wiki_and_router_parent_after_directory_alias(self):
+        self.directory_alias('latest', 'v2/sub')
+        self.cfg.update(wikiDir='latest/../wiki', routerFile='latest/../index.md',
+                        unrouted={'v2/wiki/extra.md': 'human only', 'wiki/extra.md': 'old copy'})
+        (self.root / 'wiki/README.md').unlink()
+        self.write('wiki/extra.md', 'Old')
+        self.write('index.md', 'Old')
+        self.write('v2/wiki/extra.md', '[Extra](missing.md)')
+        self.write('v2/index.md', '[Router](lost.md)')
+        self.assert_link_check([('v2/index.md', 1, 'lost.md'), ('v2/wiki/extra.md', 1, 'missing.md')])
+
     def test_lexical_aliases_keep_distinct_link_bases(self):
         self.write('docs/guides/page.md', '[x](../target.md)')
         (self.root / 'wiki/guides').symlink_to(self.root / 'docs/guides', target_is_directory=True)
