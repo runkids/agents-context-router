@@ -1087,7 +1087,8 @@ def leading_quote(line, list_indent, open_lists=None):
             space = re.match(r'[ \t]+(?=>)', line[ends[depth]:])
             inside = [width for width, quote_at, _ in open_lists if quote_at == depth]
             if space and inside and indent_prefix(space.group())[1] >= inside[-1]:
-                return ends[depth], [line[:ends[depth]]], inside[-1]
+                quotes = [line[ends[i]:ends[i + 1]] for i in range(depth)]
+                return ends[depth], quotes, inside[-1]
         return 0, [], list_indent
     match = re.match(r'^((?: {0,3}>[ \t]?)+)([ \t]+)>', line)
     if match and list_indent and indent_prefix(match[2])[1] >= list_indent:
@@ -1136,18 +1137,35 @@ def container_prefix(line, list_indent, open_lists=None):
     return (''.join(quotes + lists) + line[pos:] if nested else line), nested, markers, len(''.join(quotes))
 
 
-def block_regions(result, eligible):
+def table_cells(line, header=False):
+    """Return cell offsets, keeping empty cells between unescaped pipes."""
+    pipes = [m.start() for m in re.finditer(r'\\.|[|]', line) if m[0] == '|']
+    if not pipes:
+        return [] if header else [(0, len(line))]
+    cells = list(zip([0] + [p + 1 for p in pipes], pipes + [len(line)]))
+    if not line[:pipes[0]].strip(' \t'):
+        cells.pop(0)
+    if not line[pipes[-1] + 1:].strip(' \t'):
+        cells.pop()
+    return cells
+
+
+def block_regions(result, eligible, rows):
     """Combine adjacent eligible lines belonging to the same paragraph."""
     offsets = [0]
     for ln in result:
         offsets.append(offsets[-1] + len(ln) + 1)
     regions, previous, ended = [], -2, True
-    for index, starts, ends in eligible:
+    for index, start, ends in eligible:
+        if index in rows:
+            regions.extend((offsets[index] + a, offsets[index] + b, index + 1) for a, b in rows[index])
+            previous, ended = index, True
+            continue
         end = offsets[index] + len(result[index])
-        if index == previous + 1 and not starts and not ended:
+        if index == previous + 1 and start is None and not ended:
             regions[-1] = (regions[-1][0], end, regions[-1][2])
         else:
-            regions.append((offsets[index], end, index + 1))
+            regions.append((offsets[index] + (start or 0), end, index + 1))
         previous, ended = index, ends
     return regions
 
@@ -1175,6 +1193,7 @@ def markdown_text(lines, found=None):
     lines = [markdown_line(i, line) for i, line in enumerate(lines)]
     blank = lambda value: re.sub(r'[^\n]', ' ', value)
     result, definitions, eligible = [], [], []
+    rows, table_width = {}, 0
     consumed, owner = 0, (0, 0)
     fence, raw = None, None
     paragraph, quote_depth = False, 0
@@ -1256,6 +1275,7 @@ def markdown_text(lines, found=None):
                 content = ln[prefix:]
         # A marker moved after the quotes can join the quoted text into a false thematic break.
         thematic = THEMATIC.fullmatch(content) and not reopened
+        new_item = False
         while not (fence or raw is not None):
             indent = indent_prefix(content, start=base_column)[1] + extra_indent
             if indent >= 4:
@@ -1267,6 +1287,7 @@ def markdown_text(lines, found=None):
                     end += 1
                 list_indent += 4
                 base_column = list_indent
+                new_item = False
                 lists.append((list_indent, depth, True))
             else:
                 marker = None if thematic else LIST_MARKER.match(content)
@@ -1276,11 +1297,27 @@ def markdown_text(lines, found=None):
                 quote_at, width = markers.pop(0) if markers else (depth, list_indent)
                 if not quote_at:  # Reordering moves a quote's padding after an enclosing marker.
                     list_indent = width
+                new_item = quote_at == depth
                 lists.append((list_indent, quote_at, False))
             prefix += end
             content = ln[prefix:]
             paragraph = False
             thematic = THEMATIC.fullmatch(content)
+        if table_width and lazy is not None:
+            # A table cannot continue lazily outside its enclosing item or quote.
+            paragraph, quote_depth = False, depth
+        if not paragraph:
+            table_width = 0
+        elif (found is None and lazy is None and not table_width and '-' in content and '|' in result[-1]
+              and indent < 4 and re.fullmatch(r'[ \t:|-]+', content)):
+            header = table_cells(result[-1], header=True)
+            cells = table_cells(content, header=True)
+            if (header and len(header) == len(cells)
+                    and all(re.fullmatch(r':?-+:?', content[a:b].strip(' \t')) for a, b in cells)):
+                rows[line_index - 1] = header
+                table_width = len(header)
+                result.append(blank(ln))
+                continue
         mark = LINK_FENCE.match(content)
         if fence:
             result.append(blank(ln))
@@ -1342,12 +1379,19 @@ def markdown_text(lines, found=None):
                     found.append((line_index, len(heading[1]), title))
             boundary = (thematic or BLOCK_HEADING.match(content) or
                         (paragraph and lazy is None and re.fullmatch(r' {0,3}(?:=+|-+)[ \t]*', content)))
+            if table_width and paragraph and not boundary:
+                rows[line_index] = table_cells(result[-1])[:table_width]
+            else:
+                table_width = 0
             if lazy is not None and paragraph and not boundary:
                 lists = lazy
             if content.strip():
-                eligible.append((line_index, not paragraph or bool(boundary), bool(boundary)))
+                start = 0 if not paragraph or boundary else None
+                if new_item and re.match(r'\[[ xX]\](?:[ \t]|$)', content):
+                    start = prefix + 3
+                eligible.append((line_index, start, bool(boundary)))
             paragraph = bool(content.strip()) and not boundary
-    return '\n'.join(result), definitions, block_regions(result, eligible)
+    return '\n'.join(result), definitions, block_regions(result, eligible, rows)
 
 
 def link_destinations(lines, spans=False, code=False):

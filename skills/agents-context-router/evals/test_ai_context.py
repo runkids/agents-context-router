@@ -461,6 +461,62 @@ class LinkCheckTests(unittest.TestCase):
                 self.assertIn(flag + ': expected a boolean', problems[1]['message'])
                 self.assertEqual((problems[0]['file'], problems[0]['line']), ('wiki/README.md', 1))
 
+    def test_task_markers_only_mask_the_start_of_a_new_item(self):
+        for box in ('[x]', '[X]', '[ ]'):
+            self.assertEqual(self.problems(f'- {box} Done\n\n[x]: lost.md'), [])
+            self.assertEqual(list(router.link_destinations([
+                f'- {box} [More](missing.md)', '', '[x]: lost.md'])), [(1, 'missing.md')])
+        for item in ('- Read [x]', '- [x]suffix', '- Read\n  [x]'):
+            self.assertEqual(len(self.problems(item + '\n\n[x]: lost.md')), 1)
+
+    def test_task_markers_belong_to_the_innermost_container(self):
+        for item in ('- > [x] Done', '> - > [x] Done', '- - > [x] Done'):
+            with self.subTest(item=item):
+                self.assertEqual(list(router.link_destinations([item, '', '[x]: lost.md'])), [(3, 'lost.md')])
+        for item in ('> - [x] Done', '- > - [x] Done', '> > - [x] Done', '> > - outer\n> >   > - [x] Done'):
+            with self.subTest(item=item):
+                self.assertEqual(self.problems(item + '\n\n[x]: lost.md'), [])
+        self.assertEqual(list(router.link_destinations([
+            '- [x] [Read', '  more](lost.md)', '', '[x]: box.md'])), [(1, 'lost.md')])
+
+    def test_tables_end_at_container_boundaries(self):
+        for first, inner, outer in [('> ', '> ', ''), ('- ', '  ', ''), ('- > ', '  > ', '  '),
+                                    ('> - ', '>   ', '> '), ('- - ', '    ', '  ')]:
+            with self.subTest(first=first):
+                lines = [first + 'A | B', inner + '--- | ---', inner + 'a | b | [Extra](skip.md)',
+                         outer + 'a | b | [Outside](lost.md)']
+                self.assertEqual(list(router.link_destinations(lines)), [(4, 'lost.md')])
+
+    def test_setext_underline_and_new_list_are_not_table_rows(self):
+        self.assertEqual(list(router.link_destinations([
+            '| Header |', '---', 'a | [Outside](lost.md)'])), [(3, 'lost.md')])
+        self.assertEqual(list(router.link_destinations([
+            'A | B', '--- | ---', '- ` | [Code](skip.md) `'])), [])
+
+    def test_table_cells_bound_code_and_keep_link_offsets(self):
+        lines = ['| A | B | C |', '|---|---|---|', '| ` | [Go](lost.md) | ` |']
+        self.assertEqual(list(router.link_destinations(lines)), [(3, 'lost.md')])
+        line, raw, start, end = next(router.link_destinations(lines, spans=True))
+        self.assertEqual((line, raw, '\n'.join(lines)[start:end]), (3, 'lost.md', '[Go](lost.md)'))
+        lines = ['A | B', ':- | -:', r'`a\|[No](code.md)` | [Go][id]', '||ok|[No](extra.md)|',
+                 '', '[id]: lost.md']
+        self.assertEqual(list(router.link_destinations(lines)), [(6, 'lost.md')])
+        for delimiter in ('ordinary prose', '|---|---|'):
+            self.assertEqual(list(router.link_destinations([
+                'A | B | C', delimiter, '` | [No](code.md) | `'])), [])
+
+    def test_table_rows_and_list_interruptions(self):
+        self.assertEqual(list(router.link_destinations([
+            'A | B', '--- | ---', 'a | b', '[read', 'more](lost.md)'])), [])
+        self.assertEqual(list(router.link_destinations([
+            'A | B | C', '- | - | -', '` | [go](lost.md) | `'])), [])
+        self.assertEqual(list(router.link_destinations([
+            '- [x] A | B', '  --- | ---', '  X | Y', '', '[x]: lost.md'])), [(5, 'lost.md')])
+
+    def test_footnote_task_keeps_the_link_after_the_box(self):
+        self.assertEqual(list(router.link_destinations([
+            '[^n]: - [x] [go](lost.md)', '', '[x]: box.md'])), [(1, 'lost.md')])
+
     def test_cli_missing_link_outside_selected_heading(self):
         self.write('wiki/guide.md', '# Selected\nHello\n# Other\n[Retry](../notes/renamed.md)\n')
         result = self.cli('check')
