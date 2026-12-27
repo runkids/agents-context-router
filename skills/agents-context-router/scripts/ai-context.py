@@ -1746,9 +1746,9 @@ def collect_check(cfg, root=None, excluded_roots=(), namespace='', detail=False)
     percent = cfg.get('warnings', {}).get('budgetPercent')
     warnings = []
     def warn_budget(name, size, cap, **location):
-        if percent is not None and size > 0 and 100 * size / cap > percent:
+        if percent is not None and size > 0 and 100 * size > Decimal(str(cap)) * Decimal(str(percent)):
             warnings.append({'kind': 'budget', **location,
-                             'message': f'{name}: {size}/{cap} B ({cap - size} B left)'})
+                             'message': f'{name}: {size}/{cap} B ({Decimal(str(cap)) - size} B left)'})
 
     bad = []
     budgets = cfg.get('budgets', {})

@@ -134,15 +134,22 @@ class WarningTests(unittest.TestCase):
         self.assertEqual(data['warnings'], [{'kind': 'budget', 'file': 'AGENTS.md',
                                              'message': 'AGENTS.md: 8176/8192 B (16 B left)'}])
 
-        self.cfg['budgets'] = {'rootInstructionsMaxBytes': 100}
-        for size, percent, warns in ((90, 90, False), (100, 90, True), (100, 100, False),
-                                     (101, 90, False), (8, 0, True)):
-            with self.subTest(size=size, percent=percent):
+        for size, cap, percent, left in (
+                (90, 100, 90, None), (100, 100, 90, 0), (100, 100, 100, None),
+                (101, 100, 90, None), (8, 100, 0, 92),
+                (14, 22.4, 62.5, None), (14, 14.1, 90, 0.1),
+                (1000, 1001, 99.9000999000999, 1), (1000, 9000, 11.11111111111111, 8000)):
+            with self.subTest(size=size, cap=cap, percent=percent):
+                self.cfg['budgets'] = {'rootInstructionsMaxBytes': cap}
                 (self.root / 'AGENTS.md').write_bytes(b'`guide`\n' + b'x' * (size - 8))
                 self.save(budgetPercent=percent)
-                data = self.data()
-                self.assertEqual(data['ok'], size <= 100)
-                self.assertEqual(any(w.get('file') == 'AGENTS.md' for w in data['warnings']), warns)
+                result = self.run_check('--strict', '--json')
+                data = json.loads(result.stdout)
+                self.assertEqual(result.returncode, int(size > cap or left is not None))
+                self.assertEqual(data['ok'], size <= cap and left is None)
+                messages = [w['message'] for w in data['warnings'] if w.get('file') == 'AGENTS.md']
+                self.assertEqual(messages, [] if left is None else
+                                 [f'AGENTS.md: {size}/{cap} B ({left} B left)'])
 
         self.cfg['budgets'] = {'rootInstructionsMaxBytes': 0}
         self.write('AGENTS.md', '')
