@@ -20,9 +20,7 @@ To consume an independent router tree already inside the project, add this optio
 }
 ```
 
-The tree must already have its own config with a `topics` object and source lists, plus its own instructions and router index.
-
-Each topic's `sources` is a list of objects with a nonempty `path` and optional string `heading` and booleans `frontmatter`, `stripFrontmatter` (default `false`). Optional path settings are nonempty strings, `indexed`/`skipDirs` are string lists, and `unrouted` is an object. Root/default/per-topic byte caps are nonnegative integers, excluding booleans. Ordinary unknown config fields are accepted; unknown declaration fields are not.
+The module needs its own config, instructions and router index.
 
 Select it through the project router:
 
@@ -35,13 +33,25 @@ python3 scripts/ai-context.py check
 
 The router reads data only: it neither acquires a module nor runs a script from it.
 
+## Before publishing a module
+
+Run `python3 scripts/ai-context.py check --strict` in the module. Strict mode makes warnings fail the check. It still uses standalone rules, so review these additional mount requirements.
+
+- Use a `topics` object with nonempty names. Each topic is an object with a `sources` list and an optional string `description`. Avoid unpaired surrogates in names and descriptions.
+- Give each source object a nonempty string `path`. Optional `heading` is a string and `frontmatter` and `stripFrontmatter` are booleans.
+- Use nonnegative JSON integers for `budgets.rootInstructionsMaxBytes`, `budgets.defaultTopicMaxBytes` and each topic’s `maxBytes`. A standalone check can accept `9000.0`. A mount accepts `9000` and rejects decimals and booleans.
+- Use objects for `budgets` and `unrouted`, and lists of strings for `indexed` and `skipDirs`. Omit `mounts` or set it to `{}`. Nested mounts are unsupported.
+- Use nonempty strings for path settings and regular files for config and content. After resolving symlinks, keep the config, instructions, sources, checked relative links and inventory scans inside the module.
+
+Finally, run `python3 scripts/ai-context.py check` in the parent. This is the authoritative check for mounted validation, placement and namespace conflicts.
+
 ## Names and paths
 
-- A mount declaration has required nonempty string `root`, optional nonempty string `config`, and no other fields. `config` defaults to `wiki/ai-context.json`; for another location use, for example, `"config": "context/router.json"`.
+- A mount declaration has required nonempty string `root`, optional nonempty string `config`, and no other fields. Ordinary unknown fields in the module config are accepted. `config` defaults to `wiki/ai-context.json`; for another location use, for example, `"config": "context/router.json"`.
 - Mount names are single nonempty segments: no slash, backslash, whitespace, control characters, `.` or `..`. A name reserves its entire `<name>/` prefix even when unavailable. A local `kb` can coexist with mount `kb`, but local `kb/guide` collides. Inner topic names may contain `/`; `kb/ops/guide` selects inner `ops/guide`.
 - Relative mount roots resolve from the selected outer root, not cwd or the outer config's directory. Relative mount config paths and document paths resolve from the mounted root. Backslashes normalize to `/`; the router expands neither `~` nor environment variables.
-- A mounted root must be a strict physical descendant of the outer root. Root-equal paths, prefix siblings and escaping symlinks fail. Config, instructions, sources, checked relative links and inventory scans stay physically inside their own root. Contained absolute paths and symlink aliases are accepted; config and content files must be regular files. Relative links retain each source's lexical directory, even for aliases to one physical file.
-- Mounted configs may omit `mounts` or set it to `{}`. Nonempty inner mounts are rejected; declarations are never followed recursively. A mount root cannot contain the outer wiki or history directory, selected config or root instructions, and one mount root cannot be a strict ancestor of another. Two names for the same contained physical root are allowed and checked independently.
+- A mounted root must be a strict physical descendant of the outer root. Root-equal paths, prefix siblings and escaping symlinks fail. Contained absolute paths and symlink aliases are accepted. Relative links retain each source's lexical directory, even for aliases to one physical file.
+- A mount root cannot contain the outer wiki or history directory, selected config or root instructions, and one mount root cannot be a strict ancestor of another. Two names for the same contained physical root are allowed and checked independently.
 
 ## Each root owns its checks
 

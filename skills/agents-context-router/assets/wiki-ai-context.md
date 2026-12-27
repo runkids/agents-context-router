@@ -26,7 +26,7 @@ Use the same environment and script path for `list`, topic commands and CI/hooks
 
 ## Mounted roots (optional)
 
-Use `"mounts"` for nested routers (`kb/guide`). Edit each in its own root. Load `ai-context-mounts` for setup, repairs and `--diagnose`.
+Use `"mounts"` for nested routers (`kb/guide`). Edit each in its own root. Load `ai-context-mounts` for setup, repairs, `--diagnose` and the publishing checklist.
 
 ## When docs must change
 
