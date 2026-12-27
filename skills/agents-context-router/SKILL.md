@@ -12,7 +12,7 @@ Coding agents load the root instruction file (AGENTS.md, CLAUDE.md) on every tas
 ```
 AGENTS.md                 kernel: rules every task needs + how to load more (≤ 8 KB)
 wiki/ai-context.json      local topic → sources; optional mounts of existing contained routers
-scripts/ai-context.py     list | --find <text> | <topic> | check  (bundled with this skill)
+scripts/ai-context.py     list | --find [options] <text> | <topic> | check  (bundled with this skill)
 wiki/README.md            human router table (mirrors the JSON)
 wiki/ai-context.md        in-repo maintenance manual (works without this skill)
 wiki/ai-context-mounts.md its mount contract, as a separate topic
@@ -23,7 +23,7 @@ README.md                 humans: what it is, quickstart, doc map
 
 An agent reads the kernel, picks the one topic that matches its task, and runs `python3 scripts/ai-context.py <topic>` to print only those sections, each marked `<!-- path § heading -->`, so it knows where to edit.
 
-When only an error code or symbol is known, run `python3 scripts/ai-context.py --find E_CAPTCHA`. This case-sensitive literal search reports the first matching location per topic in routed sections, including mounts. Load the relevant topic separately. An invalid topic or unreadable source or mount fails the search without partial results.
+When only an error code or symbol is known, run `python3 scripts/ai-context.py --find E_CAPTCHA`. This case-sensitive literal search reports the first matching location per topic in routed sections, including mounts. Load the relevant topic separately. By default, search errors suppress partial results. Use `--best-effort` to keep other hits. Check stderr for skipped topics or mounts and treat status 1 as incomplete even with no hits.
 
 The layout also **maintains itself** once this skill is gone, because every piece lives in the repo:
 - The kernel's "Keep the docs true" rule makes every agent, on every task, fix a stale doc in the same change that makes it stale.

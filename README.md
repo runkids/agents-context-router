@@ -185,7 +185,7 @@ python3 scripts/ai-context.py list --json
 python3 scripts/ai-context.py check --json
 ```
 
-If all you have is an error code or symbol, `--find E_CAPTCHA` searches routed lines for that exact text, case included. Each matching topic appears once in catalog order with its first source location and nearest heading, for example `debugging  wiki/debugging.md:16  Failure codes`. Load the topic separately. No hits means empty output and status 0. An invalid topic or unreadable source or mount gives status 1 with no partial results.
+If all you have is an error code or symbol, `--find E_CAPTCHA` searches routed lines for that exact text, case included. Each matching topic appears once in catalog order with its first source location and nearest heading, for example `debugging  wiki/debugging.md:16  Failure codes`. Load the topic separately. No hits means empty output and status 0. By default, an invalid topic or unreadable source or mount gives status 1 with no partial results. Use `--find --best-effort E_CAPTCHA` to keep other hits. Each skipped topic or mount and its reason appear on stderr. An incomplete search exits 1 even if no hits remain.
 
 `list --json` and `check --json` print one JSON object with `schemaVersion` (currently 1), `version`, `ok`, `topics` and `problems`; `ok` is false when the outer root or any mount has a problem (or, with `--strict`, a warning), and `check` keeps each mount's problems in its own `mounts` entry, not in top-level `problems`. Refuse schema versions you do not know: new fields keep version 1, and a breaking change bumps it. A config that cannot load or validate prints no JSON; the message goes to stderr and the exit status is 1.
 

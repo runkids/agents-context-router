@@ -107,3 +107,18 @@ class FindTests(mounts.MountFixture):
         self.save_configs()
         result = self.cli('--find', 'absent')
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+
+    def test_best_effort_skips_failed_topics_and_mounts(self):
+        self.cfg['topics']['old'] = {'sources': [{'path': 'wiki/guide.md', 'heading': 'Renamed'}]}
+        self.cfg['mounts']['other'] = {'root': 'modules/missing'}
+        self.inner_cfg['topics']['guide']['sources'].append({'path': 'wiki/missing.md'})
+        self.inner_cfg['topics']['healthy'] = self.config('Healthy')['topics']['guide']
+        self.save_configs()
+        self.assert_failure(self.cli('--find', 'Guide'), 'old', 'Renamed')
+        result = self.cli('--find', '--best-effort', 'Guide')
+        self.assert_failure(result, 'old', 'Renamed', 'kb/guide', 'missing.md', 'other', 'missing root')
+        self.assertEqual(result.stdout, 'guide  wiki/guide.md:1  Guide\n'
+                         'kb/healthy  modules/kb-core/wiki/guide.md:1  Guide\n')
+        result = self.cli('--find', '--best-effort', 'absent')
+        self.assert_failure(result, 'old', 'kb/guide', 'other')
+        self.assertEqual(result.stdout, '')

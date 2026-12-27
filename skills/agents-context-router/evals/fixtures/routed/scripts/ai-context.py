@@ -4,7 +4,7 @@
 usage: ai-context.py list [--json] | check [--json] [--strict] | --version | --help
        ai-context.py [--preview --json] [--dedupe] <topic> [<topic>...]
 
-usage: ai-context.py --find <text>
+usage: ai-context.py --find [--best-effort] <text>
 Search routed lines for a case-sensitive literal and print the first location
 per topic. An empty result is still a success.
 
@@ -1849,28 +1849,37 @@ def first_match(query, topic, root, scope, strip_default):
     return match
 
 
-def find_topics(query, cfg, entries):
-    matches = []
+def find_topics(query, cfg, entries, options):
+    matches, problems = [], []
+    best_effort = '--best-effort' in options
     for entry in [None, *entries]:
         root = ROOT if entry is None else entry.root
         prefix = '' if entry is None else entry.name + '/'
-        label = 'mount ' + entry.name if entry is not None else 'config'
         try:
             owner = cfg if entry is None else load_mount(entry)
             scope = PhysicalPath(root)
-            for name, topic in owner['topics'].items():
-                label = prefix + name
+        except (OSError, ValueError) as error:
+            print(f'mount {diagnostic(entry.name)}: {diagnostic(error)}', file=sys.stderr)
+            if not best_effort:
+                return 1
+            problems.append({'kind': 'mount', 'mount': entry.name, 'message': str(error)})
+            continue
+        for name, topic in owner['topics'].items():
+            label = prefix + name
+            try:
                 if entry is None:
                     validate_topic_shape(owner, name)
                 match = first_match(query, topic, root, scope, owner.get('stripFrontmatter', False))
                 if match is not None:
                     matches.append(f'{diagnostic(label)}  {diagnostic(match)}')
-        except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:
-            print(f'{diagnostic(label)}: {diagnostic(error)}', file=sys.stderr)
-            return 1
+            except (OSError, ValueError, TypeError, LookupError, AttributeError) as error:
+                print(f'{diagnostic(label)}: {diagnostic(error)}', file=sys.stderr)
+                if not best_effort:
+                    return 1
+                problems.append({'kind': 'source', 'topic': label, 'message': str(error)})
     for match in matches:
         print(match)
-    return 0
+    return int(bool(problems))
 
 
 def list_items(cfg, entries, namespaces):
@@ -1914,9 +1923,12 @@ Print only the doc sections a task needs.
 commands:
   list [--json]              list topics and descriptions (the default)
   check [--json] [--strict]  check topics, links, budgets and orphans; --strict also fails on warnings
-  --find <text>              print the first matching location per topic in routed lines
+  --find [options] <text>    print the first matching location per topic in routed lines
   --version                  print the version of this copy
   -h, --help                 print this help
+
+options for --find:
+  --best-effort              skip failed topics or mounts, report errors on stderr and exit 1 if any fail
 
 options for loading topics:
   --dedupe                   print a source shared by several topics only once
@@ -1959,10 +1971,11 @@ def main(argv):
         return 1
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
     if args[0] == '--find' and '--find' not in cfg['topics']:
-        if len(args) != 2 or not args[1]:
+        options = set(args[1:-1])
+        if len(args) < 2 or not args[-1] or options - {'--best-effort'}:
             print('--find requires one nonempty query', file=sys.stderr)
             return 1
-        return find_topics(args[1], cfg, entries)
+        return find_topics(args[-1], cfg, entries, options)
     if args == ['list']:
         sections = {'topics': [], 'notices': [], 'problems': []}
         for section, item in list_items(cfg, entries, namespaces):
