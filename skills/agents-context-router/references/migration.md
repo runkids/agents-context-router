@@ -1,4 +1,6 @@
-# Moving from the 0.x router
+# Moving from the 0.x router to 1.0
+
+The stable 1.0 router works with one project root at a time. Its four operations are `list`, `--find`, loading a topic by name and `check`.
 
 A copied script belongs to its project. Updating the skill does not replace it.
 Keep the original script, configuration, manuals and CI commands together until you have verified the new output. Compare local modifications before replacing anything. A source version alone may not distinguish two development copies.
