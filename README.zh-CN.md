@@ -207,7 +207,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-`list` 和 topic 命令也应使用相同的环境，并将其记录在核心规则的上下文加载命令和验证 hook 中。未指定覆盖值时，根目录是脚本所在目录的上一级，配置文件是 `<root>/wiki/ai-context.json`。通过 `scripts/` 目录之外的符号链接运行时（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），如果链接所在目录的上一级没有 `wiki/ai-context.json`，且未设置 `AI_CONTEXT_CONFIG`，则以链接目标所在目录的上一级作为根目录。只有原本会因缺少配置而失败的运行才会改变；`scripts/` 目录内的符号链接视为该仓库的副本，保留链接自身的根目录。仅指定 `AI_CONTEXT_ROOT` 会选用该仓库的默认配置；仅指定 `AI_CONTEXT_CONFIG` 则保留从脚本位置推导的根目录。覆盖值为空或未设置时使用默认值。设置 `AI_CONTEXT_LOG=<file>` 后，每请求一个 topic 就向本地文件追加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 为 0。`list`、`--find`、`check`、`--version` 和失败的运行不写入任何内容；文件无法写入时只向 stderr 输出一行，topic 仍照常输出。文件所在目录必须已存在，相对路径从调用时的当前工作目录解析。写入失败可能留下不完整的行，读取方应跳过无法解析的行。
+`list` 和 topic 命令也应使用相同的环境，并将其记录在核心规则的上下文加载命令和验证 hook 中。未指定覆盖值时，根目录是脚本所在目录的上一级，配置文件是 `<root>/wiki/ai-context.json`。通过 `scripts/` 目录之外的符号链接运行时（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），如果链接所在目录的上一级没有 `wiki/ai-context.json`，且未设置 `AI_CONTEXT_CONFIG`，则以链接目标所在目录的上一级作为根目录。只有原本会因缺少配置而失败的运行才会改变；`scripts/` 目录内的符号链接视为该仓库的副本，保留链接自身的根目录。仅指定 `AI_CONTEXT_ROOT` 会选用该仓库的默认配置；仅指定 `AI_CONTEXT_CONFIG` 则保留从脚本位置推导的根目录。覆盖值为空或未设置时使用默认值。设置 `AI_CONTEXT_LOG=<file>` 后，每请求一个 topic 就向本地文件追加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 为 0。`list`、`--find`、`check`、`--version` 和失败的运行不写入任何内容；文件无法写入时只向 stderr 输出一行，topic 仍照常输出。文件所在目录必须已存在，相对路径从调用时的当前工作目录解析。写入失败可能留下不完整的行，读取方应跳过无法解析的行。 写入中断后，请停止所有写入并备份日志。如果最后一行不完整，请在行尾添加换行符后再恢复写入。
 
 同时设置 `AI_CONTEXT_LOG_GROUP=1` 后，每行还会包含 `"group":[位置,总数]`。位置从 1 开始，总数是本次调用请求的 topic 数量。
 

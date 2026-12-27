@@ -67,6 +67,7 @@ AI_CONTEXT_LOG=<file> appends one JSON line per requested topic (time, root, top
 AI_CONTEXT_LOG_GROUP=1 adds group: [one-based position, topic count] within each call.
 The file's directory must already exist; a relative path resolves from the invocation cwd.
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
+Before resuming, stop all writers, back up the log and add a newline after any incomplete final line.
 No dependencies beyond the Python 3.8+ standard library.
 """
 import difflib, fnmatch, functools, json, os, posixpath, re, stat, sys, time, unicodedata

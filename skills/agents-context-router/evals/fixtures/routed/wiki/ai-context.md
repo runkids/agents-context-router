@@ -30,6 +30,8 @@ Set `AI_CONTEXT_LOG=<file>` to append one JSON line per requested topic. The dir
 
 Set `AI_CONTEXT_LOG_GROUP=1` as well to add `"group":[position,count]`. In an intact log with one writer, read consecutive rows from position 1 through the topic count, including repeats. A single call for `one two` gives `[1,2]` then `[2,2]`. Two separate calls each give `[1,1]`. Timestamps alone cannot establish call boundaries in older rows.
 
+After an interrupted write, stop all writers and keep a copy of the log. If the last line is incomplete and lacks a newline, append a newline before resuming. Otherwise the fragment can swallow the next record. Skip unreadable lines when reviewing the log.
+
 ## Mounted roots (optional)
 
 The `"mounts"` config field adds an existing router tree inside this project, selected as `kb/guide`. Edit a mounted topic in its own root. Before adding or changing a mount, or fixing a mount failure, load the `ai-context-mounts` topic.

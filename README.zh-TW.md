@@ -207,7 +207,7 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-`list` 和 topic 指令也應使用相同的環境，並將其記錄在核心規則的 context 載入指令和驗證 hook 中。未指定覆寫值時，根目錄是腳本所在目錄的上一層，設定檔是 `<root>/wiki/ai-context.json`。透過 `scripts/` 目錄之外的符號連結執行時（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），若連結所在目錄的上一層沒有 `wiki/ai-context.json`，且未設定 `AI_CONTEXT_CONFIG`，則以連結目標所在目錄的上一層作為根目錄。只有原本會因缺少設定檔而失敗的執行才會改變；`scripts/` 目錄內的符號連結視為該儲存庫的副本，保留連結本身的根目錄。只指定 `AI_CONTEXT_ROOT` 會選用該儲存庫的預設設定；只指定 `AI_CONTEXT_CONFIG` 則保留從腳本位置推導的根目錄。覆寫值為空或未設定時使用預設值。設定 `AI_CONTEXT_LOG=<file>` 後，每請求一個 topic 就會向本機檔案附加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 為 0。`list`、`--find`、`check`、`--version` 和失敗的執行不會寫入任何內容；檔案無法寫入時只會向 stderr 輸出一行，topic 仍照常輸出。檔案所在目錄必須已存在，相對路徑從呼叫時的目前工作目錄解析。寫入失敗可能留下不完整的行，讀取方應跳過無法解析的行。
+`list` 和 topic 指令也應使用相同的環境，並將其記錄在核心規則的 context 載入指令和驗證 hook 中。未指定覆寫值時，根目錄是腳本所在目錄的上一層，設定檔是 `<root>/wiki/ai-context.json`。透過 `scripts/` 目錄之外的符號連結執行時（例如指向 `/work/repo/scripts/ai-context.py` 的 `~/.local/bin/ai-context`），若連結所在目錄的上一層沒有 `wiki/ai-context.json`，且未設定 `AI_CONTEXT_CONFIG`，則以連結目標所在目錄的上一層作為根目錄。只有原本會因缺少設定檔而失敗的執行才會改變；`scripts/` 目錄內的符號連結視為該儲存庫的副本，保留連結本身的根目錄。只指定 `AI_CONTEXT_ROOT` 會選用該儲存庫的預設設定；只指定 `AI_CONTEXT_CONFIG` 則保留從腳本位置推導的根目錄。覆寫值為空或未設定時使用預設值。設定 `AI_CONTEXT_LOG=<file>` 後，每請求一個 topic 就會向本機檔案附加一行 JSON（`time`、`root`、`topic`、`bytes`）；被 `--dedupe` 去掉的 topic 其 `bytes` 為 0。`list`、`--find`、`check`、`--version` 和失敗的執行不會寫入任何內容；檔案無法寫入時只會向 stderr 輸出一行，topic 仍照常輸出。檔案所在目錄必須已存在，相對路徑從呼叫時的目前工作目錄解析。寫入失敗可能留下不完整的行，讀取方應跳過無法解析的行。 寫入中斷後，請停止所有寫入並備份記錄檔。如果最後一行不完整，請在行尾加入換行字元後再恢復寫入。
 
 同時設定 `AI_CONTEXT_LOG_GROUP=1` 後，每行還會包含 `"group":[位置,總數]`。位置從 1 開始，總數是這次呼叫所請求的 topic 數量。
 
