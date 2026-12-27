@@ -61,6 +61,37 @@ class PreviewTests(mounts.MountFixture):
             source = json.loads(result.stdout)['topics'][0]['sources'][0]
             self.assertEqual((source['startLine'], source['endLine']), (start, end))
 
+    def test_containment_only_uses_kept_ranges_from_earlier_topics(self):
+        self.write('wiki/guide.md', '# Guide\n## Build\nCompile first.\n## Ship\nPublish.\n')
+        whole = {'path': 'wiki/guide.md'}
+        build = dict(whole, heading='Build')
+        self.cfg['topics'].update(build={'sources': [build]}, both={'sources': [whole, build]})
+        self.save_configs()
+        for args, expected in [
+                (['--dedupe', 'guide', 'build'], [None, 'guide']),
+                (['build', 'guide'], [None, None]),
+                (['both', 'guide', 'build'], [None, None, 'both', 'both']),
+                (['--dedupe', 'guide', 'guide'], [None, None]),
+                (['kb/guide', 'kb/guide'], [None, 'kb/guide'])]:
+            topics = json.loads(self.preview('--explain', *args).stdout)['topics']
+            self.assertEqual([s.get('containedIn') for t in topics for s in t['sources']], expected)
+        plain = json.loads(self.preview('guide', 'build').stdout)['topics']
+        self.assertEqual([(s['startLine'], s['endLine']) for t in plain for s in t['sources']], [(1, 5), (2, 3)])
+        self.assertNotIn('containedIn', plain[1]['sources'][0])
+        self.assertEqual(self.cli('--dedupe', 'guide', 'build').stdout.count('Compile first.'), 2)
+        self.write('wiki/guide.md', '  ')
+        topics = json.loads(self.preview('--explain', 'guide', 'guide').stdout)['topics']
+        self.assertNotIn('containedIn', topics[1]['sources'][0])
+
+    def test_containment_tracks_physical_files_within_one_owner(self):
+        path = self.module_root / 'wiki/guide.md'
+        path.unlink()
+        os.link(self.root / 'wiki/guide.md', path)
+        self.cfg['topics']['alias'] = {'sources': [{'path': 'modules/kb-core/wiki/guide.md'}]}
+        self.save_configs()
+        topics = json.loads(self.preview('--explain', 'guide', 'alias', 'kb/guide').stdout)['topics']
+        self.assertEqual([t['sources'][0].get('containedIn') for t in topics], [None, 'guide', None])
+
     def test_explain_kernel_per_owner(self):
         self.cfg['topics']['guide']['sources'] = [{'path': 'AGENTS.md'}]
         self.inner_cfg['rootInstructions'] = 'wiki/guide.md'

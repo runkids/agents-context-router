@@ -253,6 +253,10 @@ Preview returns no bodies, never writes `AI_CONTEXT_LOG` and prints no JSON
 if a requested source fails.
 If both `--preview` and `--json` are local topic names, the pair loads them normally.
 
+For each nonempty range kept in the load, `--explain` adds `containedIn` when
+an earlier topic covers the entire range in the same file and root. It names
+the first such topic. The hint leaves the load and `--dedupe` unchanged.
+
 Add `--explain` to preview to flag the configured root instructions (`kernel: true`).
 If removing one exact repeat would meet a topic’s budget, `check` reports both
 source positions, counting from 1. The check still fails until the topic fits.

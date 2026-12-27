@@ -112,7 +112,7 @@ Some text changes buckets. A lesson belongs in its task topic unless an agent wo
 
 For multi-topic loads with repeated sources, opt in with `python3 scripts/ai-context.py --dedupe <topic> <topic>`. It keeps the first exact owner/path/heading source and its marker, without merging overlapping sections or changing single-topic output and independent `check` budgets. All sources still validate before output. See the copied manual for the precise contract.
 
-To estimate a load before requesting it, run `python3 scripts/ai-context.py --preview --json --dedupe <topic> <topic>`. Omit `--dedupe` to measure an ordinary load. The result gives total UTF-8 bytes and each source’s original line range, including omitted sources, without printing bodies or writing `AI_CONTEXT_LOG`. Add `--explain` after `--json` to flag the kernel (`kernel: true`). If both `--preview` and `--json` are local topic names, the pair loads them normally.
+To estimate a load before requesting it, run `python3 scripts/ai-context.py --preview --json --dedupe <topic> <topic>`. Omit `--dedupe` to measure an ordinary load. The result gives total UTF-8 bytes and each source’s original line range, including omitted sources, without printing bodies or writing `AI_CONTEXT_LOG`. Add `--explain` after `--json` for `kernel: true` and `containedIn` (first earlier topic covering the range). If both `--preview` and `--json` are local topic names, the pair loads them normally.
 
 ### 4b. Make drift fail the build
 

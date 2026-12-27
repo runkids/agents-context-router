@@ -225,6 +225,8 @@ OKF 형식 wiki에서는 설정 파일 최상위에 `"okfReservedPages": true`�
 
 topic 인수 앞에 `--preview --json`을 붙이면(예: `python3 scripts/ai-context.py --preview --json --dedupe a b`) 요청이 무엇을 불러올지 미리 확인할 수 있습니다. `bytes`는 마운트된 경로, 구분자, 마지막 줄바꿈을 포함한 전체 출력의 UTF-8 바이트 수입니다. `--dedupe`를 빼면 중복된 소스도 함께 셉니다. `topics`는 요청한 순서와 반복을 그대로 유지합니다. 각 topic에는 `name`과 `sources`가 있고, 각 소스에는 표시되는 `path`, 제목을 지정한 경우의 `heading`, 원본 파일의 줄 범위인 `startLine`과 `endLine`(1부터 세며 양 끝 줄을 포함하고, 본문이 비어 있으면 둘 다 null), `--dedupe`로 생략되었는지를 나타내는 `omitted`가 있습니다. 미리보기는 본문을 출력하거나 `AI_CONTEXT_LOG`에 기록하지 않으며, 요청한 소스가 하나라도 실패하면 JSON을 출력하지 않습니다. 단, `--preview`와 `--json`이 모두 로컬 topic 이름이면 두 topic을 평소처럼 불러옵니다.
 
+같은 루트의 같은 파일에서 앞선 주제가 해당 범위 전체를 포함하면 `--explain`은 첫 번째 주제 이름을 `containedIn`에 표시합니다. 출력 내용은 그대로입니다.
+
 미리보기에 `--explain`을 추가하면 설정된 루트 지침 파일에 `kernel: true`가 표시됩니다. 중복 소스 하나를 제거해 예산을 맞출 수 있으면 `check`가 두 위치를 알려 줍니다.
 
 ## 기존 router 트리

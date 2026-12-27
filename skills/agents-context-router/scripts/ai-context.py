@@ -694,11 +694,13 @@ def file_identity(path):
     return info.st_dev, info.st_ino
 
 
-def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None, explain=False, repeats=None):
+def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sources=None,
+           ranges=None, requested=None, repeats=None):
     """Render one topic. With seen, omit exact sources an earlier topic already printed."""
     owner = ROOT if root is None else root
     kernel = None
-    if explain:
+    pending = []
+    if ranges is not None:
         try:
             kernel = file_identity(configured_path(cfg.get('rootInstructions', 'AGENTS.md'),
                                                    owner, 'rootInstructions'))
@@ -724,8 +726,17 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
                       'omitted': omitted}
             if 'heading' in s:
                 source['heading'] = s['heading']
-            if kernel is not None and file_identity(os.path.join(owner, s['path'].replace('\\', '/'))) == kernel:
-                source['kernel'] = True
+            if ranges is not None:
+                identity = file_identity(os.path.join(owner, s['path'].replace('\\', '/')))
+                if identity == kernel:
+                    source['kernel'] = True
+                if not omitted and first is not None:
+                    file_key = (owner, identity)
+                    for start_line, end_line, earlier in ranges.get(file_key, ()):
+                        if start_line <= first and source['endLine'] <= end_line:
+                            source['containedIn'] = earlier
+                            break
+                    pending.append((file_key, (first, source['endLine'], requested)))
             sources.append(source)
         if cfg.get('compactPathLinks', False):
             body = compact_path_links(body, s['path'], root=root, display_root=display_root)
@@ -734,6 +745,9 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
             out.append(f'<!-- {where} -->\n{body}')
             if repeats is not None and original != position:
                 repeats.append((position, original, len(out[-1].encode())))
+    # Only earlier topics can contain this topic's sources.
+    for file_key, interval in pending:
+        ranges.setdefault(file_key, []).append(interval)
     if seen is not None:
         seen.update(current)
     return '\n\n'.join(out)
@@ -1941,7 +1955,7 @@ commands:
 options for loading topics:
   --dedupe                   print a source shared by several topics only once
   --preview --json           print source line ranges and total bytes instead of the text
-  --explain                  flag the configured kernel in preview (kernel: true)"""
+  --explain                  flag kernel sources and ranges covered by earlier topics (containedIn)"""
 
 
 def local_topic(name):
@@ -2060,10 +2074,12 @@ def main(argv):
             print(f'{diagnostic(requested)}: {diagnostic(error)}', file=sys.stderr)
             return 1
     rendered, topics, seen = [], [], set() if dedupe else None
+    ranges = {} if explain else None
     for requested, owner_cfg, topic, owner_root in selected:
         try:
             sources = [] if preview else None
-            body = render(owner_cfg, topic, root=owner_root, sources=sources, explain=explain,
+            body = render(owner_cfg, topic, root=owner_root, sources=sources,
+                          ranges=ranges, requested=requested,
                           display_root=ROOT if owner_root is not None else None, seen=seen)
             rendered.append((requested, body))
             if preview:
