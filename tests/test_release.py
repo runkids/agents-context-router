@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -59,7 +60,10 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(path=name):
                 path = self.root / name
                 original = path.read_text(encoding='utf-8')
-                path.write_text(original.replace(version, '99.98.97', 1), encoding='utf-8')
+                # The schema URL can contain the same version as the plugin.
+                pattern = rf"""(['"]){re.escape(version)}\1"""
+                changed = re.sub(pattern, r'\g<1>99.98.97\1', original, count=1)
+                path.write_text(changed, encoding='utf-8')
                 result = self.check_versions()
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(name, result.stderr)
