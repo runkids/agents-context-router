@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.0.0](https://github.com/runkids/agents-context-router/compare/v0.8.0...v1.0.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* The active router drops mounts, indexed pages, optional warnings and strict mode, Markdown link checks and compaction, OKF exemptions, usage logs, JSON output, previews and deduplication. Review CI and configuration before replacing a copied router.
+
+### Features
+
+* **check:** add opt-in warnings for hidden kernels, imports, unknown keys and unlisted topics ([#72](https://github.com/runkids/agents-context-router/issues/72)) ([90868b2](https://github.com/runkids/agents-context-router/commit/90868b211aedd2cfe649beeb587d2e15533cd4b4))
+* simplify context routing around one project and four operations ([#162](https://github.com/runkids/agents-context-router/issues/162)) ([43af69e](https://github.com/runkids/agents-context-router/commit/43af69e9290a9364d3f3080ea5a565aff8ec4013))
+
+
+### Bug Fixes
+
+* follow Markdown blocks when selecting headings and report config errors in one line ([#68](https://github.com/runkids/agents-context-router/issues/68)) ([f7a0c4a](https://github.com/runkids/agents-context-router/commit/f7a0c4ab31d3279a4e7f78d6ac236eb8df982763))
+* make the router script executable ([#148](https://github.com/runkids/agents-context-router/issues/148)) ([6972fa6](https://github.com/runkids/agents-context-router/commit/6972fa685e916ddfd7e6e800b08a64e14044805a))
+* normalize main-root paths in check, speed up mounts, add --help and fix the Codex install ([#69](https://github.com/runkids/agents-context-router/issues/69)) ([59e3e19](https://github.com/runkids/agents-context-router/commit/59e3e190615cb9f5dd6ff24cda61c50d94331606))
+* restore heading speed and correct whitespace, import and shadow edge cases ([#140](https://github.com/runkids/agents-context-router/issues/140)) ([de95ed9](https://github.com/runkids/agents-context-router/commit/de95ed9df2205b08be2d328eacaaf0cbcf410da7))
+* split the mount contract out of the manual and close gaps in the skill's guidance ([#70](https://github.com/runkids/agents-context-router/issues/70)) ([9a9aeec](https://github.com/runkids/agents-context-router/commit/9a9aeec6fc07066dca35ae8230d6ed8fc5b7ecb7))
+
+
+### Documentation
+
+* identify the stable 1.0 router in the migration guide ([#163](https://github.com/runkids/agents-context-router/issues/163)) ([7f1c92e](https://github.com/runkids/agents-context-router/commit/7f1c92e1abda70486581ef4731b4c369edbd2f8f))
+
 ## [0.8.0](https://github.com/runkids/agents-context-router/compare/v0.7.0...v0.8.0) (2026-12-25)
 
 
