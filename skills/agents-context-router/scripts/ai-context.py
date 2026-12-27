@@ -939,8 +939,8 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None, di
     def builtin_skip(name):
         return name.startswith('.') or name in ('node_modules', 'dist', 'build', 'vendor', 'target')
     if root is None:
-        if wiki == '.' and os.path.isabs(configured_wiki):
-            bad.append(Problem('wikiDir: cannot scan the absolute project root for orphans', kind='config'))
+        if wiki == '.' and (os.path.isabs(configured_wiki) or os.path.abspath(scan.wiki) != owner):
+            bad.append(Problem('wikiDir: cannot scan the project root for orphans via a link or absolute path', kind='config'))
         elif (wiki != '.' and any(map(builtin_skip, wiki.split('/')))
               and os.path.abspath(scan.wiki) != os.path.realpath(scan.wiki)):
             bad.append(Problem(f'wikiDir: linked wiki resolves to excluded directory {wiki}', kind='config'))

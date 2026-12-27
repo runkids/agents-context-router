@@ -82,6 +82,19 @@ class PathSpellingTests(unittest.TestCase):
                             historyDir='wiki/history')
         self.assertIn('FAIL wikiDir:', result.stdout)
 
+    def test_link_to_project_root_cannot_hide_an_unrouted_page(self):
+        try:
+            (self.root / 'linked').symlink_to(self.root, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        write_fixture(self.root, 'wiki/README.md', 'wiki/history/m1.md\n')
+        write_fixture(self.root, 'unused.md', '# No route')
+        result = self.check(wikiDir='linked', routerFile='wiki/README.md',
+                            historyDir='wiki/history')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('FAIL wikiDir:', result.stdout)
+        self.assertIn('project root', result.stdout)
+
     def test_linked_excluded_wiki(self):
         (self.root / 'wiki').rename(self.root / '.docs')
         try:
