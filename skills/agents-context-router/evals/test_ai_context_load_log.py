@@ -1,16 +1,18 @@
 """Opt-in AI_CONTEXT_LOG: one JSON line per requested topic, never at the cost of output."""
 import copy
 import json
+import os
+from unittest.mock import patch
 import test_ai_context_mounts as mounts
 from fixture_helpers import run_router
 
 
 class LoadLogTests(mounts.MountFixture):
-    def run_logged(self, log, *args):
+    def run_logged(self, log, *args, **env):
         return run_router(mounts.SCRIPT, *args, overrides={
             'AI_CONTEXT_ROOT': str(self.root),
             'AI_CONTEXT_CONFIG': str(self.root / 'wiki/ai-context.json'),
-            'AI_CONTEXT_LOG': str(log)})
+            'AI_CONTEXT_LOG': str(log), **env})
 
     def records(self, log):
         return [json.loads(line) for line in log.read_text(encoding='utf-8').splitlines()]
@@ -44,6 +46,35 @@ class LoadLogTests(mounts.MountFixture):
             'AI_CONTEXT_LOG': 'rel.jsonl'}, cwd=self.parent)
         self.assertEqual(relative.returncode, 0)
         self.assertEqual(self.records(self.parent / 'rel.jsonl')[0]['topic'], 'guide')
+
+    def test_group_distinguishes_calls_in_the_same_second(self):
+        log = self.parent / 'loads.jsonl'
+        pair = [('one', 'first'), ('two', 'second')]
+        with patch.dict(os.environ, AI_CONTEXT_LOG=str(log), AI_CONTEXT_LOG_GROUP='1'), \
+                patch.object(mounts.router.time, 'strftime', return_value='2026-01-01T00:00:00Z'):
+            mounts.router.log_loads(pair)
+            for item in pair:
+                mounts.router.log_loads([item])
+        self.assertEqual([row.get('group') for row in self.records(log)],
+                         [[1, 2], [2, 2], [1, 1], [1, 1]])
+
+    def test_group_is_opt_in_and_counts_repeated_topics(self):
+        args = ('--dedupe', 'guide', 'kb/guide', 'guide')
+        plain = self.cli(*args)
+        self.assertEqual(plain.returncode, 0)
+        for value in ('', '0', '1'):
+            log = self.parent / f'loads{value}.jsonl'
+            result = self.run_logged(log, *args, AI_CONTEXT_LOG_GROUP=value)
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (plain.returncode, plain.stdout, plain.stderr))
+            rows = self.records(log)
+            self.assertEqual([row['topic'] for row in rows], list(args[1:]))
+            self.assertEqual(rows[-1]['bytes'], 0)
+            if value == '1':
+                self.assertEqual([row['group'] for row in rows], [[1, 3], [2, 3], [3, 3]])
+            else:
+                for row in rows:
+                    self.assertEqual(set(row), {'time', 'root', 'topic', 'bytes'})
 
     def test_dedupe_records_zero(self):
         self.cfg['topics']['second'] = copy.deepcopy(self.cfg['topics']['guide'])

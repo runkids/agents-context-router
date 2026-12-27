@@ -64,6 +64,7 @@ For a shared installation, set AI_CONTEXT_ROOT and optionally AI_CONTEXT_CONFIG
 the invocation cwd independently; relative paths inside the config resolve from ROOT.
 Empty or unset overrides use the defaults.
 AI_CONTEXT_LOG=<file> appends one JSON line per requested topic (time, root, topic, bytes).
+AI_CONTEXT_LOG_GROUP=1 adds group: [one-based position, topic count] within each call.
 The file's directory must already exist; a relative path resolves from the invocation cwd.
 A failed write can leave a partial line that also swallows the next run's first record; readers should skip lines that do not parse.
 No dependencies beyond the Python 3.8+ standard library.
@@ -1896,11 +1897,16 @@ def log_loads(rendered):
     if not path:
         return
     now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-    lines = ''.join(json.dumps({'time': now, 'root': ROOT, 'topic': topic, 'bytes': len(body.encode())}) + '\n'
-                    for topic, body in rendered)
+    grouped = os.environ.get('AI_CONTEXT_LOG_GROUP') == '1'
+    lines = []
+    for position, (topic, body) in enumerate(rendered, 1):
+        record = {'time': now, 'root': ROOT, 'topic': topic, 'bytes': len(body.encode())}
+        if grouped:
+            record['group'] = [position, len(rendered)]
+        lines.append(json.dumps(record) + '\n')
     try:
         with open(path, 'a', encoding='utf-8', newline='') as log:
-            log.write(lines)
+            log.write(''.join(lines))
     except (OSError, ValueError) as error:
         print(f'cannot write AI_CONTEXT_LOG: {diagnostic(error)}', file=sys.stderr)
 

@@ -22,7 +22,13 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
   python3 /opt/tools/ai-context.py check
 ```
 
-Use the same environment and script path for `list`, topic commands and CI/hooks; update commands in the kernel, this manual and the wiki index accordingly. When using an external config, replace their default config references with the selected path, including source-of-truth statements and topic-edit steps. `AI_CONTEXT_ROOT` alone uses that root's default config. `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. Both selections are canonicalized; relative overrides resolve independently from invocation cwd, without tilde or shell-variable expansion. Relative paths inside the config resolve from the selected root, even with an external config. `AI_CONTEXT_LOG=<file>` logs topic loads; see the script header.
+Use the same environment and script path for `list`, topic commands and CI/hooks; update commands in the kernel, this manual and the wiki index accordingly. When using an external config, replace their default config references with the selected path, including source-of-truth statements and topic-edit steps. `AI_CONTEXT_ROOT` alone uses that root's default config. `AI_CONTEXT_CONFIG` alone keeps the script-derived root. Empty or unset overrides use the defaults. Both selections are canonicalized; relative overrides resolve independently from invocation cwd, without tilde or shell-variable expansion. Relative paths inside the config resolve from the selected root, even with an external config.
+
+## Topic load log
+
+Set `AI_CONTEXT_LOG=<file>` to append one JSON line per requested topic. The directory must exist. Relative paths start at the invocation cwd.
+
+Set `AI_CONTEXT_LOG_GROUP=1` as well to add `"group":[position,count]`. In an intact log with one writer, read consecutive rows from position 1 through the topic count, including repeats. A single call for `one two` gives `[1,2]` then `[2,2]`. Two separate calls each give `[1,1]`. Timestamps alone cannot establish call boundaries in older rows.
 
 ## Mounted roots (optional)
 
