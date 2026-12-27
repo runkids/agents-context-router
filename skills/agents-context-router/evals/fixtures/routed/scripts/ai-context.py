@@ -69,7 +69,7 @@ A failed write can leave a partial line that also swallows the next run's first 
 No dependencies beyond the Python 3.8+ standard library.
 """
 import difflib, fnmatch, functools, json, os, posixpath, re, stat, sys, time, unicodedata
-from collections import namedtuple
+from collections import Counter, namedtuple
 from urllib.parse import unquote
 from html import unescape
 from html.entities import html5
@@ -608,7 +608,15 @@ def source_path(src, root, scope):
 def source_lines(src, root, scope):
     """Read a source within its owning root without transforming its contents."""
     path = source_path(src, root, scope)
-    return read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
+    try:
+        return read_text(path, root, f'{src["path"]}: outside repo', scope=scope).split('\n')
+    except UnicodeDecodeError as error:
+        raise ValueError(f'{src["path"]}: {error}; save as UTF-8') from error
+
+
+def spelling_hint(value, choices, prefix=''):
+    matches = difflib.get_close_matches(value, choices, 1)
+    return f' (did you mean {prefix + matches[0]!r}?)' if matches else ''
 
 
 def section_lines(src, root=None, scope=None, strip_default=False):
@@ -636,7 +644,11 @@ def select_section(src, root=None, scope=None, strip_default=False):
     hs = list(headings(lines, frontmatter=frontmatter))
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
-        raise ValueError(f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x')
+        message = f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x'
+        if not hits and isinstance(src['heading'], str):
+            counts = Counter(title for _, _, title in hs)
+            message += spelling_hint(src['heading'], (title for title in counts if counts[title] == 1))
+        raise ValueError(message)
     start, level = hits[0]
     end = next((i for i, lv, _ in hs if i > start and lv <= level), len(lines))
     return start, lines[start:end], hs
@@ -1548,7 +1560,12 @@ def link_problems(cfg, root=None, excluded_roots=(), scope=None, root_text=None)
             except (OSError, ValueError):
                 target = ''
             if not inside_root(target, scope) or not os.path.isfile(target):
-                bad.append(Problem(f'{rel}:{line}: relative link {raw!r} is not a file inside repo', rel, line))
+                message = f'{rel}:{line}: relative link {raw!r} is not a file inside repo'
+                if target and inside_root(target, scope, allow_root=True) and os.path.isdir(target):
+                    readme = os.path.join(target, 'README.md')
+                    if inside_root(readme, scope) and os.path.isfile(readme):
+                        message += ' (try README.md in that directory)'
+                bad.append(Problem(message, rel, line))
     return bad
 
 
@@ -1886,10 +1903,15 @@ def find_topics(query, cfg, entries):
     return 0
 
 
-def list_items(cfg, entries, namespaces):
-    for name, topic in cfg['topics'].items():
+def local_names(cfg, namespaces):
+    for name in cfg['topics']:
         if name.split('/', 1)[0] not in namespaces or '/' not in name:
-            yield 'topics', {'name': name, 'description': topic_description(topic, ROOT)}
+            yield name
+
+
+def list_items(cfg, entries, namespaces):
+    for name in local_names(cfg, namespaces):
+        yield 'topics', {'name': name, 'description': topic_description(cfg['topics'][name], ROOT)}
     for entry in entries:
         try:
             mounted = load_mount(entry)
@@ -2040,7 +2062,11 @@ def main(argv):
             else:
                 owner_cfg, owner_root, topic = cfg, None, requested
             if topic not in owner_cfg['topics']:
-                print(f'unknown topic {requested!r}; rerun this script with list', file=sys.stderr)
+                if entry is None:
+                    hint = spelling_hint(topic, local_names(cfg, namespaces))
+                else:
+                    hint = spelling_hint(topic, owner_cfg['topics'], prefix + '/')
+                print(f'unknown topic {requested!r}; rerun this script with list{hint}', file=sys.stderr)
                 return 1
             if entry is None:
                 validate_topic_shape(owner_cfg, topic)

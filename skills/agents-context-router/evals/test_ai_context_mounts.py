@@ -153,6 +153,24 @@ class MountRoutingTests(MountFixture):
         self.assertEqual(result.stdout, '<!-- modules/kb-core/wiki/中文.md § 選擇 -->\n## 選擇\n內容。\n')
         self.assertIn(f'{"知識/指南":18} 操作說明 [modules/kb-core]', self.cli('list').stdout)
 
+    def test_topic_hint_stays_in_the_selected_namespace(self):
+        self.cfg['mounts']['other'] = {'root': 'modules/other'}
+        self.cfg['topics']['other/hidden'] = self.cfg['topics']['guide']
+        self.save_configs()
+        for name, hint in [('guid', 'guide'), ('kb/guid', 'kb/guide'), ('othe/hidden', None), ('distant', None)]:
+            with self.subTest(name=name):
+                result = self.cli(name)
+                self.assertEqual((result.returncode, result.stdout), (1, ''))
+                advice = f'unknown topic {name!r}; rerun this script with list'
+                self.assertEqual(result.stderr.strip(), advice + (f' (did you mean {hint!r}?)' if hint else ''))
+
+    def test_directory_hint_rejects_a_readme_outside_the_mount(self):
+        self.write('modules/kb-core/wiki/guide.md', '[docs](../docs/)\n')
+        self.symlink(self.module_root / 'docs/README.md', self.root / 'wiki/README.md')
+        result = self.cli('check')
+        self.assert_failure(result, "'../docs/' is not a file inside repo")
+        self.assertNotIn('README.md', result.stdout)
+
     def test_namespace_dispatch(self):
         self.cfg['topics']['kb'] = copy.deepcopy(self.cfg['topics']['guide'])
         self.inner_cfg['topics']['ops/guide'] = copy.deepcopy(self.inner_cfg['topics']['guide'])

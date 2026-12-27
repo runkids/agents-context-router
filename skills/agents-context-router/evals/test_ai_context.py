@@ -126,6 +126,40 @@ class CheckTests(unittest.TestCase):
                 self.cfg['topics']['guide']['sources'] = sources
                 self.check(1 if surface in ['basename', 'relative'] else 0)
 
+    def test_decode_error_names_the_unreadable_source(self):
+        self.cfg['topics']['guide']['sources'].append({'path': 'wiki/b.md'})
+        (self.root / 'wiki/b.md').write_bytes(b'Caf\xe9')
+        for args in [('guide',), ('--find', 'Guide')]:
+            with self.subTest(args=args):
+                result = self.run_cli(*args)
+                self.assertEqual((result.returncode, result.stdout), (1, ''))
+                self.assertIn("guide: wiki/b.md: 'utf-8' codec can't decode byte 0xe9", result.stderr)
+                self.assertIn('save as UTF-8', result.stderr)
+
+    def test_heading_hint_requires_a_unique_active_heading(self):
+        source = self.cfg['topics']['guide']['sources'][0]
+        source['heading'] = 'guide'
+        self.write('wiki/guide.md', '# Guide\n```\n# guide\n# Guide\n```\n')
+        result = self.run_cli('guide')
+        self.assertEqual((result.returncode, result.stdout), (1, ''))
+        self.assertIn("heading 'guide' found 0x (did you mean 'Guide'?)", result.stderr)
+        for heading in ['guide', 'distant', None]:
+            self.write('wiki/guide.md', '# Guide\n# Guide\n```\n# guide\n```\n')
+            source['heading'] = heading
+            result = self.run_cli('guide')
+            self.assertIn('found 0x', result.stderr)
+            self.assertNotIn('did you mean', result.stderr)
+
+    def test_directory_hint_requires_a_valid_readme(self):
+        self.write('docs/README.md', '# Docs\n')
+        self.write('README.md', '# Project\n')
+        self.write('wiki/guide.md', '[docs](../docs/)\n[missing](../missing/)\n[root](../)\n')
+        report = json.loads(self.run_cli('check', '--json').stdout)
+        links = [p for p in report['problems'] if p['kind'] == 'link']
+        self.assertEqual([(p['file'], p['line']) for p in links], [('wiki/guide.md', n) for n in (1, 2, 3)])
+        self.assertIn("'../docs/' is not a file inside repo", links[0]['message'])
+        self.assertEqual(['README.md' in p['message'] for p in links], [True, False, True])
+
     def test_selected_heading_only(self):
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Selected'
         for selected, other, code in [('Read this.', PAGE, 1), (PAGE, 'Read this.', 0)]:
