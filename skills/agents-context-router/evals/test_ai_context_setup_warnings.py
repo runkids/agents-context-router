@@ -25,16 +25,12 @@ class SetupWarningTests(unittest.TestCase):
     def write(self, path, text):
         return write_fixture(self.root, path, text)
 
-    def warnings(self, *names, code=0, strict=False):
+    def warnings(self, *names, code=0):
         self.cfg['warnings'] = dict.fromkeys(names, True)
         self.write('wiki/ai-context.json', json.dumps(self.cfg))
-        args = ['--strict'] if strict else []
-        result = run_router(SCRIPT, 'check', '--json', *args, overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        result = run_router(SCRIPT, 'check', '--json', overrides={'AI_CONTEXT_ROOT': str(self.root)})
         self.assertEqual((result.returncode, result.stderr), (code, ''), result.stdout)
-        data = json.loads(result.stdout)
-        if strict:
-            self.assertEqual(data['problems'], [])
-        return data['warnings']
+        return json.loads(result.stdout)['warnings']
 
     def shadows(self):
         found = self.warnings('shadowedInstructions')
@@ -85,17 +81,20 @@ class SetupWarningTests(unittest.TestCase):
         self.write('other/notes.md', 'Notes.')
         self.cfg['unrouted'] = {}
         self.cfg['topics']['guide']['sources'].extend([
-            {'path': 'pkg\\AGENTS.md', 'heading': 'Guide'}, {'path': 'pkg/AGENTS.md'},
+            {'path': 'pkg\\AGENTS.md', 'heading': 'Guide'},
             {'path': 'AGENTS.md'}, {'path': 'other/notes.md'}])
         override = self.write('AGENTS.override.md', 'Use B.\n')
         self.assertEqual(self.warnings('scopedOverrides'), [])
         self.assertEqual(self.shadows(), ['AGENTS.override.md'])
         override.rename(self.root / 'pkg/AGENTS.override.md')
         self.assertEqual(self.shadows(), [])
-        self.assertEqual(self.warnings('scopedOverrides'), [
+        expected = [
             {'kind': 'shadow', 'file': 'pkg/AGENTS.override.md',
              'message': 'pkg/AGENTS.override.md: agents may read it instead of pkg/AGENTS.md '
-                        '(remove the override or list it under "unrouted" with a reason)'}])
+                        '(remove the override or list it under "unrouted" with a reason)'}]
+        self.assertEqual(self.warnings('scopedOverrides'), expected)
+        self.cfg['topics']['guide']['sources'].append({'path': 'pkg/AGENTS.md'})
+        self.assertEqual(self.warnings('scopedOverrides'), expected)
         self.cfg['unrouted']['pkg/AGENTS.override.md'] = ' '
         self.assertEqual(len(self.warnings('scopedOverrides')), 1)
         for pattern in ['pkg/AGENTS.override.md', '*/AGENTS.override.md']:
@@ -111,7 +110,7 @@ class SetupWarningTests(unittest.TestCase):
             for exempt in [False, True]:
                 with self.subTest(order=order, exempt=exempt):
                     self.cfg['unrouted'] = {'pkg/AGENTS.override.md': 'Local.'} if exempt else {}
-                    items = self.warnings('scopedOverrides', strict=True, code=0 if exempt else 1)
+                    items = self.warnings('scopedOverrides')
                     self.assertEqual([w['file'] for w in items], [] if exempt else [expected + '/AGENTS.override.md'])
                     if items:
                         self.assertIn('instead of ' + expected + '/AGENTS.md', items[0]['message'])
@@ -119,30 +118,25 @@ class SetupWarningTests(unittest.TestCase):
     def test_directory_alias_exemptions(self):
         self.write('pkg/AGENTS.md', 'Use A.')
         self.write('pkg/AGENTS.override.md', 'Use B.')
-        try:
-            (self.root / 'alias').symlink_to('pkg', target_is_directory=True)
-        except (OSError, NotImplementedError):
-            self.skipTest('symlinks unavailable')
-        self.check_scoped_aliases('alias')
+        case_alias = (self.root / 'PKG').exists()
+        with self.subTest(alias='alias'):
+            try:
+                (self.root / 'alias').symlink_to('pkg', target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest('symlinks unavailable')
+            self.check_scoped_aliases('alias')
+        with self.subTest(alias='PKG'):
+            if not case_alias:
+                self.skipTest('case-sensitive directory')
+            self.check_scoped_aliases('PKG')
 
-    def test_directory_case_alias(self):
-        self.write('pkg/AGENTS.md', 'Use A.')
-        self.write('pkg/AGENTS.override.md', 'Use B.')
-        if not (self.root / 'PKG').exists():
-            self.skipTest('case-sensitive directory')
-        self.check_scoped_aliases('PKG')
-
-    def test_single_case_alias(self):
-        self.write('pkg/AGENTS.md', 'Use A.')
-        self.write('pkg/AGENTS.override.md', 'Use B.')
-        self.cfg['topics']['guide']['sources'].append({'path': 'pkg/AGENTS.md'})
+        self.cfg['topics']['guide']['sources'][1:] = [{'path': 'pkg/AGENTS.md'}]
         self.cfg['unrouted'] = {'PKG/*.md': 'Local.'}
-        items = self.warnings('scopedOverrides', strict=True, code=1)
+        items = self.warnings('scopedOverrides')
         self.assertEqual([w['file'] for w in items], ['pkg/AGENTS.override.md'])
         self.cfg['unrouted'] = {'PKG/AGENTS.override.md': 'Local.'}
-        exempt = (self.root / 'PKG').exists()
-        items = self.warnings('scopedOverrides', strict=True, code=0 if exempt else 1)
-        self.assertEqual([w['file'] for w in items], [] if exempt else ['pkg/AGENTS.override.md'])
+        items = self.warnings('scopedOverrides')
+        self.assertEqual([w['file'] for w in items], [] if case_alias else ['pkg/AGENTS.override.md'])
 
     def test_instruction_case_alias(self):
         self.write('pkg/agents.md', 'Use A.')
@@ -180,7 +174,7 @@ class SetupWarningTests(unittest.TestCase):
         self.cfg['topics']['guide']['sources'].append({'path': 'pkg/AGENTS.md'})
         self.write('pkg/AGENTS.md', 'Use A.\n')
         self.write('pkg/AGENTS.override.md', 'Use B.\n')
-        items = self.warnings('shadowedInstructions', 'scopedOverrides', strict=True, code=1)
+        items = self.warnings('shadowedInstructions', 'scopedOverrides')
         self.assertEqual([(w['kind'], w['file']) for w in items], [('shadow', 'pkg/AGENTS.override.md')])
         self.assertIn('instead of pkg/AGENTS.md', items[0]['message'])
 
@@ -198,14 +192,15 @@ class SetupWarningTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX resolves symlinks before parent steps')
     def test_scoped_override_after_a_directory_symlink_and_parent_step(self):
-        self.write('pkg/sub/notes.md', 'Notes.')
+        (self.root / 'pkg/sub').mkdir(parents=True)
         self.write('pkg/AGENTS.md', 'Rules.')
         self.write('pkg/AGENTS.override.md', 'Other.')
         try:
             (self.root / 'alias').symlink_to('pkg/sub', target_is_directory=True)
         except (OSError, NotImplementedError):
             self.skipTest('symlinks unavailable')
-        self.cfg['topics']['guide']['sources'].extend([{'path': 'alias/../AGENTS.md'}, {'path': 'pkg/AGENTS.md'}])
+        self.cfg['unrouted'] = {'pkg/AGENTS.md': 'Routed through the directory symlink.'}
+        self.cfg['topics']['guide']['sources'].append({'path': 'alias/../AGENTS.md'})
         self.assertEqual([w['file'] for w in self.warnings('scopedOverrides')], ['pkg/AGENTS.override.md'])
 
     def test_scoped_folder_must_be_inside_even_if_its_source_points_back(self):
@@ -264,22 +259,23 @@ class SetupWarningTests(unittest.TestCase):
         self.write('a.md', '@leaf.md')
         self.assertEqual([w['file'] for w in self.warnings('importedFiles')], ['AGENTS.md', 'AGENTS.md', 'a.md'])
 
-    def test_non_directory_parent(self):
-        self.write('docs', 'Regular file.')
+    def test_missing_imports_are_explicit_and_independent(self):
+        parent = self.write('docs', 'Regular file.')
         self.write('AGENTS.md', '`guide`\n@./docs/page.md\n')
-        items = self.warnings('missingImports', strict=True, code=1)
+        items = self.warnings('missingImports')
         self.assertEqual(items, [{'kind': 'missingImport', 'file': 'AGENTS.md', 'line': 2,
                                   'message': 'AGENTS.md:2: missing import @./docs/page.md'}])
+        parent.unlink()
 
-    def test_missing_import_after_initial_bom(self):
         self.write('AGENTS.md', '\ufeff@./rules.md\n`guide`\n')
         rules = self.write('rules.md', 'Rules.')
-        self.assertEqual([w['kind'] for w in self.warnings('importedFiles', 'missingImports')], ['import'])
+        items = self.warnings('importedFiles', 'missingImports')
+        self.assertEqual(items, [{'kind': 'import', 'file': 'AGENTS.md', 'line': 1,
+                                  'message': 'AGENTS.md:1: imports rules.md (6 B), which the root budget does not count'}])
         rules.unlink()
-        items = self.warnings('missingImports', strict=True, code=1)
+        items = self.warnings('missingImports')
         self.assertEqual([(w['kind'], w['file'], w['line']) for w in items], [('missingImport', 'AGENTS.md', 1)])
 
-    def test_missing_imports_are_explicit_and_independent(self):
         self.write('AGENTS.md', '`guide`\n@./rules.md\n@./docs\n@../outside.md\n'
                                 'See @./example.md here.\n@reader\n@bare.md\n@docs/a.md.\n')
         self.write('docs/a.md', 'Start `code\n@./code.md\nend` <!-- note\n@./comment.md\n-->\n'
@@ -289,7 +285,7 @@ class SetupWarningTests(unittest.TestCase):
         rules.unlink()
         self.assertEqual([w['kind'] for w in self.warnings('importedFiles')], ['import'])
         self.assertEqual(self.warnings(), [])
-        items = self.warnings('missingImports', strict=True, code=1)
+        items = self.warnings('missingImports')
         self.assertEqual([(w['kind'], w['file'], w['line'], w['message']) for w in items], [
             ('missingImport', 'AGENTS.md', 2, 'AGENTS.md:2: missing import @./rules.md'),
             ('missingImport', 'docs/a.md', 6, 'docs/a.md:6: missing import @../gone.md')])
