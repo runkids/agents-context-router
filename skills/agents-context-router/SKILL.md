@@ -39,7 +39,9 @@ Before you start, read `references/gotchas.md`. It lists the traps that make thi
 
 ### 1. Measure
 
-List every file an agent loads automatically: root and nested `AGENTS.md`/`CLAUDE.md`, and anything they `@import`. Also list the files agents are told to read "first". Record their byte sizes (`wc -c`). These numbers go in your final report as before and after.
+- [ ] Inventory automatic instructions and files agents are told to read first. Record each file's size with `wc -c`.
+- [ ] For each client, pick a typical deep working directory, such as `apps/web/lib/`. Trace what loads there, including inherited files, overrides, matching rules and imports. Check the client's configured filenames, including `GEMINI.md` for Gemini CLI.
+- [ ] Add up the files that actually load together. Skip unrelated siblings. Compare the total with the client's limit in the same units, counting only what that limit covers. The router's kernel budget covers one file. Repeat after the split and report both totals per client and path.
 
 Before moving files, sketch the kernel and compare its byte count with the instructions loaded today. If the split would add text to every task, keep the rules in place. If several agents need one shared file, a short kernel can hold just the essential rules, a topic table with the load command and a verification command.
 
@@ -137,7 +139,7 @@ Wire `check` into whatever the repo already runs on every change. Use the one th
 
 ### 5. Point every agent at the kernel
 
-- **One file for every agent.** Keep the rules in `AGENTS.md`. If an agent you use does not read `AGENTS.md` natively, make its file a one-line pointer instead of a copy (for Claude Code, a `CLAUDE.md` holding `@AGENTS.md`). Two full copies drift apart within a week. Check each agent's current docs or version, because native support is changing fast.
+- **One file for every agent.** Keep the rules in `AGENTS.md`. Check whether each client already reads it, including Claude Code in configurations that support it. For clients that miss the kernel, add a pointer in their instructions. For Claude Code, use `@AGENTS.md` in the root `CLAUDE.md`. Preserve any client-specific rules and avoid loading the same file twice.
 - **Skills and scripts are adapters.** If the repo has skills, commands or prompts that restated the old docs, cut them down to workflow steps that say "load topic X". The rules live only in the kernel and the wiki.
 - **Other agents' stale paths.** If other agents or sessions are working in the repo, tell them the docs moved and which topic replaces what, because their context still holds the old paths.
 
@@ -153,7 +155,7 @@ Report in the user's language:
 
 ```
 ## Context split
-- Always-loaded: <before> B → <after> B (<file list>)
+- Always-loaded (<client>, <working directory>): <before> B → <after> B (<file list>)
 - Topics: <n>; largest <name> <bytes> B; all under budget (check output below)
 - Moved verbatim to wiki/history: <n> files (link paths updated: <n>; dead links removed: <list>)
 - Content kept: <total before> B → <total after> B (<explain any drop>)
