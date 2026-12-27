@@ -219,6 +219,8 @@ AI_CONTEXT_ROOT=/work/repo AI_CONTEXT_CONFIG=/work/settings/router.json \
 
 另有五个警告，设为 `true` 即可开启。 将 `commandTopics` 设为 `true` 可对外层根目录中与命令重名的 `check`、`list`、`--version` 主题发出警告。`shadowedInstructions` 会报告根指令文件旁边、可能被 agent 取代读取的 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 或 `AGENTS.override.md`；在 Claude 的文件中用 `@AGENTS.md` 导入根指令文件，或在 `"unrouted"` 中添加附理由的条目，即可消除。Codex 不会展开导入，因此 `AGENTS.override.md` 即使有导入仍会报告。`importedFiles` 会列出根指令文件以 `@file` 导入的每个根目录内文件及其大小，因为字节预算只计算根指令文件本身。`unknownKeys` 会指出 router 忽略的配置键（如 `budgets.defaultTopicMaxByte`），并建议相近的已知键。`routerTopics` 会报告 router 文件（默认为 `wiki/README.md`）中没有以反引号列出名称的 topic。
 
+`list` 和 `check` 的文本输出会转义控制字符和换行符，每项只占一行。
+
 对于不含指令的大型目录树，例如生成的输出或证据转储，可用 `"skipDirs": ["projects/*/artifacts"]`（默认 `[]`）让 `check` 不再遍历它们。每项是相对仓库的目录精确路径或区分大小写的 fnmatch glob，匹配方式与 `"unrouted"` 的键相同（`*` 可跨越 `/`）。`check` 不会进入匹配的目录，因此除非页面列为 topic 的来源或用作根指令文件或 router 索引，这些页面不会参与孤立页面、indexed 和链接检查。每个根目录的 wiki 都会被遍历，但挂载目录树从外层扫描中排除，并接受独立检查。
 
 一次加载多个 topic 时，可用 `python3 scripts/ai-context.py --dedupe <topic> <topic>` 让完全相同的来源只输出一次，保留首次出现的位置与来源标注。默认输出、单个 topic 的输出，以及 `check` 对每个 topic 的独立上限都不变。细节与限制见[英文说明](README.md#combining-topics-without-repeating-exact-sources)。

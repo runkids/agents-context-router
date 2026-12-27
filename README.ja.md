@@ -219,6 +219,8 @@ OKF 形式の wiki では、設定ファイルのトップレベルに `"okfRese
 
 ほかに `true` で有効になる警告が 5 つあります。 `commandTopics` を `true` にすると、外側のルートでコマンドが優先される `check`、`list`、`--version` という topic 名に警告します。`shadowedInstructions` は、ルート指示ファイルの隣にあり、代わりに読まれる可能性がある `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md`、`AGENTS.override.md` を報告します。Claude のファイルから `@AGENTS.md` でルート指示ファイルをインポートするか、`"unrouted"` に理由付きで登録すると消えます。Codex はインポートを展開しないため、`AGENTS.override.md` はインポートがあっても報告されます。`importedFiles` は、ルート指示ファイルが `@file` でインポートするルート内の各ファイルとそのサイズを示します。バイト予算はルート指示ファイル自体しか数えないためです。`unknownKeys` は、`budgets.defaultTopicMaxByte` のようにルーターが無視する設定キーを示し、似た既知のキーを提案します。`routerTopics` は、ルーターファイル（既定は `wiki/README.md`）にバッククォート付きの名前がない topic を報告します。
 
+`list` と `check` のテキスト出力は制御文字と改行文字をエスケープし、各項目を 1 行に収めます。
+
 生成物や証跡のダンプなど、指示を含まない大きなツリーは `"skipDirs": ["projects/*/artifacts"]`（デフォルト `[]`）で `check` の走査対象から外せます。各要素はリポジトリ相対のディレクトリの完全一致パス、または大文字と小文字を区別する fnmatch の glob で、`"unrouted"` のキーと同じように照合されます（`*` は `/` をまたぎます）。一致したディレクトリには `check` が入らないため、トピックのソース、ルートの指示ファイル、明示したルーター索引でない限り、その中のページは孤立、indexed、リンクの検査対象になりません。各所有ルートの wiki は走査されますが、マウントのツリーは外側の走査から除外され、独自に検査されます。
 
 複数のトピックを一度に読み込むときは、`python3 scripts/ai-context.py --dedupe <topic> <topic>` で完全に同一のソースを 1 回だけ出力できます。最初に現れた位置とソースのマーカーは維持されます。通常の出力、単一トピックの出力、`check` によるトピックごとの上限は変わりません。詳細と制限は[英語版の説明](README.md#combining-topics-without-repeating-exact-sources)を参照してください。

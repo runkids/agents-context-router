@@ -241,9 +241,10 @@ def inventory_name(path, root):
     return os.path.normcase(owner_relative(path, root)).replace(os.sep, '/')
 
 
-def diagnostic(value):
-    """Keep a mounted diagnostic on one line without changing ordinary Unicode."""
-    return ''.join(f'\\x{ord(c):02x}' if unicodedata.category(c) == 'Cc' else c
+def diagnostic(value, *, text=False):
+    """Escape controls and, for text output, Unicode line and paragraph separators."""
+    return ''.join(f'\\x{ord(c):02x}' if unicodedata.category(c) == 'Cc' else
+                   f'\\u{ord(c):04x}' if text and unicodedata.category(c) in ('Zl', 'Zp') else c
                    for c in str(value)).encode('utf-8', 'backslashreplace').decode('utf-8')
 
 
@@ -1792,16 +1793,15 @@ def show_check(result, summary=True, strict=False):
     namespace = result['mount'] + '/' if result['mount'] is not None else ''
     root = result['rootInstructions']
     if root is not None and root['bytes'] is not None:
-        print(f"{namespace + root['path']:18} {root['bytes']:6} B  (cap {root['cap']})")
+        print(f"{diagnostic(namespace + root['path'], text=True):18} {root['bytes']:6} B  (cap {root['cap']})")
     for topic in result['topics']:
         if topic['bytes'] is not None:
-            print(f"{topic['name']:18} {topic['bytes']:6} B  (cap {topic['cap']})")
+            print(f"{diagnostic(topic['name'], text=True):18} {topic['bytes']:6} B  (cap {topic['cap']})")
+    prefix = f'mount {diagnostic(result["mount"], text=True)}: ' if result['mount'] is not None else ''
     for problem in result['problems']:
-        message = problem['message']
-        print(f'FAIL mount {diagnostic(result["mount"])}: {diagnostic(message)}' if result['mount'] is not None else f'FAIL {message}')
+        print(f"FAIL {prefix}{diagnostic(problem['message'], text=True)}")
     for warning in result['warnings']:
-        message = warning['message']
-        print(f'WARN mount {diagnostic(result["mount"])}: {diagnostic(message)}' if result['mount'] is not None else f'WARN {message}')
+        print(f"WARN {prefix}{diagnostic(warning['message'], text=True)}")
     if summary:
         count = len(result['warnings'])
         base = f"{len(result['problems'])} problem(s)" if result['problems'] else ('' if strict and count else 'ok')
@@ -1958,7 +1958,7 @@ def main(argv):
         validate_defaults(cfg)
         entries = mount_entries(cfg)
     except ValueError as error:
-        print(f'FAIL {diagnostic(error)}', file=sys.stdout if args == ['check'] and not as_json else sys.stderr)
+        print(f'FAIL {diagnostic(error, text=True)}', file=sys.stdout if args == ['check'] and not as_json else sys.stderr)
         return 1
     namespaces = {entry.name: entry for entry in entries if valid_mount_name(entry.name)}
     if args[0] == '--find' and '--find' not in cfg['topics']:
@@ -1972,11 +1972,11 @@ def main(argv):
             sections[section].append(item)
             if not as_json:
                 if section == 'topics':
-                    suffix = f" [{item['root']}]" if 'root' in item else ''
-                    print(f"{item['name']:18} {item['description']}{suffix}")
+                    suffix = f" [{diagnostic(item['root'], text=True)}]" if 'root' in item else ''
+                    print(f"{diagnostic(item['name'], text=True):18} {diagnostic(item['description'], text=True)}{suffix}")
                 else:
                     label = 'NOTICE' if section == 'notices' else 'FAIL'
-                    print(f"{label} mount {diagnostic(item['mount'])}: {diagnostic(item['message'])}",
+                    print(f"{label} mount {diagnostic(item['mount'], text=True)}: {diagnostic(item['message'], text=True)}",
                           file=sys.stdout if section == 'notices' else sys.stderr)
         failed = bool(sections['problems'])
         if as_json:

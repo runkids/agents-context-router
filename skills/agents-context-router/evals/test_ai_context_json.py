@@ -14,6 +14,24 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ai-context.py'
 
 
 class JsonTests(unittest.TestCase):
+    def test_one_line_text_preserves_json(self):
+        description = 'Deploy\nRollback\u2028steps\u2029'
+        self.cfg['topics']['guide']['description'] = description
+        self.cfg['bad\nkey\u2028'] = True
+        self.cfg['warnings'] = {'unknownKeys': True}
+        self.save()
+        self.assertEqual(run_router(self.script, 'list').stdout,
+                         'guide              Deploy\\x0aRollback\\u2028steps\\u2029\n')
+        self.assertEqual(self.run_json('list')['topics'][0]['description'], description)
+        path = 'wiki/old\u2028page.md' if os.name == 'nt' else 'wiki/old\npage.md'
+        self.write(path, '# Old\n')
+        data = self.run_json('check')
+        self.assertEqual(data['problems'][0]['file'], path)
+        self.assertEqual(data['warnings'][0]['message'], 'config: unknown key bad\\x0akey\u2028')
+        lines = run_router(self.script, 'check').stdout.splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertEqual(lines[-2], 'WARN config: unknown key bad\\x0akey\\u2028')
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

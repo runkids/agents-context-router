@@ -109,6 +109,16 @@ class MountFixture(unittest.TestCase):
 
 
 class MountRoutingTests(MountFixture):
+    def test_one_line_mounted_catalog(self):
+        self.module_root = self.module_root.rename(self.root / 'modules/kb\u2028core')
+        self.cfg['mounts']['kb']['root'] = 'modules/kb\u2028core'
+        self.inner_cfg['topics']['guide']['description'] = 'Deploy\nRollback'
+        self.save_configs()
+        self.assertEqual(self.cli('list').stdout.splitlines()[1:],
+                         ['kb/guide           Deploy\\x0aRollback [modules/kb\\u2028core]'])
+        item = json.loads(self.cli('list', '--json').stdout)['topics'][1]
+        self.assertEqual((item['description'], item['root']), ('Deploy\nRollback', 'modules/kb\u2028core'))
+
     def test_list_uses_mounted_page_description(self):
         del self.inner_cfg['topics']['guide']['description']
         self.write('wiki/guide.md', '---\ndescription: Outer page\n---\n# Guide\n')

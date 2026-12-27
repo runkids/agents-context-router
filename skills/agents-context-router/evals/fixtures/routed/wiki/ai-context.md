@@ -9,7 +9,7 @@ Run `python3 scripts/ai-context.py ai-context` for this standalone manual. `--ve
 3. **Topics:** `wiki/ai-context.json` (or `AI_CONTEXT_CONFIG`) maps local topics to files or exact headings. `scripts/ai-context.py <topic>` prints those sections.
 4. **History:** index original-language milestone logs (`wiki/history/<milestone>.md`) in `wiki/README.md`. They never load by default.
 
-`AGENTS.md` and `wiki/README.md` mirror local topics. Use `list` for the combined catalog. Mounted roots keep their own config, instructions and index.
+`AGENTS.md` and `wiki/README.md` mirror local topics. Use `list` for the combined catalog. Text `list` and `check` escape line breaks. Mounted roots keep their own config, instructions and index.
 
 `python3 scripts/ai-context.py --find <text>` searches routed lines literally, matching case. It shows each topic's first hit in catalog order with outer-relative path, original line and nearest heading if any. Load topics separately. A miss prints nothing (status 0). An unreadable source or mount prints only an error on stderr (status 1). A local topic named `--find` takes precedence.
 
