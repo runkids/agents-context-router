@@ -1915,17 +1915,34 @@ def mount_items(entries, diagnose=False):
             yield 'notices', {'mount': entry.name, 'message': str(error)}
         except (OSError, ValueError) as error:
             yield 'problems', {'kind': 'mount', 'mount': entry.name, 'message': str(error)}
+        if not diagnose and (mounted is None or not mounted['topics']):
+            continue
         origin = mount_origin(entry)
         if diagnose:
             yield 'mounts', {'mount': entry.name, 'root': origin,
                              'topicCount': len(mounted['topics']) if mounted is not None else None}
             continue
-        if mounted is None:
-            continue
         for name, topic in mounted['topics'].items():
             yield 'topics', {'name': entry.name + '/' + name,
                              'description': topic_description(topic, entry.root),
                              'mount': entry.name, 'root': origin}
+
+
+def show_list(sections, items, as_json):
+    for section, item in items:
+        sections[section].append(item)
+        if not as_json:
+            if section == 'topics':
+                suffix = f" [{item['root']}]" if 'root' in item else ''
+                print(f"{item['name']:18} {item['description']}{suffix}")
+            else:
+                label = 'NOTICE' if section == 'notices' else 'FAIL'
+                print(f"{label} mount {diagnostic(item['mount'])}: {diagnostic(item['message'])}",
+                      file=sys.stdout if section == 'notices' else sys.stderr)
+    failed = bool(sections['problems'])
+    if as_json:
+        print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not failed, **sections), indent=2))
+    return int(failed)
 
 
 def log_loads(rendered):
@@ -2000,30 +2017,16 @@ def main(argv):
             print('--find requires one nonempty query', file=sys.stderr)
             return 1
         return find_topics(args[1], cfg, entries)
-    diagnose = args == ['--diagnose'] and '--diagnose' not in cfg['topics']
-    if args == ['list'] or diagnose:
-        if diagnose:
-            as_json = True
-            sections = dict(root=ROOT, rootSource=ROOT_SOURCE, config=CFG_PATH, configSource=CONFIG_SOURCE,
-                            mounts=[], notices=[], problems=[])
-            items = mount_items(entries, diagnose=True)
-        else:
-            sections = {'topics': [], 'notices': [], 'problems': []}
-            items = list_items(cfg, entries, namespaces)
-        for section, item in items:
-            sections[section].append(item)
-            if not as_json:
-                if section == 'topics':
-                    suffix = f" [{item['root']}]" if 'root' in item else ''
-                    print(f"{item['name']:18} {item['description']}{suffix}")
-                else:
-                    label = 'NOTICE' if section == 'notices' else 'FAIL'
-                    print(f"{label} mount {diagnostic(item['mount'])}: {diagnostic(item['message'])}",
-                          file=sys.stdout if section == 'notices' else sys.stderr)
-        failed = bool(sections['problems'])
-        if as_json:
-            print(json.dumps(dict(schemaVersion=1, version=VERSION, ok=not failed, **sections), indent=2))
-        return int(failed)
+    if args[0] == '--diagnose' and '--diagnose' not in cfg['topics']:
+        if len(args) != 1:
+            print('--diagnose takes no arguments and already outputs JSON', file=sys.stderr)
+            return 1
+        sections = dict(root=ROOT, rootSource=ROOT_SOURCE, config=CFG_PATH, configSource=CONFIG_SOURCE,
+                        mounts=[], notices=[], problems=[])
+        return show_list(sections, mount_items(entries, diagnose=True), as_json=True)
+    if args == ['list']:
+        sections = {'topics': [], 'notices': [], 'problems': []}
+        return show_list(sections, list_items(cfg, entries, namespaces), as_json)
     if args == ['check']:
         results = []
         failed = 0

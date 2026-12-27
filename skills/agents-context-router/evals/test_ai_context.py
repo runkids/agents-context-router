@@ -1390,9 +1390,6 @@ class RouterTests(unittest.TestCase):
         self.local_script.parent.mkdir()
         shutil.copyfile(SCRIPT, self.local_script)
         other = self.other_repo()
-        self.save_config()
-        self.write('wiki/guide.md', 'Alpha')
-        write_fixture(other, 'wiki/guide.md', 'Bravo')
         log = self.cwd / 'loads'
         for root in ('', 'other'):
             for config in ('', 'repo/wiki/ai-context.json'):

@@ -193,7 +193,7 @@ If all you have is an error code or symbol, `--find E_CAPTCHA` searches routed l
 - Each `mounts` entry has `mount`, `root`, `rootInstructions`, `topics`, `problems` and `warnings` for that mounted root. Its `root` is relative to the outer root; a `file` inside it is relative to the mount's root.
 - `list` topics have `name` and `description`, plus `mount` and `root` for mounted topics. `notices` holds `mount` and `message` for a mount whose root is missing.
 - Each problem has `kind` (`budget`, `source`, `root`, `unlisted`, `orphan`, `link`, `mount` or `config`) and `message`, plus `topic`, `file` or `mount` where they apply; only `link` problems have `line`.
-- Each warning has the same shape, with `kind` `age`, `path` or `repeat`.
+- Each warning has the same shape, with `kind` `age`, `key`, `path` or `repeat`.
 - `bytes` is `null` when a file or topic cannot be read. A mount that cannot load has `rootInstructions: null`, and `root: null` if its root cannot be resolved.
 
 `list` shows available topics. A topic command prints only its mapped sections, marked with their source paths. `check` validates the router and its configured limits. Relative Markdown links and images are always checked in each root’s `rootInstructions` (default `AGENTS.md`), complete routed sources, wiki pages (including history and routing exceptions), and pages matched by optional `indexed` patterns. The exception is an outer root’s instructions file that resolves outside the repo: `check` accepts it but skips its links. Destinations resolve from the containing page and must be files inside the page’s own root. Heading fragments are not validated.

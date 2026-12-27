@@ -193,7 +193,7 @@ python3 scripts/ai-context.py check --json
 - `mounts` 的每一項包含該掛載根的 `mount`、`root`、`rootInstructions`、`topics`、`problems` 和 `warnings`。`root` 相對於外層根目錄，其中的 `file` 相對於掛載根目錄。
 - `list` 的 topic 有 `name` 和 `description`，掛載的 topic 還有 `mount` 和 `root`。`notices` 列出根目錄不存在的掛載的 `mount` 和 `message`。
 - 每個 problem 有 `kind`（`budget`、`source`、`root`、`unlisted`、`orphan`、`link`、`mount` 或 `config`）和 `message`，適用時還有 `topic`、`file` 或 `mount`；只有 `link` problem 有 `line`。
-- 每個 warning 結構相同，`kind` 為 `age`、`path` 或 `repeat`。
+- 每個 warning 結構相同，`kind` 為 `age`、`key`、`path` 或 `repeat`。
 - 檔案或 topic 無法讀取時，`bytes` 為 `null`。無法載入的掛載 `rootInstructions` 為 `null`，根目錄無法解析時 `root` 也為 `null`。
 
 `list` 顯示可用的 topic。指定 topic 名稱後，腳本只會輸出對應內容，並標示來源路徑。`check` 會驗證路由和設定的上限，也會檢查每個根目錄的 `rootInstructions`（預設為 `AGENTS.md`）中的 Markdown 相對連結和圖片。目標路徑以該檔案所在的目錄為基準，必須指向同一根目錄內的檔案。例外：如果外層根目錄的 `rootInstructions` 解析到儲存庫之外，`check` 會接受該檔案，但不檢查其中的連結。

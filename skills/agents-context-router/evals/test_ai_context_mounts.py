@@ -170,6 +170,17 @@ class MountRoutingTests(MountFixture):
             self.assertEqual((result.returncode, result.stdout), (1, ''))
             self.assertIn(f'unknown topic {name!r}; rerun this script with list', result.stderr)
 
+    def test_diagnose_rejects_extra_arguments_unless_a_topic(self):
+        result = self.cli('--diagnose', '--json')
+        self.assertEqual((result.returncode, result.stdout), (1, ''))
+        self.assertIn('--diagnose takes no arguments and already outputs JSON', result.stderr)
+        self.cfg['topics']['--diagnose'] = self.cfg['topics']['guide']
+        self.save_configs()
+        result = self.cli('--diagnose', 'kb/guide')
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertIn('Local.', result.stdout)
+        self.assertIn('Module.', result.stdout)
+
     def test_diagnose_inventory_skips_pages(self):
         before = self.cli('list', '--json').stdout
         self.cfg['mounts']['empty'] = {'root': 'empty'}
@@ -178,8 +189,13 @@ class MountRoutingTests(MountFixture):
         self.assertEqual(self.cli('list', '--json').stdout, before)
         self.cfg['mounts']['missing'] = {'root': 'missing'}
         self.save_configs()
-        with patch.object(router, 'topic_description', side_effect=AssertionError), \
-                patch.object(router, 'collect_check', side_effect=AssertionError):
+        real_open = open
+
+        def config_open(path, *args, **kwargs):
+            self.assertEqual(Path(path).name, 'ai-context.json')
+            return real_open(path, *args, **kwargs)
+
+        with patch('builtins.open', side_effect=config_open):
             code, out, err = self.call_main('--diagnose')
         self.assertEqual((code, err), (0, ''))
         data = json.loads(out)
