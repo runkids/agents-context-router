@@ -73,6 +73,22 @@ class CheckTests(unittest.TestCase):
         (self.root / PAGE).rename(self.root / renamed)
         self.assertIn('FAIL ' + renamed, self.check(1))
 
+    def test_indexed_reference_requires_a_path_boundary(self):
+        self.cfg['indexed'] = ['docs/*.md']
+        self.write('docs/run.md', 'Current')
+        self.write('old-docs/run.md', 'Old')
+        for text, code in [('[old](../old-docs/run.md)', 1), ('[current](../docs/run.md)', 0),
+                           ('docs/run.md', 0), ('See `docs/run.md`', 0)]:
+            with self.subTest(text=text):
+                self.write('wiki/guide.md', text)
+                result = self.run_cli('check', '--strict', '--json')
+                self.assertEqual(result.returncode, code, result.stdout)
+                problems = json.loads(result.stdout)['problems']
+                self.assertEqual([(p['kind'], p['file']) for p in problems],
+                                 [('orphan', 'docs/run.md')] if code else [])
+                if code:
+                    self.assertIn('docs/run.md: indexed page not named', problems[0]['message'])
+
     def test_indexed_references(self):
         for surface in ['root', 'router', 'topic', 'section', 'source', 'source-section', 'basename', 'relative', 'relative-full']:
             with self.subTest(surface=surface):

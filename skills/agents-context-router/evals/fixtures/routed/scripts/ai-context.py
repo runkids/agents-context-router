@@ -877,7 +877,8 @@ def orphans(cfg, reference_text='', root=None, excluded_roots=(), scope=None):
             reasons = [reason for pattern, reason in allowed.items()
                        if rel == pattern or fnmatch.fnmatchcase(rel, pattern)]
             if (any(fnmatch.fnmatch(rel, pattern) for pattern in indexed)
-                    and identity not in routed and rel not in reference_text
+                    and identity not in routed
+                    and not re.search(r"(?<![^/\s'\"`\[({<])" + re.escape(rel), reference_text)
                     and not any(isinstance(reason, str) and reason.strip() for reason in reasons)):
                 bad.append(Problem(f'{rel}: indexed page not named (name it in a topic page, route it, or list it under "unrouted" with a reason)', rel))
             if (reasons or (not (root is not None and wiki_path(scanned, wiki, root=root))
