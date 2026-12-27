@@ -699,15 +699,20 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
                                                where.replace('\\', '/')), display_root).replace(os.sep, '/')
         # Validate even omitted sources. Use the same read for text and original line numbers.
         start, lines = section_lines(s, root, scope, cfg.get('stripFrontmatter', False))
-        body = '\n'.join(lines).strip()
+        # Trim blank lines only. Indentation can make the first line code.
+        first = next((i for i, line in enumerate(lines) if line.strip()), len(lines))
+        end = len(lines)
+        while end > first and not lines[end - 1].strip():
+            end -= 1
+        body = '\n'.join(lines[first:end])
         # Same owner root and identical source entry only: overlapping sections,
         # other path spellings and repeats inside one topic are kept.
         key = (ROOT if root is None else root, json.dumps(s, sort_keys=True))
         current.add(key)
         omitted = seen is not None and key in seen
         if sources is not None:
-            first = next((i for i, line in enumerate(lines, start + 1) if line.strip()), None)
-            source = {'path': where, 'startLine': first, 'endLine': first + body.count('\n') if body else None,
+            source = {'path': where, 'startLine': start + first + 1 if body else None,
+                      'endLine': start + end if body else None,
                       'omitted': omitted}
             if 'heading' in s:
                 source['heading'] = s['heading']

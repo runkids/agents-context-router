@@ -51,6 +51,21 @@ class PreviewTests(mounts.MountFixture):
         self.assertEqual(data['topics'], [{'name': 'guide', 'sources': [
             {'path': 'wiki/guide.md', 'heading': '選擇', 'startLine': 6, 'endLine': 9, 'omitted': False}]}])
 
+    def test_indented_first_line_counts_toward_preview_and_budget(self):
+        body = '    # compile\n    make all'
+        self.write('wiki/guide.md', ' \n\n' + body + '\n\t\n')
+        expected = '<!-- wiki/guide.md -->\n' + body + '\n'
+        self.assertEqual(self.cli('guide').stdout, expected)
+        data = json.loads(self.preview('guide').stdout)
+        self.assertEqual(data['bytes'], len(expected.replace('\n', os.linesep).encode()))
+        source = data['topics'][0]['sources'][0]
+        self.assertEqual((source['startLine'], source['endLine']), (3, 4))
+
+        size = len(expected.rstrip('\n').encode())
+        self.cfg['topics']['guide']['maxBytes'] = size - 1
+        self.save_configs()
+        self.assertIn(f'guide: {size} B > {size - 1}', self.cli('check').stdout)
+
     def test_whole_file_ranges_after_frontmatter_and_blank_lines(self):
         self.cfg['stripFrontmatter'] = True
         self.save_configs()
