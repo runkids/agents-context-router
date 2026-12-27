@@ -687,8 +687,7 @@ def compact_path_links(body, source, root=None, display_root=None):
             replacement = '<!-- -->' + replacement
         if body[end:end + 1] == '`':
             replacement += '<!-- -->'
-        original = match.group()
-        pieces.append(replacement if len(replacement.encode()) <= len(original.encode()) else original)
+        pieces.append(replacement if len(replacement.encode()) <= end - start else match.group())
         last = end
     pieces.append(body[last:])
     return ''.join(pieces)
@@ -706,20 +705,19 @@ def render(cfg, name, root=None, display_root=None, scope=None, seen=None, sourc
                                                where.replace('\\', '/')), display_root).replace(os.sep, '/')
         # Validate even omitted sources. Use the same read for text and original line numbers.
         start, lines = section_lines(s, root, scope, strip_default)
-        # Trim blank lines only. Indentation can make the first line code.
+        # Skip leading blank lines but keep indentation that can make the first line code.
         first = next((i for i, line in enumerate(lines) if line.strip()), len(lines))
-        end = len(lines)
-        while end > first and not lines[end - 1].strip():
-            end -= 1
-        body = '\n'.join(lines[first:end])
+        body = '\n'.join(lines[first:]).rstrip()
         # Mounts sharing a root and an identical source can still render it differently.
         key = (ROOT if root is None else root, json.dumps(s, sort_keys=True),
-               start, len(lines), compact)
+               s.get('stripFrontmatter', strip_default) or ('heading' in s and s.get('frontmatter', False)),
+               compact)
         current.add(key)
         omitted = seen is not None and key in seen
         if sources is not None:
-            source = {'path': where, 'startLine': start + first + 1 if body else None,
-                      'endLine': start + end if body else None,
+            first_line = start + first + 1 if body else None
+            source = {'path': where, 'startLine': first_line,
+                      'endLine': first_line + body.count('\n') if body else None,
                       'omitted': omitted}
             if 'heading' in s:
                 source['heading'] = s['heading']

@@ -66,6 +66,17 @@ class PreviewTests(mounts.MountFixture):
         self.save_configs()
         self.assertIn(f'guide: {size} B > {size - 1}', self.cli('check').stdout)
 
+    def test_final_padding_is_excluded_from_load_preview_and_budget(self):
+        self.write('wiki/guide.md', 'Hello   \n')
+        self.cfg['topics']['guide']['maxBytes'] = 28
+        self.save_configs()
+        result = self.cli('check')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        expected = '<!-- wiki/guide.md -->\nHello\n'
+        self.assertEqual(self.cli('guide').stdout, expected)
+        data = json.loads(self.preview('guide').stdout)
+        self.assertEqual(data['bytes'], len(expected.replace('\n', os.linesep).encode()))
+
     def test_whole_file_ranges_after_frontmatter_and_blank_lines(self):
         self.cfg['stripFrontmatter'] = True
         self.save_configs()

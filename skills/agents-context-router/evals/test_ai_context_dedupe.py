@@ -30,6 +30,18 @@ class DedupeTests(mounts.MountFixture):
         self.assertEqual(self.cli('--dedupe', 'guide').stdout, self.cli('guide').stdout)
         self.assertEqual(self.cli('--dedupe', 'guide', 'second').stdout, self.cli('guide').stdout)
 
+    def test_saves_between_reads_do_not_change_source_identity(self):
+        page = '# Guide\nLocal.\n'
+        for options, saved in [({}, page + '\n'), ({}, page + 'More.\n'),
+                               ({'heading': 'Guide'}, '\n' + page)]:
+            with self.subTest(options=options, saved=saved):
+                self.cfg['topics']['guide']['sources'] = [{'path': 'wiki/guide.md', **options}]
+                seen = set()
+                self.write('wiki/guide.md', page)
+                self.assertTrue(router.render(self.cfg, 'guide', root=str(self.root), seen=seen))
+                self.write('wiki/guide.md', saved)
+                self.assertEqual(router.render(self.cfg, 'guide', root=str(self.root), seen=seen), '')
+
     def test_first_occurrence_order_and_markers(self):
         self.write('wiki/other.md', '# Other\n中文.\n')
         self.pair([{'path': 'wiki/other.md'}, {'path': 'wiki/guide.md'}])
