@@ -5,11 +5,11 @@
 
 ### ⚠ BREAKING CHANGES
 
-* The active router drops mounts, indexed pages, optional warnings and strict mode, Markdown link checks and compaction, OKF exemptions, usage logs, JSON output, previews and deduplication. Review CI and configuration before replacing a copied router.
+* The active router drops mounts, indexed pages, optional warnings and strict mode, Markdown link checks and compaction, OKF exemptions, usage logs, JSON output, previews and deduplication. Review CI and configuration with the [migration guide](https://github.com/runkids/agents-context-router/blob/v1.0.0/skills/agents-context-router/references/migration.md) before replacing a copied router.
+* The extra warnings proposed during this cycle were also retired before release ([#72](https://github.com/runkids/agents-context-router/issues/72)) ([90868b2](https://github.com/runkids/agents-context-router/commit/90868b211aedd2cfe649beeb587d2e15533cd4b4))
 
 ### Features
 
-* **check:** add opt-in warnings for hidden kernels, imports, unknown keys and unlisted topics ([#72](https://github.com/runkids/agents-context-router/issues/72)) ([90868b2](https://github.com/runkids/agents-context-router/commit/90868b211aedd2cfe649beeb587d2e15533cd4b4))
 * simplify context routing around one project and four operations ([#162](https://github.com/runkids/agents-context-router/issues/162)) ([43af69e](https://github.com/runkids/agents-context-router/commit/43af69e9290a9364d3f3080ea5a565aff8ec4013))
 
 
@@ -17,9 +17,9 @@
 
 * follow Markdown blocks when selecting headings and report config errors in one line ([#68](https://github.com/runkids/agents-context-router/issues/68)) ([f7a0c4a](https://github.com/runkids/agents-context-router/commit/f7a0c4ab31d3279a4e7f78d6ac236eb8df982763))
 * make the router script executable ([#148](https://github.com/runkids/agents-context-router/issues/148)) ([6972fa6](https://github.com/runkids/agents-context-router/commit/6972fa685e916ddfd7e6e800b08a64e14044805a))
-* normalize main-root paths in check, speed up mounts, add --help and fix the Codex install ([#69](https://github.com/runkids/agents-context-router/issues/69)) ([59e3e19](https://github.com/runkids/agents-context-router/commit/59e3e190615cb9f5dd6ff24cda61c50d94331606))
-* restore heading speed and correct whitespace, import and shadow edge cases ([#140](https://github.com/runkids/agents-context-router/issues/140)) ([de95ed9](https://github.com/runkids/agents-context-router/commit/de95ed9df2205b08be2d328eacaaf0cbcf410da7))
-* split the mount contract out of the manual and close gaps in the skill's guidance ([#70](https://github.com/runkids/agents-context-router/issues/70)) ([9a9aeec](https://github.com/runkids/agents-context-router/commit/9a9aeec6fc07066dca35ae8230d6ed8fc5b7ecb7))
+* normalize project paths in check, add --help and fix the Codex install ([#69](https://github.com/runkids/agents-context-router/issues/69)) ([59e3e19](https://github.com/runkids/agents-context-router/commit/59e3e190615cb9f5dd6ff24cda61c50d94331606))
+* restore heading speed and correct whitespace handling ([#140](https://github.com/runkids/agents-context-router/issues/140)) ([de95ed9](https://github.com/runkids/agents-context-router/commit/de95ed9df2205b08be2d328eacaaf0cbcf410da7))
+* clarify the setup and maintenance guidance ([#70](https://github.com/runkids/agents-context-router/issues/70)) ([9a9aeec](https://github.com/runkids/agents-context-router/commit/9a9aeec6fc07066dca35ae8230d6ed8fc5b7ecb7))
 
 
 ### Documentation
