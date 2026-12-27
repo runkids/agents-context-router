@@ -32,6 +32,32 @@ Set `AI_CONTEXT_LOG_GROUP=1` as well to add `"group":[position,count]`. In an in
 
 After an interrupted write, stop all writers and keep a copy of the log. If the last line is incomplete and lacks a newline, append a newline before resuming. Otherwise the fragment can swallow the next record. Skip unreadable lines when reviewing the log.
 
+Save this as `summary.py` and run `python3 summary.py /path/to/loads.jsonl`. It reads only that file and prints one JSON line per root and topic, with the latest UTC request in `last`. Every request counts, even when `--dedupe` leaves zero bytes. Totals include UTF-8 body bytes and exclude separators and the final output newline.
+
+```python
+import json
+import sys
+
+totals = {}
+with open(sys.argv[1], 'rb') as log:
+    for line in log:
+        try:
+            row = json.loads(line)
+            root, topic, stamp, size = (row[k] for k in ('root', 'topic', 'time', 'bytes'))
+        except (ValueError, KeyError, TypeError):
+            continue
+        if not all(isinstance(s, str) for s in (root, topic, stamp)):
+            continue
+        if type(size) is not int or size < 0:
+            continue
+        key = (root, topic)
+        count, total, last = totals.get(key, (0, 0, stamp))
+        totals[key] = count + 1, total + size, max(last, stamp)
+
+for (root, topic), (count, total, last) in totals.items():
+    print(json.dumps(dict(root=root, topic=topic, requests=count, bytes=total, last=last)))
+```
+
 ## Mounted roots (optional)
 
 The `"mounts"` config field adds an existing router tree inside this project, selected as `kb/guide`. Edit a mounted topic in its own root. Before adding or changing a mount, or fixing a mount failure, load the `ai-context-mounts` topic.
