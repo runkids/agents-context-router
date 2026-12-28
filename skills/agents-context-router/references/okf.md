@@ -33,8 +33,17 @@ ordinary Markdown pages applies only inside the configured wiki directory.
 `frontmatter` skips heading-like comments in the page metadata.
 The two wildcard patterns also match deeper directories. Keep the exceptions
 specific to the reserved filenames so `check` still catches an unrouted
-`docs/storage/new.md`. For a bundle at the project root, use `"wikiDir": "."`
-and remove the `docs/` prefix from the paths and patterns.
+`docs/storage/new.md`.
+
+Prefer a dedicated folder such as `docs/`. For a bundle at the project root,
+use `"wikiDir": "."` and remove the `docs/` prefix from the paths and patterns.
+This also brings Markdown in `.github/` and `node_modules/` into scope.
+`skipDirs` only applies outside the wiki.
+
+By default, `check` treats `history/` under the wiki as an archive. Even if a
+topic loads `docs/history/backup.md`, list its path in the configured
+`routerFile` (`AGENTS.md` here). If these are ordinary pages, set `historyDir`
+to the project-relative path of your actual archive.
 
 ```sh
 python3 scripts/ai-context.py list
