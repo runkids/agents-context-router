@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.1](https://github.com/runkids/agents-context-router/compare/v1.0.0...v1.0.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* check more Markdown paths and suggest topic and heading spellings ([#168](https://github.com/runkids/agents-context-router/issues/168)) ([32fd6a5](https://github.com/runkids/agents-context-router/commit/32fd6a5a9855581d1ae985971245fd9132698e6f))
+* keep topic listings on one line and ignore examples in Markdown lists ([#165](https://github.com/runkids/agents-context-router/issues/165)) ([bd3114f](https://github.com/runkids/agents-context-router/commit/bd3114f6e9bf1f9b71e0dcd3ffa3f15d03498307)), closes [#84](https://github.com/runkids/agents-context-router/issues/84) [#87](https://github.com/runkids/agents-context-router/issues/87)
+* match history paths and identify repeated sources over budget ([#169](https://github.com/runkids/agents-context-router/issues/169)) ([01c81e8](https://github.com/runkids/agents-context-router/commit/01c81e81584027fb1880a259749f8de45a741a91))
+
 ## [1.0.0](https://github.com/runkids/agents-context-router/compare/v0.8.0...v1.0.0) (2026-12-27)
 
 
