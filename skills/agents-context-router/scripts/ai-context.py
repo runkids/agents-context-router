@@ -8,10 +8,12 @@ import io
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import stat
 import sys
 import unicodedata
+from urllib.parse import unquote
 
 VERSION = '1.0.0'  # x-release-please-version
 RESERVED = ('check', 'list', '--version')
@@ -371,12 +373,12 @@ def topic_sections(cfg, name):
         raise ValueError(f'empty topic {name!r}: check the selected content in {paths}')
 
 
-def render(cfg, name):
+def render_parts(cfg, name):
     parts = []
     for src, _, lines, _ in topic_sections(cfg, name):
         label = src['path'] + (f' § {src["heading"]}' if 'heading' in src else '')
         parts.append(f'<!-- {label} -->\n{trimmed(lines)}')
-    return '\n\n'.join(parts)
+    return parts
 
 
 def first_match(query, cfg, topic_name):
@@ -411,6 +413,42 @@ def relative_pattern(pattern):
     return pattern
 
 
+def history_index(text, directory):
+    """Separate local Markdown destinations from literal paths in the index."""
+    links = set()
+
+    def destination(match):
+        target = match[1] or match[2]
+        path = re.split(r'[?#]', target, maxsplit=1)[0]
+        if path and not re.match(r'^(?:/|[a-zA-Z][\w+.-]*:)', path):
+            links.add(posixpath.normpath(posixpath.join(directory, unquote(path))))
+        return ' '
+
+    plain = re.sub(r'(?m)(?:\[[^\]\n]*\]\(|^ {0,3}\[[^\]\n]+\]:)[ \t]*'
+                   r'(?:<([^>\n]+)>|((?:[^\s()]|\([^()\n]*\))+))', destination, text)
+    # A reference link's label can name a different file from its destination.
+    return links, re.sub(r'\[[^\]\n]*\]\[[^\]\n]*\]', ' ', plain)
+
+
+def mentions_path(text, path):
+    def boundary(char, punctuation):
+        return (char.isspace() or char in punctuation or
+                (not char.isascii() and unicodedata.category(char).startswith('P')))
+
+    start = text.find(path)
+    while start >= 0:
+        left = start - 2 if text.endswith('./', 0, start) else start
+        end = start + len(path)
+        before = text[left - 1] if left else ' '
+        after = text[end:end + 1] or ' '
+        if after == '.' and (end + 1 == len(text) or text[end + 1].isspace()):
+            after = ' '
+        if boundary(before, "'\"`[({<|*") and boundary(after, "'\"`])}>|*,:;!?"):
+            return True
+        start = text.find(path, start + 1)
+    return False
+
+
 def orphans(cfg):
     """Find wiki pages, historical records and nested instructions with no route."""
     @functools.lru_cache(maxsize=None)
@@ -435,8 +473,9 @@ def orphans(cfg):
     wiki = disk_path(cfg.get('wikiDir', 'wiki'))
     history = disk_path(cfg.get('historyDir', str(wiki / 'history')))
     router = cfg.get('routerFile', str(wiki / 'README.md'))
-    index = read_text(router)
-    exempt = {disk_path(router), disk_path(cfg.get('rootInstructions', 'AGENTS.md'))}
+    index_path = disk_path(router)
+    links, plain = history_index(read_text(router), index_path.parent.relative_to(ROOT).as_posix())
+    exempt = {index_path, disk_path(cfg.get('rootInstructions', 'AGENTS.md'))}
     routed = set()
     for topic in cfg['topics'].values():
         for src in topic['sources']:
@@ -482,7 +521,7 @@ def orphans(cfg):
             rel = path.relative_to(ROOT).as_posix()
             if history in path.parents:
                 short = os.path.relpath(path, wiki).replace(os.sep, '/')
-                if short not in index and rel not in index:
+                if rel not in links and not mentions_path(plain, short) and not mentions_path(plain, rel):
                     yield f'{rel}: history file not indexed in {router}'
             elif wiki in path.parents or name.lower() == 'agents.md':
                 if resolve(rel) not in routed:
@@ -558,20 +597,31 @@ def kernel_listings(rules):
     yield from visible_fragments(''.join(paragraph), comment)
 
 
+def budget_advice(sources, parts, excess):
+    seen = {}
+    for i, source in enumerate(sources):
+        first = seen.setdefault(json.dumps(source, sort_keys=True), i)
+        # Removing one repeated block also removes its two separating newlines.
+        if first != i and len(parts[i].encode('utf-8')) + 2 >= excess:
+            return f'Duplicate source: {source["path"]} (sources[{first}], sources[{i}])'
+    return 'split the content'
+
+
 def check(cfg):
     validate_check(cfg)
     errors = []
     budgets = cfg.get('budgets', {})
 
-    def measure(name, text, cap):
-        size = len(text.encode('utf-8'))
+    def measure(name, parts, cap, sources=()):
+        size = len('\n\n'.join(parts).encode('utf-8'))
         print(f'{diagnostic(name):18} {size:6} B  (cap {cap})')
         if size > cap:
-            errors.append(f'{name} {size} B > {cap} (split the content)')
+            advice = budget_advice(sources, parts, size - cap)
+            errors.append(f'{name} {size} B > {cap} ({advice})')
 
     kernel = cfg.get('rootInstructions', 'AGENTS.md')
     rules = read_text(kernel, newline='')  # Count the original line endings in the file budget.
-    measure(kernel, rules, budgets.get('rootInstructionsMaxBytes', 8192))
+    measure(kernel, [rules], budgets.get('rootInstructionsMaxBytes', 8192))
     listings = tuple(kernel_listings(rules))
     for name, topic in cfg['topics'].items():
         spelling = f'`{name}`'
@@ -579,11 +629,12 @@ def check(cfg):
             errors.append(f'{name}: not listed in {kernel}. Add {spelling} in backticks '
                           'outside HTML comments and fenced code.')
         try:
-            body = render(cfg, name)
+            parts = render_parts(cfg, name)
         except (ValueError, OSError, RuntimeError) as error:
             errors.append(f'{name}: {error}')
             continue
-        measure(name, body, topic.get('maxBytes', budgets.get('defaultTopicMaxBytes', 16384)))
+        cap = topic.get('maxBytes', budgets.get('defaultTopicMaxBytes', 16384))
+        measure(name, parts, cap, topic['sources'])
     errors.extend(orphans(cfg))
     for error in errors:
         print('FAIL', diagnostic(error))
@@ -635,7 +686,7 @@ def run(args):
                 print(f'unknown topic {name!r}; rerun this script with list{hint}', file=sys.stderr)
                 return 1
             validate_topic_shape(cfg, name)
-            results.append(render(cfg, name))
+            results.extend(render_parts(cfg, name))
         print('\n\n'.join(results))
     return 0
 
