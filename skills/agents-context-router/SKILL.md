@@ -20,6 +20,8 @@ Load a clear table match directly. Use `list` to discover topics and `--find` wh
 
 **Existing router?** Read the repo's `ai-context` topic and follow [maintenance](#maintaining-it-later). For a new split, follow the steps below. For a 0.x migration, read [the migration guide](references/migration.md) before replacing any files.
 
+For an existing Open Knowledge Format (OKF) bundle, see [how to route a dated page and reserve indexes and logs](references/okf.md).
+
 ## New project setup
 
 ### 1. Measure
