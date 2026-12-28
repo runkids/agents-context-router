@@ -40,6 +40,10 @@ class PageDescriptionTests(unittest.TestCase):
                 self.topic['description'] = description
                 self.assert_list(description)
 
+    def test_configured_description_stays_on_one_line(self):
+        self.topic['description'] = 'Deploy\r\nRollback\u0085steps\u2028Café\u2029'
+        self.assert_list(r'Deploy\x0d\x0aRollback\x85steps\u2028Café\u2029')
+
     def test_first_source_with_heading_and_later_source_ignored(self):
         self.topic['sources'][0]['heading'] = 'Section'
         self.topic['sources'].append({'path': 'wiki/second.md'})

@@ -2,6 +2,7 @@
 """Print the project documentation a task needs. Python 3.8+, standard library only."""
 import fnmatch
 import functools
+import io
 import json
 import os
 from pathlib import Path
@@ -123,8 +124,9 @@ def validate_check(cfg):
 
 def diagnostic(value):
     """Keep a diagnostic on one line without changing ordinary Unicode."""
+    text = str(value).replace('\u2028', r'\u2028').replace('\u2029', r'\u2029')
     return ''.join(f'\\x{ord(c):02x}' if unicodedata.category(c) == 'Cc' else c
-                   for c in str(value)).encode('utf-8', 'backslashreplace').decode('utf-8')
+                   for c in text).encode('utf-8', 'backslashreplace').decode('utf-8')
 
 
 def resolve(name):
@@ -203,7 +205,7 @@ def page_description(lines):
 def topic_description(topic):
     try:
         if 'description' in topic:
-            return topic['description']
+            return diagnostic(topic['description'])
         return page_description(read_text(topic['sources'][0]['path']).split('\n'))
     except (OSError, ValueError, RuntimeError, TypeError, LookupError, AttributeError):
         return ''
@@ -213,8 +215,26 @@ HEAD = re.compile(r'^ {0,3}(#{1,6})([ \t].*)?$')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 BLOCK_HTML = re.compile(r'^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|/?>|$)', re.I)
 LIST_MARKER = re.compile(r'^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)')
+THEMATIC_BREAK = re.compile(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*')
 HTML_ATTRIBUTE = r"[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\r\n]*=[ \t\r\n]*(?:[^ \t\r\n\"'=<>`]+|'[^']*'|\"[^\"]*\"))?"
 HTML_TAG = re.compile(r'</[A-Za-z][A-Za-z0-9-]*[ \t\r\n]*>|<[A-Za-z][A-Za-z0-9-]*(?:[ \t\r\n]+' + HTML_ATTRIBUTE + r')*[ \t\r\n]*/?>')
+
+
+def list_item_indent(item):
+    prefix = item[0].rstrip(' \t')
+    padding = len(item[0].expandtabs(4)) - len(prefix)
+    return len(prefix) + (padding if 1 <= padding <= 4 else 1)
+
+
+def opening_fence(line):
+    mark = FENCE.match(line)
+    if mark and (mark[1][0] == '~' or '`' not in line[mark.end():]):
+        return mark[1]
+
+
+def closes_fence(line, fence):
+    mark = FENCE.match(line)
+    return mark and mark[1].startswith(fence) and not line[mark.end():].strip(' \t')
 
 
 def headings(lines, frontmatter=False):
@@ -239,8 +259,7 @@ def scan_headings(lines, start):
         if i == 0 and line.startswith('\ufeff'):
             line = line[1:]
         if fence:
-            mark = FENCE.match(line)
-            if mark and mark[1].startswith(fence) and not line[mark.end():].strip(' \t'):
+            if closes_fence(line, fence):
                 fence = None
             continue
         if html_end is not None:
@@ -258,15 +277,12 @@ def scan_headings(lines, start):
         continuation = list_indent if paragraph else 0
         list_indent = 0
         item = LIST_MARKER.match(line)
-        if item and not re.fullmatch(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*', line):
-            prefix = item[0].rstrip(' \t')
-            padding = len(item[0].expandtabs(4)) - len(prefix)
-            list_indent = len(prefix) + (padding if 1 <= padding <= 4 else 1)
+        if item and not THEMATIC_BREAK.fullmatch(line):
+            list_indent = list_item_indent(item)
             paragraph = bool(line[item.end():].strip())
             continue
-        mark = FENCE.match(line)
-        if mark and (mark[1][0] == '~' or '`' not in line[mark.end():]):
-            fence = mark[1]
+        fence = opening_fence(line)
+        if fence:
             paragraph = False
             continue
         if line.lstrip(' ').startswith('<') and indent <= 3:
@@ -450,6 +466,74 @@ def orphans(cfg):
                     yield f'{rel}: {kind} no topic loads'
 
 
+# Equal-length backtick runs can span lines within a paragraph.
+CODE_OR_COMMENT = re.compile(r'\\[\\`<]|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--', re.S)
+
+
+def visible_fragments(text, comment):
+    """Yield text outside comments and return whether a comment remains open."""
+    while text:
+        if comment:
+            _, end, text = text.partition('-->')
+            comment = not end
+            continue
+        opener = next((m for m in CODE_OR_COMMENT.finditer(text) if m[0] == '<!--'), None)
+        if not opener:
+            yield text
+            break
+        yield text[:opener.start()]
+        text = text[opener.end():]
+        comment = True
+    return comment
+
+
+def kernel_listings(rules):
+    """Keep visible fragments separate so comments cannot splice a topic name."""
+    fence = None
+    indents = [0]
+    comment = False
+    paragraph = []
+    # Preserve CR/LF inside topic names and treat Unicode separators as text.
+    for line in io.StringIO(rules.lstrip('\ufeff'), newline=''):
+        content = line.rstrip('\r\n').expandtabs(4)
+        leading = len(content) - len(content.lstrip(' '))
+        blank = leading == len(content)
+        if fence and (blank or leading >= indents[-1]):
+            if closes_fence(content[indents[-1]:], fence):
+                fence = None
+            continue
+        fence = None
+        depth = len(indents) - 1
+        while leading < indents[depth]:
+            depth -= 1
+        content = content[indents[depth]:]
+        if paragraph and (blank or LIST_MARKER.match(content) or opening_fence(content)
+                          or THEMATIC_BREAK.fullmatch(content) or HEAD.match(content)
+                          or content.lstrip(' ').startswith(('>', '<!--'))):
+            comment = yield from visible_fragments(''.join(paragraph), False)
+            paragraph.clear()
+        if comment:
+            comment = yield from visible_fragments(line, True)
+            continue
+        if blank:
+            continue
+        # Wrapped prose can continue a list item without indentation.
+        if not paragraph:
+            del indents[depth + 1:]
+            while (item := LIST_MARKER.match(content)) and not THEMATIC_BREAK.fullmatch(content):
+                width = list_item_indent(item)
+                indents.append(indents[-1] + width)
+                content = content[width:]
+            fence = opening_fence(content)
+            if fence:
+                continue
+            if HEAD.match(content):
+                comment = yield from visible_fragments(line, False)
+                continue
+        paragraph.append(line)
+    yield from visible_fragments(''.join(paragraph), comment)
+
+
 def check(cfg):
     validate_check(cfg)
     errors = []
@@ -464,9 +548,12 @@ def check(cfg):
     kernel = cfg.get('rootInstructions', 'AGENTS.md')
     rules = read_text(kernel, newline='')  # Count the original line endings in the file budget.
     measure(kernel, rules, budgets.get('rootInstructionsMaxBytes', 8192))
+    listings = tuple(kernel_listings(rules))
     for name, topic in cfg['topics'].items():
-        if f'`{name}`' not in rules:
-            errors.append(f'{name}: not listed in {kernel}')
+        spelling = f'`{name}`'
+        if not any(spelling in part for part in listings):
+            errors.append(f'{name}: not listed in {kernel}. Add {spelling} in backticks '
+                          'outside HTML comments and fenced code.')
         try:
             body = render(cfg, name)
         except (ValueError, OSError, RuntimeError) as error:

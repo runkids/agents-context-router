@@ -50,6 +50,70 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result.stderr, '')
         return result.stdout
 
+    @unittest.skipIf(os.name == 'nt', 'Windows forbids newlines in filenames')
+    def test_unrouted_page_stays_on_one_failure_line(self):
+        self.write('wiki/a\nb\u2028c.md', '# Unrouted')
+        output = self.check(1)
+        self.assertIn(r'FAIL wiki/a\x0ab\u2028c.md: wiki page no topic loads', output.splitlines())
+
+    def test_kernel_requires_visible_backticked_name(self):
+        for kernel in ('| guide | help |', '<!-- removed: `guide` -->',
+                       'Tasks <!--\n`guide`\n--> end', '<!-- `guide`',
+                       '````md\n```\n`guide`\n````', '  ~~~\n`guide`\n~~~',
+                       '1. ```md\n   `guide`\n   ```', '~~~\nx\u2028~~~\n`guide`\n~~~',
+                       '10. Examples\n    - ~~~md\n      `guide`\n      ~~~',
+                       '10. Examples\n    ```md\n    `guide`\n    ```',
+                       '* * *\n\n  ~~~md\n`guide`\n  ~~~',
+                       '10. Examples\ncontinued below\n\n    ~~~md\n    `guide`\n    ~~~',
+                       'An unmatched `\n\n<!-- `guide` -->',
+                       '# The ` character\nNotes <!-- `guide` -->',
+                       r'Literal \` <!-- `guide` -->', r'Literal \\<!-- `guide` -->',
+                       'Keep `<!--`. <!-- `guide` -->', '`gui<!-- old -->de`'):
+            with self.subTest(kernel=kernel):
+                self.write('AGENTS.md', kernel)
+                output = self.check(1)
+                self.assertIn('FAIL guide: not listed in AGENTS.md', output)
+                self.assertIn('`guide` in backticks', output)
+
+    def test_kernel_keeps_visible_listings_around_comments_and_fences(self):
+        for kernel in ('| `guide` | help | <!-- note -->', '<!-- old --> Load `guide`.',
+                       '<!--\n```\n-->\n- `guide`', '\ufeff~~~md\n<!--\n~~~~\n`guide`',
+                       'Keep the `<!--` marker.\n| `guide` | Deploy |',
+                       'Use `<!--\nexample` here.\n\n- `guide`',
+                       '- - -\n  ~~~md\nexample\n  ~~~\n\nUse `guide`.',
+                       'Write ``a ` <!--`` then `guide`.',
+                       'Literal \\<!--\n| `guide` | Deploy |',
+                       '- ~~~md\n  example\n  ~~~\n\n| `guide` | Deploy |'):
+            with self.subTest(kernel=kernel):
+                (self.root / 'AGENTS.md').write_bytes(kernel.replace('\n', '\r\n').encode())
+                self.check(0)
+
+    def test_kernel_resumes_after_list_fence_closes_or_dedents(self):
+        for kernel in ('10. ~~~md\n    example\n    ~~~\n\nUse `guide`.\n',
+                       '  - ~~~md\n    example\n    ~~~\n\nUse `guide`.\n',
+                       '10. ~~~md\n    sample\n    ~~~\n    Use `guide`.\n',
+                       '1. Example\n   ~~~sh\n    ls\n    ~~~\n\n| `guide` | Deploy |',
+                       '1. Example\n   ~~~sh\n    ls\n    ~~~\n   Use `guide`.',
+                       '10. Examples\n    - ~~~md\n      sample\n\n    Use `guide`.',
+                       '- ~~~md\n  example\n\n| `guide` | Deploy |'):
+            with self.subTest(kernel=kernel):
+                self.write('AGENTS.md', kernel)
+                self.check(0)
+
+    def test_kernel_preserves_unicode_separator_in_topic_name(self):
+        self.cfg['topics']['gui\u2028de'] = self.cfg['topics'].pop('guide')
+        self.write('AGENTS.md', '`gui\u2028de`')
+        self.check(0)
+
+    def test_kernel_preserves_line_breaks_in_topic_names(self):
+        topic = self.cfg['topics'].pop('guide')
+        for ending in ('\n', '\r\n', '\r'):
+            with self.subTest(ending=ending):
+                name = 'gui' + ending + 'de'
+                self.cfg['topics'] = {name: topic}
+                (self.root / 'AGENTS.md').write_bytes(f'`{name}`'.encode())
+                self.check(0)
+
     def test_kernel_counts_crlf_bytes_but_topic_counts_rendered_text(self):
         kernel = b'`guide`\r\n' + b'x' * 7986 + b'\r\n' * 100
         (self.root / 'AGENTS.md').write_bytes(kernel)
