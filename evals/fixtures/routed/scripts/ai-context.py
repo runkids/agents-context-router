@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Print the project documentation a task needs. Python 3.8+, standard library only."""
+from collections import Counter
+import difflib
 import fnmatch
 import functools
 import io
@@ -12,6 +14,7 @@ import sys
 import unicodedata
 
 VERSION = '1.0.0'  # x-release-please-version
+RESERVED = ('check', 'list', '--version')
 
 
 def script_root():
@@ -111,7 +114,7 @@ def validate_check(cfg):
     caps = [('budgets.' + field, budgets.get(field, 0))
             for field in ('rootInstructionsMaxBytes', 'defaultTopicMaxBytes')]
     for name, topic in cfg['topics'].items():
-        if name in ('check', 'list', '--version'):
+        if name in RESERVED:
             raise ValueError(f'{where}topic {name!r} is a reserved command; rename the topic')
         if not name or name != name.strip():
             raise ValueError(f'{where}topic {name!r}: use a nonempty name without leading or trailing whitespace')
@@ -308,6 +311,15 @@ def scan_headings(lines, start):
             yield i, len(heading[1]), title
 
 
+def spelling_hint(value, choices):
+    choices = list(choices)
+    folded = value.casefold()
+    matches = [name for name in choices if name.casefold() == folded]
+    if len(matches) != 1:
+        matches = difflib.get_close_matches(value, choices, 1)
+    return f' (did you mean {matches[0]!r}?)' if matches else ''
+
+
 def select_section(src, strip_default=False):
     """Return original line offset, selected lines and active headings."""
     frontmatter = src.get('frontmatter', False)
@@ -325,8 +337,13 @@ def select_section(src, strip_default=False):
     hs = list(headings(lines, frontmatter=frontmatter))
     hits = [(i, lv) for i, lv, t in hs if t == src['heading']]
     if len(hits) != 1:  # fail closed: a renamed or duplicated heading must not load the wrong text
-        lines_found = ' (lines ' + ', '.join(str(i + 1) for i, _ in hits) + ')' if hits else ''
-        raise ValueError(f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x{lines_found}')
+        message = f'{src["path"]}: heading {src["heading"]!r} found {len(hits)}x'
+        if hits:
+            message += ' (lines ' + ', '.join(str(i + 1) for i, _ in hits) + ')'
+        elif isinstance(src['heading'], str):
+            counts = Counter(title for _, _, title in hs)
+            message += spelling_hint(src['heading'], (title for title in counts if counts[title] == 1))
+        raise ValueError(message)
     start, level = hits[0]
     end = next((i for i, lv, _ in hs if i > start and lv <= level), len(lines))
     return start, lines[start:end], hs
@@ -387,6 +404,13 @@ def first_match(query, cfg, topic_name):
     return match
 
 
+def relative_pattern(pattern):
+    pattern = pattern.replace('\\', '/')
+    while pattern.startswith('./'):
+        pattern = pattern[2:]
+    return pattern
+
+
 def orphans(cfg):
     """Find wiki pages, historical records and nested instructions with no route."""
     @functools.lru_cache(maxsize=None)
@@ -420,11 +444,11 @@ def orphans(cfg):
                 routed.add(disk_path(src['path']))
             except (OSError, ValueError, RuntimeError):
                 continue  # Rendering reports the invalid source.
-    allowed = [key.replace('\\', '/') for key in cfg.get('unrouted', {})]
+    allowed = [relative_pattern(key) for key in cfg.get('unrouted', {})]
     skip = cfg.get('skipDirs', [])
     if not isinstance(skip, list) or not all(isinstance(p, str) for p in skip):
         raise ValueError('skipDirs: expected a list of strings')
-    patterns = [p.replace('\\', '/').rstrip('/') for p in skip]
+    patterns = [relative_pattern(p).rstrip('/') for p in skip]
     ignored = {'node_modules', 'dist', 'build', 'vendor', 'target'}
 
     def matches(path, patterns):
@@ -450,7 +474,7 @@ def orphans(cfg):
         if skipped(base):
             continue
         for name in files:
-            if not name.endswith('.md'):
+            if not name.lower().endswith('.md'):
                 continue
             path = base / name
             if path in exempt or matches(path, allowed):
@@ -460,7 +484,7 @@ def orphans(cfg):
                 short = os.path.relpath(path, wiki).replace(os.sep, '/')
                 if short not in index and rel not in index:
                     yield f'{rel}: history file not indexed in {router}'
-            elif wiki in path.parents or name == 'AGENTS.md':
+            elif wiki in path.parents or name.lower() == 'agents.md':
                 if resolve(rel) not in routed:
                     kind = 'wiki page' if wiki in path.parents else 'scoped instructions'
                     yield f'{rel}: {kind} no topic loads'
@@ -607,7 +631,8 @@ def run(args):
             migration(removed)
         for name in args:
             if name not in topics:
-                print(f'unknown topic {name!r}; rerun this script with list', file=sys.stderr)
+                hint = spelling_hint(name, (key for key in topics if key not in RESERVED))
+                print(f'unknown topic {name!r}; rerun this script with list{hint}', file=sys.stderr)
                 return 1
             validate_topic_shape(cfg, name)
             results.append(render(cfg, name))

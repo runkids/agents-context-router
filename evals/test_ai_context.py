@@ -134,6 +134,30 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (1, ''))
                 self.assertIn(detail, result.stderr)
 
+    def test_topic_hint_does_not_load_a_guess_or_print_earlier_topics(self):
+        for name, hint in [('guid', 'guide'), ('GUIDE', 'guide'), ('xyz', None)]:
+            with self.subTest(name=name):
+                result = self.run_cli('guide', name)
+                self.assertEqual((result.returncode, result.stdout), (1, ''))
+                advice = f'unknown topic {name!r}; rerun this script with list'
+                self.assertEqual(result.stderr.strip(), advice + (f' (did you mean {hint!r}?)' if hint else ''))
+
+    def test_heading_hint_requires_a_unique_active_heading(self):
+        for heading, page, hint in [
+                ('guide', '# Guide\n~~~\n# guide\n# Guide\n~~~\n', 'Guide'),
+                ('cli', '# CLI\n# client\n', 'CLI'),
+                ('Guid', '# Guide\n# Guide\n', None),
+                (None, '# Guide\n', None)]:
+            with self.subTest(heading=heading):
+                self.write('wiki/guide.md', page)
+                self.cfg['topics']['guide']['sources'][0]['heading'] = heading
+                message = f'heading {heading!r} found 0x' + (f' (did you mean {hint!r}?)' if hint else '')
+                self.assertIn(message, self.check(1))
+                for args in [('guide',), ('--find', 'Guide')]:
+                    result = self.run_cli(*args)
+                    self.assertEqual((result.returncode, result.stdout), (1, ''))
+                    self.assertTrue(result.stderr.strip().endswith(message), result.stderr)
+
     def test_ambiguous_heading_lists_only_active_lines(self):
         self.write('wiki/guide.md', '# Guide\n\n## Start\n```\n## Start\n```\nWork\n## Start\nRest')
         self.cfg['topics']['guide']['sources'][0]['heading'] = 'Start'
@@ -166,6 +190,24 @@ class CheckTests(unittest.TestCase):
         result = self.run_cli('guide', 'empty')
         self.assertEqual((result.returncode, result.stdout), (1, ''))
         self.assertIn('empty topic', result.stderr)
+
+    def test_mixed_case_markdown_coverage(self):
+        for path in ['wiki/new.MD', 'wiki/history/note.Md', 'src/agents.md']:
+            self.write(path, '# Note\n')
+        output = self.check(1)
+        self.assertIn('wiki/new.MD: wiki page no topic loads', output)
+        self.assertIn('wiki/history/note.Md: history file not indexed', output)
+        self.assertIn('src/agents.md: scoped instructions no topic loads', output)
+
+    def test_relative_patterns_only_strip_current_directory_prefixes(self):
+        self.write('cache/AGENTS.md', '# Copy\n')
+        self.write('wiki/new.md', '# New\n')
+        self.cfg.update(skipDirs=['././cache/'], unrouted={r'.\wiki\*.md': 'Reference'})
+        self.check(0)
+        self.cfg.update(skipDirs=['../cache'], unrouted={'.wiki/*.md': 'Reference'})
+        output = self.check(1)
+        self.assertIn('cache/AGENTS.md', output)
+        self.assertIn('wiki/new.md', output)
 
     def test_skip_dirs(self):
         dump = 'projects/api/artifacts/run'
