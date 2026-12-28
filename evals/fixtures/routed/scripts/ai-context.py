@@ -2,6 +2,7 @@
 """Print the project documentation a task needs. Python 3.8+, standard library only."""
 import fnmatch
 import functools
+import io
 import json
 import os
 from pathlib import Path
@@ -214,6 +215,7 @@ HEAD = re.compile(r'^ {0,3}(#{1,6})([ \t].*)?$')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 BLOCK_HTML = re.compile(r'^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|/?>|$)', re.I)
 LIST_MARKER = re.compile(r'^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)')
+THEMATIC_BREAK = re.compile(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*')
 HTML_ATTRIBUTE = r"[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\r\n]*=[ \t\r\n]*(?:[^ \t\r\n\"'=<>`]+|'[^']*'|\"[^\"]*\"))?"
 HTML_TAG = re.compile(r'</[A-Za-z][A-Za-z0-9-]*[ \t\r\n]*>|<[A-Za-z][A-Za-z0-9-]*(?:[ \t\r\n]+' + HTML_ATTRIBUTE + r')*[ \t\r\n]*/?>')
 
@@ -275,7 +277,7 @@ def scan_headings(lines, start):
         continuation = list_indent if paragraph else 0
         list_indent = 0
         item = LIST_MARKER.match(line)
-        if item and not re.fullmatch(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*', line):
+        if item and not THEMATIC_BREAK.fullmatch(line):
             list_indent = list_item_indent(item)
             paragraph = bool(line[item.end():].strip())
             continue
@@ -464,23 +466,23 @@ def orphans(cfg):
                     yield f'{rel}: {kind} no topic loads'
 
 
-# Only equal-length backtick runs delimit a single-line code span.
-CODE_OR_COMMENT = re.compile(r'\\[\\`<]|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--')
+# Equal-length backtick runs can span lines within a paragraph.
+CODE_OR_COMMENT = re.compile(r'\\[\\`<]|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--', re.S)
 
 
-def visible_fragments(line, comment):
+def visible_fragments(text, comment):
     """Yield text outside comments and return whether a comment remains open."""
-    while line:
+    while text:
         if comment:
-            _, end, line = line.partition('-->')
+            _, end, text = text.partition('-->')
             comment = not end
             continue
-        opener = next((m for m in CODE_OR_COMMENT.finditer(line) if m[0] == '<!--'), None)
+        opener = next((m for m in CODE_OR_COMMENT.finditer(text) if m[0] == '<!--'), None)
         if not opener:
-            yield line
+            yield text
             break
-        yield line[:opener.start()]
-        line = line[opener.end():]
+        yield text[:opener.start()]
+        text = text[opener.end():]
         comment = True
     return comment
 
@@ -490,29 +492,46 @@ def kernel_listings(rules):
     fence = None
     indents = [0]
     comment = False
-    for line in re.split(r'\r\n?|\n', rules.lstrip('\ufeff')):
-        content = line.expandtabs(4)
-        if not content.strip(' '):
-            continue
-        # Fence indentation is relative to the item. Dedenting ends its blocks.
+    paragraph = []
+    # Preserve CR/LF inside topic names and treat Unicode separators as text.
+    for line in io.StringIO(rules.lstrip('\ufeff'), newline=''):
+        content = line.rstrip('\r\n').expandtabs(4)
         leading = len(content) - len(content.lstrip(' '))
-        while leading < indents[-1]:
-            indents.pop()
-            fence = None
-        content = content[indents[-1]:]
-        if fence:
-            if closes_fence(content, fence):
+        blank = leading == len(content)
+        if fence and (blank or leading >= indents[-1]):
+            if closes_fence(content[indents[-1]:], fence):
                 fence = None
             continue
-        if not comment:
-            while (item := LIST_MARKER.match(content)):
+        fence = None
+        depth = len(indents) - 1
+        while leading < indents[depth]:
+            depth -= 1
+        content = content[indents[depth]:]
+        if paragraph and (blank or LIST_MARKER.match(content) or opening_fence(content)
+                          or THEMATIC_BREAK.fullmatch(content) or HEAD.match(content)
+                          or content.lstrip(' ').startswith(('>', '<!--'))):
+            comment = yield from visible_fragments(''.join(paragraph), False)
+            paragraph.clear()
+        if comment:
+            comment = yield from visible_fragments(line, True)
+            continue
+        if blank:
+            continue
+        # Wrapped prose can continue a list item without indentation.
+        if not paragraph:
+            del indents[depth + 1:]
+            while (item := LIST_MARKER.match(content)) and not THEMATIC_BREAK.fullmatch(content):
                 width = list_item_indent(item)
                 indents.append(indents[-1] + width)
                 content = content[width:]
             fence = opening_fence(content)
             if fence:
                 continue
-        comment = yield from visible_fragments(line, comment)
+            if HEAD.match(content):
+                comment = yield from visible_fragments(line, False)
+                continue
+        paragraph.append(line)
+    yield from visible_fragments(''.join(paragraph), comment)
 
 
 def check(cfg):

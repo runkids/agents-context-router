@@ -63,6 +63,10 @@ class CheckTests(unittest.TestCase):
                        '1. ```md\n   `guide`\n   ```', '~~~\nx\u2028~~~\n`guide`\n~~~',
                        '10. Examples\n    - ~~~md\n      `guide`\n      ~~~',
                        '10. Examples\n    ```md\n    `guide`\n    ```',
+                       '* * *\n\n  ~~~md\n`guide`\n  ~~~',
+                       '10. Examples\ncontinued below\n\n    ~~~md\n    `guide`\n    ~~~',
+                       'An unmatched `\n\n<!-- `guide` -->',
+                       '# The ` character\nNotes <!-- `guide` -->',
                        r'Literal \` <!-- `guide` -->', r'Literal \\<!-- `guide` -->',
                        'Keep `<!--`. <!-- `guide` -->', '`gui<!-- old -->de`'):
             with self.subTest(kernel=kernel):
@@ -75,6 +79,8 @@ class CheckTests(unittest.TestCase):
         for kernel in ('| `guide` | help | <!-- note -->', '<!-- old --> Load `guide`.',
                        '<!--\n```\n-->\n- `guide`', '\ufeff~~~md\n<!--\n~~~~\n`guide`',
                        'Keep the `<!--` marker.\n| `guide` | Deploy |',
+                       'Use `<!--\nexample` here.\n\n- `guide`',
+                       '- - -\n  ~~~md\nexample\n  ~~~\n\nUse `guide`.',
                        'Write ``a ` <!--`` then `guide`.',
                        'Literal \\<!--\n| `guide` | Deploy |',
                        '- ~~~md\n  example\n  ~~~\n\n| `guide` | Deploy |'):
@@ -98,6 +104,15 @@ class CheckTests(unittest.TestCase):
         self.cfg['topics']['gui\u2028de'] = self.cfg['topics'].pop('guide')
         self.write('AGENTS.md', '`gui\u2028de`')
         self.check(0)
+
+    def test_kernel_preserves_line_breaks_in_topic_names(self):
+        topic = self.cfg['topics'].pop('guide')
+        for ending in ('\n', '\r\n', '\r'):
+            with self.subTest(ending=ending):
+                name = 'gui' + ending + 'de'
+                self.cfg['topics'] = {name: topic}
+                (self.root / 'AGENTS.md').write_bytes(f'`{name}`'.encode())
+                self.check(0)
 
     def test_kernel_counts_crlf_bytes_but_topic_counts_rendered_text(self):
         kernel = b'`guide`\r\n' + b'x' * 7986 + b'\r\n' * 100
