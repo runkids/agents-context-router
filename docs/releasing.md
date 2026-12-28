@@ -73,7 +73,7 @@ python3 evals/fixtures/routed/scripts/ai-context.py check
 ```
 
 Use `python` or `py -3` instead of `python3` on Windows. CI checks Python 3.8 on
-Linux and Python 3.15 on Linux, macOS and Windows.
+Linux and Python 3.15 on Linux and Windows.
 
 ## Installed copies
 
