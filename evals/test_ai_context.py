@@ -61,6 +61,8 @@ class CheckTests(unittest.TestCase):
                        'Tasks <!--\n`guide`\n--> end', '<!-- `guide`',
                        '````md\n```\n`guide`\n````', '  ~~~\n`guide`\n~~~',
                        '1. ```md\n   `guide`\n   ```', '~~~\nx\u2028~~~\n`guide`\n~~~',
+                       '10. Examples\n    - ~~~md\n      `guide`\n      ~~~',
+                       '10. Examples\n    ```md\n    `guide`\n    ```',
                        r'Literal \` <!-- `guide` -->', r'Literal \\<!-- `guide` -->',
                        'Keep `<!--`. <!-- `guide` -->', '`gui<!-- old -->de`'):
             with self.subTest(kernel=kernel):
@@ -84,6 +86,9 @@ class CheckTests(unittest.TestCase):
         for kernel in ('10. ~~~md\n    example\n    ~~~\n\nUse `guide`.\n',
                        '  - ~~~md\n    example\n    ~~~\n\nUse `guide`.\n',
                        '10. ~~~md\n    sample\n    ~~~\n    Use `guide`.\n',
+                       '1. Example\n   ~~~sh\n    ls\n    ~~~\n\n| `guide` | Deploy |',
+                       '1. Example\n   ~~~sh\n    ls\n    ~~~\n   Use `guide`.',
+                       '10. Examples\n    - ~~~md\n      sample\n\n    Use `guide`.',
                        '- ~~~md\n  example\n\n| `guide` | Deploy |'):
             with self.subTest(kernel=kernel):
                 self.write('AGENTS.md', kernel)

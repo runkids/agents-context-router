@@ -488,22 +488,29 @@ def visible_fragments(line, comment):
 def kernel_listings(rules):
     """Keep visible fragments separate so comments cannot splice a topic name."""
     fence = None
-    indent = 0
+    indents = [0]
     comment = False
     for line in re.split(r'\r\n?|\n', rules.lstrip('\ufeff')):
-        if fence:
-            content = line.expandtabs(4) if indent else line
-            if not content.strip() or content.startswith(' ' * indent):
-                if closes_fence(content[indent:], fence):
-                    fence = None
-                continue
-            # A nonblank dedent ends the item. Scan this line again outside it.
+        content = line.expandtabs(4)
+        if not content.strip(' '):
+            continue
+        # Fence indentation is relative to the item. Dedenting ends its blocks.
+        leading = len(content) - len(content.lstrip(' '))
+        while leading < indents[-1]:
+            indents.pop()
             fence = None
+        content = content[indents[-1]:]
+        if fence:
+            if closes_fence(content, fence):
+                fence = None
+            continue
         if not comment:
-            item = LIST_MARKER.match(line)
-            fence = opening_fence(line[item.end():] if item else line)
+            while (item := LIST_MARKER.match(content)):
+                width = list_item_indent(item)
+                indents.append(indents[-1] + width)
+                content = content[width:]
+            fence = opening_fence(content)
             if fence:
-                indent = list_item_indent(item) if item else 0
                 continue
         comment = yield from visible_fragments(line, comment)
 
