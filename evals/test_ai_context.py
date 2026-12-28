@@ -259,6 +259,51 @@ class CheckTests(unittest.TestCase):
                 self.cfg['skipDirs'] = value
                 self.assertIn('FAIL skipDirs: expected a list of strings', self.check(1))
 
+    def test_history_index_matches_complete_paths_and_decodes_link_targets(self):
+        self.write('wiki/history/Week One.md', '# Week\n')
+        for entry, code in [
+                ('history/Week One.md', 0),
+                ('詳見「history/Week One.md」。', 0),
+                ('history/Week One.md：第一週', 0),
+                ('| `wiki/history/Week One.md` | week |', 0),
+                ('[Week](./history/Week%20One.md#summary)', 0),
+                ('[Week](<history/Week One.md>)', 0),
+                ('[Week][ref]\n\n[ref]: history/Week%20One.md', 0),
+                ('old-history/Week One.md', 1),
+                ('history/Week One.md.bak', 1),
+                ('[Week](history/Week%20One.md.bak)', 1),
+                ('[history/Week One.md][old]\n\n[old]: ../other/history/Week%20One.md', 1),
+                ('[history/Week One.md](<../other/history/Week One.md>)', 1)]:
+            with self.subTest(entry=entry):
+                self.write('wiki/README.md', entry)
+                self.check(code)
+
+    def test_history_link_is_relative_to_the_configured_index(self):
+        self.write('wiki/history/m1.md', '# Week\n')
+        (self.root / 'wiki/README.md').unlink()
+        self.cfg['routerFile'] = 'docs/index.md'
+        for target, code in [('../wiki/history/m1.md', 0), ('history/m1.md', 1),
+                             ('old-history/m1.md', 1), ('../wiki/history/m1.md.bak', 1)]:
+            with self.subTest(target=target):
+                self.write('docs/index.md', f'[Week]({target})')
+                self.check(code)
+
+    def test_budget_hint_only_when_one_exact_repeat_accounts_for_the_excess(self):
+        self.write('wiki/guide.md', '# Guide\n操作步驟\n')
+        topic = self.cfg['topics']['guide']
+        source = topic['sources'][0]
+        block = self.run_cli('guide').stdout.rstrip('\n')
+        size = len(block.encode('utf-8'))
+        topic.update(sources=[source, source], maxBytes=size)
+        self.assertIn('Duplicate source: wiki/guide.md (sources[0], sources[1])', self.check(1))
+        self.assertEqual(self.run_cli('guide').stdout, f'{block}\n\n{block}\n')
+        topic['maxBytes'] = size - 1
+        self.assertIn('split the content', self.check(1))
+        topic.update(sources=[source, dict(source, stripFrontmatter=True)], maxBytes=size)
+        self.assertIn('split the content', self.check(1))
+        topic.update(sources=[source, source], maxBytes=2 * size + 2)
+        self.check(0)
+
     def test_existing_orphan_rules(self):
         for path, detail in [('wiki/extra.md', 'wiki page no topic loads'),
                              ('wiki/history/m1.md', 'history file not indexed'),
