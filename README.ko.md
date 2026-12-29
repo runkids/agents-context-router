@@ -45,7 +45,7 @@ codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
-Codex는 기본적으로 모델에 skill 이름만 보여 줍니다. `$`를 입력해 **agents-context-router**를 선택한 다음 요청을 작성하세요. Codex가 설명을 보고 skill을 직접 찾게 하려면 `codex features disable omit_skill_descriptions`를 실행하세요.
+`$` 메뉴에서 스킬을 직접 실행하세요. 일상적인 작업에서는 프로젝트의 `AGENTS.md` 표에 따라 topic을 바로 불러올 수 있습니다. 수동 실행 지원은 클라이언트마다 다를 수 있습니다.
 
 <details>
 <summary>기타 설치 방법</summary>
@@ -186,7 +186,7 @@ codex plugin list
 
 ## 사용법
 
-에이전트 지침이 너무 커진 저장소에서 다음과 같이 요청하세요.
+스킬을 직접 실행하세요. Codex에서는 `$`를 입력하고 **agents-context-router**를 선택합니다. Claude Code 플러그인에서는 `/agents-context-router:agents-context-router`를 입력합니다. 이어서 다음 예시처럼 요청을 작성하세요.
 
 > “우리 `AGENTS.md`가 너무 커요. 작은 공통 규칙과 작업별 wiki topic으로 나눠 주세요.”
 

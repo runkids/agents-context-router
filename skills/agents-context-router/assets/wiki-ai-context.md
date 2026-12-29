@@ -66,7 +66,7 @@ For example, add this entry to the `topics` object:
 
 This topic loads the debugging guide and the rollback procedure from the original deployment guide. Other ordinary pages in `docs/` need no routes under the default layout. Nested `AGENTS.md` files still have their own coverage check.
 
-If `docs/` is the knowledge base and you want to check the whole directory for unrouted pages, set `"wikiDir": "docs"`. The default index and archive then become `docs/README.md` and `docs/history/`. Set `routerFile` or `historyDir` to use different paths. The config stays at `wiki/ai-context.json` unless you set `AI_CONTEXT_CONFIG`.
+If `docs/` is the knowledge base and you want to check the whole directory for unrouted pages, set `"wikiDir": "docs"`. The default index and archive then become `docs/README.md` and `docs/history/`. Set `routerFile` or `historyDir` to use different paths. If you keep the old archive after changing `wikiDir`, update bare index entries like `history/m1.md` to project-relative paths like `wiki/history/m1.md`. The config stays at `wiki/ai-context.json` unless you set `AI_CONTEXT_CONFIG`.
 
 Omit `heading` to load a whole file. For a section, use the exact text of a top-level Markdown hash heading. A section includes subheadings until the next heading of the same or higher rank. Missing and duplicate headings fail. For an unknown topic or missing heading, the router may suggest a spelling. It never loads a guess.
 

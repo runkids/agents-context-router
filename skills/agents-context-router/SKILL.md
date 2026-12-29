@@ -1,11 +1,14 @@
 ---
 name: agents-context-router
+disable-model-invocation: true
 metadata:
   version: "1.0.1" # x-release-please-version
-description: Split large AGENTS.md, CLAUDE.md or README files into shared rules and task-specific topics. Use for reducing agent context, routing existing docs, logs, runbooks or OKF bundles, reconciling conflicting instructions, fixing topic budgets or migrating an older router.
+description: Manual invocation only. Set up, migrate or maintain task-specific context routing for AGENTS.md, CLAUDE.md, existing guides and OKF bundles. Run only when the user explicitly invokes agents-context-router.
 ---
 
 # Agents context router
+
+Start this workflow only when the user explicitly invokes this skill. For routine work in a routed project, follow its task table and load the relevant topics directly.
 
 Keep only rules needed on every task in `AGENTS.md`. Load one topic for the task at hand. A second topic is useful when the task spans both.
 
@@ -115,7 +118,7 @@ Report in the user's language:
 
 ## Maintaining it later
 
-Upkeep is the job of the repo's own `wiki/ai-context.md` and the kernel rule, not this skill, so it happens on ordinary tasks too. When this skill is triggered for maintenance (for example "add this runbook", "check is failing" or "we finished M7"), load the `ai-context` topic and follow it:
+The project's maintenance guide and kernel rule apply during ordinary tasks. When the user explicitly invokes this skill for maintenance, load the `ai-context` topic and follow it.
 - **Router version, first:** run `--version` on the repo's router and on this skill's `scripts/ai-context.py`. If the copies differ, even at the same source version, or the project lacks `--version`, tell the user both versions and that the [release notes](https://github.com/runkids/agents-context-router/releases) list what changed. Replace it only if the user agrees. First compare it with the script at its own version's Git tag (such as `v0.6.0`) and show any local changes; if you cannot get that version, say so. Compare the copied manual pages the same way, then run `check`.
 - **Moving sections or changing routes:** before editing, capture all affected topic outputs. Compare them after editing and account for removed steps, even if `check` passes. If heading changes split a procedure, restore its coverage and render it again.
 - **New knowledge:** update the original guide. If no topic fits, map its relevant sections to a new topic, add its trigger to the kernel and run `check`. Create a wiki page only when the guidance needs a new home.

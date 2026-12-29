@@ -26,7 +26,7 @@ Agent 看表選擇 topic，由本機 Python 腳本輸出對應的檔案或 Markd
 
 如果 Agent 每次改一行程式都得先讀完操作手冊、參考表和專案歷史，就適合用這個 Skill。如果指令已經很短、每條規則也都適用於所有任務，保留原樣即可。
 
-[安裝 Skill](#安裝) 後，打開你的專案，把這段話交給 Agent。
+[安裝 Skill](#安裝) 後，請手動啟動。在 Codex 輸入 `$` 並選擇 **agents-context-router**。使用 Claude Code 外掛時，輸入 `/agents-context-router:agents-context-router`。接著加上你的需求，例如下面這段話。
 
 > 請用 agents-context-router 檢視我們的 AGENTS.md 和 CLAUDE.md。保留共用規則與不可違反的限制。如果按任務拆分能減少讀取量，就把操作細節整理成 topic，並用三個實際任務比較拆分前後的文件大小。
 
@@ -54,7 +54,7 @@ codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
-Codex 預設只讓模型看到 skill 的名稱。請輸入 `$` 並選擇 **agents-context-router**，再寫下需求。若要讓 Codex 依描述自行找到 skill，請執行 `codex features disable omit_skill_descriptions`。
+請從 `$` 選單手動啟動 Skill。日常任務仍可直接依專案的 `AGENTS.md` 對照表載入 topic。其他客戶端對手動觸發的支援可能不同。
 
 <details>
 <summary>其他安裝方式</summary>

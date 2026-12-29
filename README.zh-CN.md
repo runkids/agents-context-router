@@ -45,7 +45,7 @@ codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
-Codex 默认只让模型看到 skill 的名称。请输入 `$` 并选择 **agents-context-router**，再写下需求。若要让 Codex 根据描述自行找到 skill，请运行 `codex features disable omit_skill_descriptions`。
+请从 `$` 菜单手动启动 Skill。日常任务仍可直接根据项目的 `AGENTS.md` 对照表加载 topic。其他客户端对手动触发的支持可能有所不同。
 
 <details>
 <summary>其他安装方式</summary>
@@ -186,7 +186,7 @@ codex plugin list
 
 ## 使用
 
-在 Agent 文档已经膨胀的仓库中，告诉你的编程 Agent：
+请手动启动 Skill。在 Codex 中输入 `$` 并选择 **agents-context-router**。使用 Claude Code 插件时，输入 `/agents-context-router:agents-context-router`。然后加上你的需求，例如下面这段话。
 
 > “我们的 `AGENTS.md` 太大了。请把它拆成精简的共用规则和按任务加载的 wiki topic。”
 
