@@ -2,7 +2,7 @@
 name: agents-context-router
 disable-model-invocation: true
 metadata:
-  version: "1.0.1" # x-release-please-version
+  version: "1.0.2" # x-release-please-version
 description: Manual invocation only. Set up, migrate or maintain task-specific context routing for AGENTS.md, CLAUDE.md, existing guides and OKF bundles. Run only when the user explicitly invokes agents-context-router.
 ---
 
