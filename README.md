@@ -216,6 +216,10 @@ In your own project, run the same commands from its root after setup. From `wiki
 
 ## What changes in your project
 
+**Already have a `docs/` folder?** Keep your guides there. New guides go in `wiki/` by default. To reuse just the rollback steps, add `{"path": "docs/deploy.md", "heading": "Rollback"}` to a topic’s `sources`. The router reads that section directly.
+
+Set `wikiDir` to `docs` only to check that whole directory for unrouted pages. This selects `docs/README.md` and `docs/history/` by default. To keep an existing index or archive elsewhere, set `routerFile` or `historyDir`. The config stays at `wiki/ai-context.json` by default. See the [OKF example](skills/agents-context-router/references/okf.md).
+
 | File | What belongs there |
 | --- | --- |
 | `AGENTS.md` | Rules for every task and one table explaining when to load each topic |

@@ -218,6 +218,10 @@ python3 scripts/ai-context.py check
 
 ## 專案裡會有哪些檔案
 
+**已經有 `docs/` 了嗎？** 原有文件留在原處，新指南預設放在 `wiki/`。例如只需要部署手冊的回滾步驟，在 topic 的 `sources` 加入 `{"path": "docs/deploy.md", "heading": "Rollback"}`，就能直接讀取該章節。
+
+想讓 `check` 找出整個 `docs/` 裡尚未納入路由的頁面，再把 `wikiDir` 設為 `docs`。此時預設索引和歷史目錄會改為 `docs/README.md` 和 `docs/history/`。若要沿用其他位置，請分別指定 `routerFile` 和 `historyDir`。設定檔仍預設放在 `wiki/ai-context.json`。詳見 [OKF 範例](skills/agents-context-router/references/okf.md)。
+
 | 檔案 | 負責的內容 |
 | --- | --- |
 | `AGENTS.md` | 共用規則和一張任務對照表 |

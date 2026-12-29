@@ -211,6 +211,10 @@ python3 scripts/ai-context.py check
 
 ## 저장소 구조
 
+**이미 `docs/` 폴더가 있나요?** 기존 문서는 그대로 두고 새 가이드는 기본적으로 `wiki/`에 작성합니다. 배포 가이드에서 롤백 절차만 필요하다면 topic의 `sources`에 `{"path": "docs/deploy.md", "heading": "Rollback"}`을 추가해 해당 섹션을 직접 읽을 수 있습니다.
+
+`docs/` 전체에서 topic에 연결되지 않은 페이지를 `check`로 찾으려는 경우에만 `wikiDir`을 `docs`로 설정하세요. 색인과 기록의 기본 경로가 `docs/README.md`와 `docs/history/`로 바뀝니다. 기존 경로를 유지하려면 `routerFile`과 `historyDir`을 각각 지정하세요. 설정 파일의 기본 경로는 여전히 `wiki/ai-context.json`입니다. [OKF 예시](skills/agents-context-router/references/okf.md)를 참고하세요.
+
 ```text
 AGENTS.md                 항상 로드하는 규칙과 topic 목록
 wiki/ai-context.json      topic과 문서의 매핑

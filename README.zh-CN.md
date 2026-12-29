@@ -211,6 +211,10 @@ python3 scripts/ai-context.py check
 
 ## 仓库结构
 
+**已经有 `docs/` 目录？** 原有文档保留在原处，新指南默认放在 `wiki/`。例如只需要部署手册的回滚步骤，在 topic 的 `sources` 中加入 `{"path": "docs/deploy.md", "heading": "Rollback"}`，就能直接读取该章节。
+
+如果希望 `check` 找出整个 `docs/` 中尚未纳入路由的页面，再将 `wikiDir` 设为 `docs`。此时默认索引和历史目录会改为 `docs/README.md` 和 `docs/history/`。要沿用其他位置，请分别指定 `routerFile` 和 `historyDir`。配置文件仍默认为 `wiki/ai-context.json`。详见 [OKF 示例](skills/agents-context-router/references/okf.md)。
+
 ```text
 AGENTS.md                 每次加载的规则和 topic 索引
 wiki/ai-context.json      topic 与文档的映射
