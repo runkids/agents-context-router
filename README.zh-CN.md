@@ -45,7 +45,7 @@ codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
-Codex 默认只让模型看到 skill 的名称。请输入 `$` 并选择 **agents-context-router**，再写下需求。若要让 Codex 根据描述自行找到 skill，请运行 `codex features disable omit_skill_descriptions`。
+请从 `$` 菜单手动启动 Skill。日常任务仍可直接根据项目的 `AGENTS.md` 对照表加载 topic。其他客户端对手动触发的支持可能有所不同。
 
 <details>
 <summary>其他安装方式</summary>
@@ -186,7 +186,7 @@ codex plugin list
 
 ## 使用
 
-在 Agent 文档已经膨胀的仓库中，告诉你的编程 Agent：
+请手动启动 Skill。在 Codex 中输入 `$` 并选择 **agents-context-router**。使用 Claude Code 插件时，输入 `/agents-context-router:agents-context-router`。然后加上你的需求，例如下面这段话。
 
 > “我们的 `AGENTS.md` 太大了。请把它拆成精简的共用规则和按任务加载的 wiki topic。”
 
@@ -210,6 +210,10 @@ python3 scripts/ai-context.py check
 `check` 验证结构，不保证事实正确或符合政策。特定任务的经验留在 topic；只有每个任务都需要的规则才放进 kernel。生成的维护手册说明证据与状态标注、回查原始来源，以及针对变更主张的审查。
 
 ## 仓库结构
+
+**已经有 `docs/` 目录？** 原有文档保留在原处，新指南默认放在 `wiki/`。例如只需要部署手册的回滚步骤，在 topic 的 `sources` 中加入 `{"path": "docs/deploy.md", "heading": "Rollback"}`，就能直接读取该章节。
+
+如果希望 `check` 找出整个 `docs/` 中尚未纳入路由的页面，再将 `wikiDir` 设为 `docs`。此时默认索引和历史目录会改为 `docs/README.md` 和 `docs/history/`。要沿用其他位置，请分别指定 `routerFile` 和 `historyDir`。配置文件仍默认为 `wiki/ai-context.json`。详见 [OKF 示例](skills/agents-context-router/references/okf.md)。
 
 ```text
 AGENTS.md                 每次加载的规则和 topic 索引

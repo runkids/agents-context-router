@@ -45,7 +45,7 @@ codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
-Codex는 기본적으로 모델에 skill 이름만 보여 줍니다. `$`를 입력해 **agents-context-router**를 선택한 다음 요청을 작성하세요. Codex가 설명을 보고 skill을 직접 찾게 하려면 `codex features disable omit_skill_descriptions`를 실행하세요.
+`$` 메뉴에서 스킬을 직접 실행하세요. 일상적인 작업에서는 프로젝트의 `AGENTS.md` 표에 따라 topic을 바로 불러올 수 있습니다. 수동 실행 지원은 클라이언트마다 다를 수 있습니다.
 
 <details>
 <summary>기타 설치 방법</summary>
@@ -186,7 +186,7 @@ codex plugin list
 
 ## 사용법
 
-에이전트 지침이 너무 커진 저장소에서 다음과 같이 요청하세요.
+스킬을 직접 실행하세요. Codex에서는 `$`를 입력하고 **agents-context-router**를 선택합니다. Claude Code 플러그인에서는 `/agents-context-router:agents-context-router`를 입력합니다. 이어서 다음 예시처럼 요청을 작성하세요.
 
 > “우리 `AGENTS.md`가 너무 커요. 작은 공통 규칙과 작업별 wiki topic으로 나눠 주세요.”
 
@@ -210,6 +210,10 @@ python3 scripts/ai-context.py check
 `check`는 구조를 검증하며 사실의 정확성이나 정책 준수를 보장하지 않습니다. 특정 작업의 교훈은 topic에 두고, 모든 작업에 필요한 규칙만 kernel에 넣으세요. 생성된 유지보수 매뉴얼은 근거와 상태 기록, 원본 확인, 변경된 주장에 대한 집중 검토를 설명합니다.
 
 ## 저장소 구조
+
+**이미 `docs/` 폴더가 있나요?** 기존 문서는 그대로 두고 새 가이드는 기본적으로 `wiki/`에 작성합니다. 배포 가이드에서 롤백 절차만 필요하다면 topic의 `sources`에 `{"path": "docs/deploy.md", "heading": "Rollback"}`을 추가해 해당 섹션을 직접 읽을 수 있습니다.
+
+`docs/` 전체에서 topic에 연결되지 않은 페이지를 `check`로 찾으려는 경우에만 `wikiDir`을 `docs`로 설정하세요. 색인과 기록의 기본 경로가 `docs/README.md`와 `docs/history/`로 바뀝니다. 기존 경로를 유지하려면 `routerFile`과 `historyDir`을 각각 지정하세요. 설정 파일의 기본 경로는 여전히 `wiki/ai-context.json`입니다. [OKF 예시](skills/agents-context-router/references/okf.md)를 참고하세요.
 
 ```text
 AGENTS.md                 항상 로드하는 규칙과 topic 목록

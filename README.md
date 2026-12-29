@@ -26,7 +26,7 @@ These totals add the shared file and the selected topic sizes reported by `check
 
 Use this when your agent loads runbooks, reference tables or project history on unrelated tasks. If every line of your short instruction file applies to every task, keep it as it is.
 
-[Install the skill](#install), open your project and send this request.
+[Install the skill](#install) and invoke it manually. In Codex, type `$` and select **agents-context-router**. With the Claude Code plugin, use `/agents-context-router:agents-context-router`. Then add your request.
 
 > Use agents-context-router to review our AGENTS.md and CLAUDE.md. Keep shared rules and hard limits visible. Move task-specific instructions into topics if that reduces what we read. Show me the before and after for three real tasks.
 
@@ -54,7 +54,7 @@ codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
-By default, Codex shows the model only the names of skills. Type `$`, select **agents-context-router**, then write your request. To let Codex find the skill from its description, run `codex features disable omit_skill_descriptions`.
+Start the skill from the `$` menu. Routine tasks still follow the project’s `AGENTS.md` table without starting this setup workflow. Other clients may handle manual invocation differently.
 
 <details>
 <summary>More installation options</summary>
@@ -215,6 +215,10 @@ In your own project, run the same commands from its root after setup. From `wiki
 `--find` searches for exact, case-sensitive text. It returns the first match per topic in catalog order, such as `debugging  wiki/debugging.md:16  Failure codes`. Load the topic separately. A miss returns no output and status 0. Read failures return status 1 with no partial matches.
 
 ## What changes in your project
+
+**Already have a `docs/` folder?** Keep your guides there. New guides go in `wiki/` by default. To reuse just the rollback steps, add `{"path": "docs/deploy.md", "heading": "Rollback"}` to a topic’s `sources`. The router reads that section directly.
+
+Set `wikiDir` to `docs` only to check that whole directory for unrouted pages. This selects `docs/README.md` and `docs/history/` by default. To keep an existing index or archive elsewhere, set `routerFile` or `historyDir`. The config stays at `wiki/ai-context.json` by default. See the [OKF example](skills/agents-context-router/references/okf.md).
 
 | File | What belongs there |
 | --- | --- |

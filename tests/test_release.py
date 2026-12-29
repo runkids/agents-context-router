@@ -40,6 +40,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(list((ROOT / 'skills').rglob('SKILL.md')), [public / 'SKILL.md'])
         self.assertEqual(list((ROOT / 'evals').rglob('SKILL.md')), [])
 
+    def test_public_skill_requires_explicit_invocation(self):
+        public = ROOT / 'skills' / 'agents-context-router'
+        frontmatter = (public / 'SKILL.md').read_text(encoding='utf-8').split('---', 2)[1]
+        self.assertIn('disable-model-invocation: true', frontmatter.splitlines())
+        self.assertNotIn('user-invocable: false', frontmatter.splitlines())
+        policy = (public / 'agents/openai.yaml').read_text(encoding='utf-8')
+        self.assertRegex(policy, r'(?m)^policy:\n  allow_implicit_invocation: false$')
+
     @unittest.skipUnless(shutil.which('npm'), 'npm is not installed')
     def test_npm_pack_contains_only_the_public_skill(self):
         result = subprocess.run([shutil.which('npm'), 'pack', '--dry-run', '--ignore-scripts', '--json'],
@@ -50,7 +58,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual({f for f in files if f.endswith('/SKILL.md')},
                          {'skills/agents-context-router/SKILL.md'})
         self.assertFalse({f for f in files if f.startswith(('tests/', 'evals/', 'legacy/', '.skillshare/'))})
-        for path in ['skills/agents-context-router/scripts/ai-context.py', 'cordis.patch.yml',
+        for path in ['skills/agents-context-router/scripts/ai-context.py',
+                     'skills/agents-context-router/agents/openai.yaml', 'cordis.patch.yml',
                      '.opencode/plugins/agents-context-router.js']:
             self.assertIn(path, files)
 

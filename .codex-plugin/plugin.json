@@ -28,7 +28,7 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Our AGENTS.md is too big. Split it into a small kernel and task-specific wiki topics."
+      "Use $agents-context-router:agents-context-router to split our AGENTS.md into shared rules and task-specific topics."
     ],
     "websiteURL": "https://github.com/runkids/agents-context-router"
   }

@@ -45,7 +45,7 @@ codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
-Codex は既定ではスキルの名前だけをモデルに渡します。`$` を入力して **agents-context-router** を選び、続けて依頼を書いてください。説明文から Codex にスキルを見つけさせるには、`codex features disable omit_skill_descriptions` を実行します。
+`$` メニューからスキルを手動で起動します。通常の作業では、プロジェクトの `AGENTS.md` の対応表に従ってトピックを直接読み込めます。手動起動の扱いはクライアントによって異なります。
 
 <details>
 <summary>その他のインストール方法</summary>
@@ -186,7 +186,7 @@ codex plugin list
 
 ## 使い方
 
-エージェント向けドキュメントが大きくなったリポジトリで、次のように依頼します。
+スキルは手動で起動します。Codex では `$` を入力して **agents-context-router** を選択します。Claude Code プラグインでは `/agents-context-router:agents-context-router` に続けて、次のように依頼を入力します。
 
 > 「`AGENTS.md` が大きすぎます。小さな共通ルールとタスク別の wiki トピックに分けてください。」
 
@@ -210,6 +210,10 @@ python3 scripts/ai-context.py check
 `check` が検証するのは構造であり、事実の正確さやポリシーへの適合ではありません。特定タスクの教訓は topic に置き、すべてのタスクで必要な規則だけを kernel に含めます。生成される保守マニュアルでは、根拠と状態の記録、元資料の確認、変更した記述に絞ったレビューを説明します。
 
 ## リポジトリ構成
+
+**すでに `docs/` がある場合**は、既存の文書をそのまま使えます。新しいガイドの既定の保存先は `wiki/` です。デプロイ手順書のロールバック手順だけが必要なら、トピックの `sources` に `{"path": "docs/deploy.md", "heading": "Rollback"}` を追加すると、その節を直接読み込めます。
+
+`docs/` 全体でトピックに割り当てていないページを `check` で検出したい場合だけ、`wikiDir` を `docs` に設定します。索引と履歴の既定の場所は `docs/README.md` と `docs/history/` に変わります。別の場所を使い続けるには、`routerFile` と `historyDir` でそれぞれ指定します。設定ファイルの既定の場所は `wiki/ai-context.json` のままです。[OKF の例](skills/agents-context-router/references/okf.md)もご覧ください。
 
 ```text
 AGENTS.md                 常時読み込むルールとトピック一覧

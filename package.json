@@ -6,6 +6,7 @@
   "type": "module",
   "files": [
     "skills/agents-context-router/SKILL.md",
+    "skills/agents-context-router/agents/openai.yaml",
     "skills/agents-context-router/assets/",
     "skills/agents-context-router/references/",
     "skills/agents-context-router/scripts/ai-context.py",

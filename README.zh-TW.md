@@ -26,7 +26,7 @@ Agent 看表選擇 topic，由本機 Python 腳本輸出對應的檔案或 Markd
 
 如果 Agent 每次改一行程式都得先讀完操作手冊、參考表和專案歷史，就適合用這個 Skill。如果指令已經很短、每條規則也都適用於所有任務，保留原樣即可。
 
-[安裝 Skill](#安裝) 後，打開你的專案，把這段話交給 Agent。
+[安裝 Skill](#安裝) 後，請手動啟動。在 Codex 輸入 `$` 並選擇 **agents-context-router**。使用 Claude Code 外掛時，輸入 `/agents-context-router:agents-context-router`。接著加上你的需求，例如下面這段話。
 
 > 請用 agents-context-router 檢視我們的 AGENTS.md 和 CLAUDE.md。保留共用規則與不可違反的限制。如果按任務拆分能減少讀取量，就把操作細節整理成 topic，並用三個實際任務比較拆分前後的文件大小。
 
@@ -54,7 +54,7 @@ codex plugin marketplace add runkids/agents-context-router
 codex
 ```
 
-Codex 預設只讓模型看到 skill 的名稱。請輸入 `$` 並選擇 **agents-context-router**，再寫下需求。若要讓 Codex 依描述自行找到 skill，請執行 `codex features disable omit_skill_descriptions`。
+請從 `$` 選單手動啟動 Skill。日常任務仍可直接依專案的 `AGENTS.md` 對照表載入 topic。其他客戶端對手動觸發的支援可能不同。
 
 <details>
 <summary>其他安裝方式</summary>
@@ -217,6 +217,10 @@ python3 scripts/ai-context.py check
 `--find` 依字面搜尋，區分大小寫。結果依清單順序列出每個符合的 topic 的第一個位置，例如 `debugging  wiki/debugging.md:16  Failure codes`。內文需另行載入。沒有命中時輸出為空，結束碼為 0。讀取失敗時不會輸出部分結果，結束碼為 1。
 
 ## 專案裡會有哪些檔案
+
+**已經有 `docs/` 了嗎？** 原有文件留在原處，新指南預設放在 `wiki/`。例如只需要部署手冊的回滾步驟，在 topic 的 `sources` 加入 `{"path": "docs/deploy.md", "heading": "Rollback"}`，就能直接讀取該章節。
+
+想讓 `check` 找出整個 `docs/` 裡尚未納入路由的頁面，再把 `wikiDir` 設為 `docs`。此時預設索引和歷史目錄會改為 `docs/README.md` 和 `docs/history/`。若要沿用其他位置，請分別指定 `routerFile` 和 `historyDir`。設定檔仍預設放在 `wiki/ai-context.json`。詳見 [OKF 範例](skills/agents-context-router/references/okf.md)。
 
 | 檔案 | 負責的內容 |
 | --- | --- |
