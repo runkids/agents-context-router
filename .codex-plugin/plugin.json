@@ -1,6 +1,6 @@
 {
   "name": "agents-context-router",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Route coding agents to only the repository context each task needs.",
   "author": {
     "name": "runkids",

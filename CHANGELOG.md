@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/runkids/agents-context-router/compare/v1.0.1...v1.0.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **skill:** require explicit invocation and reuse existing guides ([#170](https://github.com/runkids/agents-context-router/issues/170)) ([9771df7](https://github.com/runkids/agents-context-router/commit/9771df7d0c970b83cf9a84fea424e9e6349c3e80))
+
 ## [1.0.1](https://github.com/runkids/agents-context-router/compare/v1.0.0...v1.0.1) (2026-12-28)
 
 
