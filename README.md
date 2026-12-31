@@ -214,6 +214,28 @@ In your own project, run the same commands from its root after setup. From `wiki
 
 `--find` searches for exact, case-sensitive text. It returns the first match per topic in catalog order, such as `debugging  wiki/debugging.md:16  Failure codes`. Load the topic separately. A miss returns no output and status 0. Read failures return status 1 with no partial matches.
 
+### Verify and pack task context
+
+For a single model call, run the router locally **before** sending the task. Pass the shared rules, the task and stdout to the model once. This opt-in command loads the recommended topics directly. Empty stdout means no recommendation. Check the shared rules or select topics explicitly if the task needs more context.
+
+```sh
+python3 scripts/ai-context.py --pack --suggest "worker failure rollback" --budget 8000
+```
+
+To review recommendations before loading, use separate commands.
+
+```sh
+python3 scripts/ai-context.py --suggest "worker failure rollback"
+python3 scripts/ai-context.py --pack debugging build-deploy --budget 8000
+python3 scripts/ai-context.py --diff HEAD
+```
+
+`--suggest` ranks up to three topics using BM25 on routed text, with boosts for headings, descriptions, topic names and optional `aliases`. It shows matching terms and the estimated cost. Choose the topics yourself. The [example config](evals/fixtures/routed/wiki/ai-context.json) uses Chinese aliases for English guides.
+
+`--pack` reuses repeated and nested sections where source order permits. Its optional budget counts every UTF-8 output byte, including the final newline. Statistics go to stderr. If the context will not fit, the command fails with empty stdout.
+
+Add `"required": ["make rollback ENV=prod"]` to a topic beside `sources`. Both `check` and `--pack` verify that each literal snippet occurs in that topic. Review `--diff HEAD` for other changes. It flags lost baseline requirements and multi-word inline code. Diagnostics distinguish text outside a selected range, matches in other configured documents and possible edits or deletions. An example elsewhere can match without proving a move. Differences are informational. See the [manual](skills/agents-context-router/assets/wiki-ai-context.md) for limitations and the [benchmark](evals/benchmark.md) for reproducible measurements.
+
 ## What changes in your project
 
 **Already have a `docs/` folder?** Keep your guides there. New guides go in `wiki/` by default. To reuse just the rollback steps, add `{"path": "docs/deploy.md", "heading": "Rollback"}` to a topic’s `sources`. The router reads that section directly.
