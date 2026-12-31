@@ -205,6 +205,10 @@ python3 scripts/ai-context.py check
 
 只知道错误码或符号时，可用 `--find E_CAPTCHA` 在路由选中的行中按字面搜索，区分大小写。结果按目录顺序列出每个匹配的 topic，每个只显示第一次匹配的位置和最近的标题，例如 `debugging  wiki/debugging.md:16  Failure codes`。正文需另行加载。无匹配时不输出内容，退出码为 0。来源文件无法读取时不输出部分结果，退出码为 1。
 
+`--suggest "worker failure rollback"` 只列出推荐，可用 topic 的 `aliases` 补充跨语言关键词。要省去一次模型选题，先在本地执行 `--pack --suggest "worker failure rollback" --budget 8000`，再将共享规则、任务和 stdout 一起发送给模型。没有推荐时请确认共享规则是否足够。超出预算会失败，不输出部分内容。
+
+在 topic 的 `sources` 旁加入 `"required": ["make rollback ENV=prod"]`，让 `check` 和 `--pack` 验证必要文本。用 `--diff HEAD` 比较其他变化。详见[评测方法](evals/benchmark.md)。
+
 空 topic 会导致检查和加载失败。移动章节前后要比较实际输出。例如，将回滚步骤从 `## Deploy` 移到同级的 `## Recovery` 后，只选择 `Deploy` 的 topic 会漏掉这些步骤，`check` 仍可能通过。
 
 `check` 验证结构，不保证事实正确或符合政策。特定任务的经验留在 topic；只有每个任务都需要的规则才放进 kernel。生成的维护手册说明证据与状态标注、回查原始来源，以及针对变更主张的审查。

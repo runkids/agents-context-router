@@ -205,6 +205,10 @@ python3 scripts/ai-context.py check
 
 오류 코드나 기호만 알고 있다면 `--find E_CAPTCHA`로 라우팅된 줄에서 대소문자를 구분해 문자열을 그대로 검색하세요. 일치하는 topic마다 처음 일치한 위치와 가장 가까운 제목을 `debugging  wiki/debugging.md:16  Failure codes`처럼 목록 순서대로 한 번씩 표시합니다. 본문은 따로 불러오세요. 일치 항목이 없으면 출력 없이 상태 0으로, 소스를 읽을 수 없으면 부분 결과 없이 상태 1로 종료합니다.
 
+`--suggest "worker failure rollback"`은 추천 목록만 표시합니다. 다른 언어의 키워드는 토픽의 `aliases`에 추가할 수 있습니다. 모델 호출을 한 번으로 줄이려면 먼저 로컬에서 `--pack --suggest "worker failure rollback" --budget 8000`을 실행하고 공통 규칙, 작업, 표준 출력을 함께 모델에 전달하세요. 추천이 없으면 공통 규칙만으로 충분한지 확인하세요. 예산을 초과하면 출력 없이 실패합니다.
+
+토픽의 `sources`와 같은 수준에 `"required": ["make rollback ENV=prod"]`를 추가하면 `check`와 `--pack`이 필수 문구를 검사합니다. 다른 변경 사항은 `--diff HEAD`로 확인하세요. [평가 방법](evals/benchmark.md)도 참고하세요.
+
 빈 주제는 검사와 로드 시 오류가 납니다. 섹션을 옮기기 전후에 출력을 비교하세요. 예를 들어 롤백 절차를 `## Deploy`에서 같은 수준의 `## Recovery`로 옮기면 `Deploy`만 선택한 주제에서 절차가 빠져도 `check`를 통과할 수 있습니다.
 
 `check`는 구조를 검증하며 사실의 정확성이나 정책 준수를 보장하지 않습니다. 특정 작업의 교훈은 topic에 두고, 모든 작업에 필요한 규칙만 kernel에 넣으세요. 생성된 유지보수 매뉴얼은 근거와 상태 기록, 원본 확인, 변경된 주장에 대한 집중 검토를 설명합니다.

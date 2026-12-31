@@ -7,10 +7,13 @@
   },
   "topics": {
     "build-deploy": {
+      "aliases": ["部署", "回滾", "rollback", "production"],
+      "required": ["make test", "make deploy ENV=prod", "make rollback ENV=prod"],
       "description": "Build and test commands, deploy procedure.",
       "sources": [{ "path": "wiki/build-and-deploy.md" }]
     },
     "debugging": {
+      "aliases": ["失敗", "除錯"],
       "description": "A crawl or worker fails: triage order and failure codes.",
       "sources": [{ "path": "wiki/debugging.md" }]
     },
