@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/runkids/agents-context-router/compare/v1.0.2...v1.1.0) (2026-12-31)
+
+
+### Features
+
+* **router:** verify required instructions and pack locally ranked topics ([#172](https://github.com/runkids/agents-context-router/issues/172)) ([90bf4d2](https://github.com/runkids/agents-context-router/commit/90bf4d2811a339c2155125c034cd2615b4f0a5e2))
+
 ## [1.0.2](https://github.com/runkids/agents-context-router/compare/v1.0.1...v1.0.2) (2026-12-29)
 
 
