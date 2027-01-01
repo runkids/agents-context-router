@@ -23,6 +23,8 @@ Load a clear table match directly. Use `list` to discover topics and `--find` wh
 
 For an ambiguous task, try `--suggest "worker failure rollback"` and verify the matches against the task table. Use `--pack debugging build-deploy --budget 8000` to reuse overlapping sections. Resolve missing requirements or an insufficient budget before proceeding. For integrations that route locally before inference, `--pack --suggest "<task>"` loads recommendations in one step. Check empty results against the shared rules.
 
+Run `audit` to inspect uncovered headings, exemption matches and review dates. Keep intentional exclusions. Append `--explain` to a search, recommendation or packed load when several routes look plausible. Read the evidence on stderr before changing the mapping.
+
 **Existing router?** Read the repo's `ai-context` topic and follow [maintenance](#maintaining-it-later). For a new split, follow the steps below. For a 0.x migration, read [the migration guide](references/migration.md) before replacing any files.
 
 ## New project setup

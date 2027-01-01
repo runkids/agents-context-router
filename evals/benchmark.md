@@ -14,6 +14,18 @@ The offline run prints JSON. It uses 14 [fixture tasks](benchmark.py) with fixed
 - **Regression detection** tests four mutations in a temporary copy. Move recovery to a sibling heading, remove all occurrences, leave only a manual example, or move the command to another guide. Each must fail with the expected diagnostic.
 - **Routing latency** includes process startup, file reads and ranking. Repeats affect latency and optional model trials. The last recommendation per query determines accuracy.
 
+## Scaling and nested instructions
+
+Run `python3 evals/benchmark_scale.py --repeats 3` to generate disposable guides and measure fresh CLI processes from `apps/web/lib`. Each topic selects one heading in a short page. The search targets the last guide. The audit verifies the expected number of uncovered headings. Setup time is excluded. The OS file cache may be warm.
+
+| Guides | Root bytes | Nested bytes | Find | Suggest | Direct pack | Audit |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 890 | 4,790 | 45 ms | 46 ms | 43 ms | 58 ms |
+| 1,000 | 9,890 | 13,790 | 96 ms | 114 ms | 111 ms | 284 ms |
+| 5,000 | 53,890 | 57,790 | 389 ms | 418 ms | 402 ms | 1,310 ms |
+
+These are local macOS medians across three repetitions. The synthetic kernel contains a name per topic. Its budget is raised in the temporary fixture only so the larger samples can be measured. Nested bytes assume a client loads the root and all three scoped instruction files. This is a file-size estimate. Check actual client behavior separately.
+
 ## Optional model trials
 
 ```sh
@@ -37,6 +49,8 @@ Each [task](agent_e2e.py) asks the model to implement one Python function by rep
 The direct strategy runs `--pack --suggest` locally with the task text. It sends the kernel and packed content to the model once. No recommendation list or selection prompt is sent. When the router returns no match, the trial uses the kernel alone. Compare `calls`, `total_tokens` and `passed` together. If the server omits usage for any call, the strategy total is null.
 
 Each edit is restricted to literals, lists, the function argument, comparisons, boolean operators and conditional expressions. The harness checks the syntax tree, writes a temporary module and runs hidden input/output checks in a separate Python process. The model receives no tests or shell access. This measures bounded function edits, not unrestricted repository work. Reported tokens include both calls where applicable, including the repeated kernel. Compare the recorded topic choices, generated code and test outcomes separately.
+
+Both evaluation scripts report `tokens_per_success`. Divide total usage for every attempt, including failed tasks, by the number of successes. Missing usage or no successes gives `null`.
 
 ### Local development results
 

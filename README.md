@@ -236,6 +236,18 @@ python3 scripts/ai-context.py --diff HEAD
 
 Add `"required": ["make rollback ENV=prod"]` to a topic beside `sources`. Both `check` and `--pack` verify that each literal snippet occurs in that topic. Review `--diff HEAD` for other changes. It flags lost baseline requirements and multi-word inline code. Diagnostics distinguish text outside a selected range, matches in other configured documents and possible edits or deletions. An example elsewhere can match without proving a move. Differences are informational. See the [manual](skills/agents-context-router/assets/wiki-ai-context.md) for limitations and the [benchmark](evals/benchmark.md) for reproducible measurements.
 
+### Audit coverage and explain a choice
+
+```sh
+python3 scripts/ai-context.py audit
+python3 scripts/ai-context.py --find E_TIMEOUT --explain
+python3 scripts/ai-context.py --pack --suggest "worker failure rollback" --budget 8000 --explain
+```
+
+`audit` runs the same checks as `check`. It also lists uncovered headings, paths matched by each exception, remaining bytes, ambiguous descriptions and maintenance hints. Intentional omissions and overdue reviews are advisory. The [manual](skills/agents-context-router/assets/wiki-ai-context.md) describes optional frontmatter fields.
+
+Append `--explain` to see all literal hits and standalone costs for `--find`, matching fields for `--suggest`, or the final source ranges, byte costs and reuse decisions for `--pack`. Explanations go to stderr and leave stdout unchanged. Recommendations normalize Unicode to NFC and boost exact identifier spelling. Literal search still compares the original text.
+
 ## What changes in your project
 
 **Already have a `docs/` folder?** Keep your guides there. New guides go in `wiki/` by default. To reuse just the rollback steps, add `{"path": "docs/deploy.md", "heading": "Rollback"}` to a topic’s `sources`. The router reads that section directly.
