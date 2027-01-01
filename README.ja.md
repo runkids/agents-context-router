@@ -95,6 +95,12 @@ bundle が登録されると、`dsh --profile web --dump-config` に `agents-con
 Pi は `package.json` からスキルを直接読み込みます。拡張機能や起動フックは不要です。
 
 ```bash
+pi install npm:agents-context-router
+```
+
+このコマンドでは公開済みのリリースに沿って更新され、次のコマンドではデフォルトブランチに沿って更新されます。
+
+```bash
 pi install git:github.com/runkids/agents-context-router
 ```
 

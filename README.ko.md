@@ -95,6 +95,12 @@ bundle이 등록되면 `dsh --profile web --dump-config`에 `agents-context-rout
 Pi는 `package.json`에서 skill을 직접 불러옵니다. extension이나 시작 hook은 필요하지 않습니다.
 
 ```bash
+pi install npm:agents-context-router
+```
+
+이 명령으로 설치하면 공개된 릴리스를 따라 업데이트되고, 다음 명령으로 설치하면 기본 브랜치를 따라 업데이트됩니다.
+
+```bash
 pi install git:github.com/runkids/agents-context-router
 ```
 

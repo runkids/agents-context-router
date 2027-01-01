@@ -52,16 +52,19 @@ Review the proposed version before merging the Release PR.
    **draft** release. Tag creation is explicit so later releases can find it.
 4. Review and edit the draft notes into a concise user-facing description,
    including contributor credit where appropriate. Confirm the tag points to
-   the approved revision, then publish the draft manually on GitHub.
+   the approved revision, then publish the draft manually on GitHub. This also
+   starts the Publish workflow.
 
 Tags are usable for pinned Git installs as soon as step 3 completes. No workflow
-publishes the draft or pushes an npm package. Pi and OpenCode install directly from Git.
+publishes the draft. Once it is published, `publish.yml` pushes that version to
+npm. Pi installs from npm or Git, and OpenCode installs from Git.
 
 Repository setup requires **Settings → Actions → General → Workflow permissions →
 Allow GitHub Actions to create and approve pull requests**. The workflows declare
 their own permissions; no PAT is required. If repository rules require PR checks,
 make sure the manually dispatched Check run on the Release PR branch satisfies
-those rules before merging.
+those rules before merging. The npm package must list this repository and
+`publish.yml` as a trusted publisher allowed to run `npm publish`.
 
 ## Local checks
 

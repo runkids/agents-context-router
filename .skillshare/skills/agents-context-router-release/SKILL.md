@@ -49,10 +49,11 @@ Release Please run to completion and inspect the draft. Resolve the tag to its
 commit, confirm it matches the tested merge revision and verify the Check jobs
 for that revision passed. Do not substitute a prior head's green CI.
 
-This repository ships Git source, not binary archives, npm or Homebrew. Inspect
-the tagged manifests, public skill, scripts and templates. Run the tagged
-router's `--version` and fixture check from an isolated checkout. Verify native
-skill discovery with installed clients; report unavailable clients explicitly.
+This repository ships Git source and an npm package, not binary archives or
+Homebrew. Inspect the tagged manifests, public skill, scripts and templates. Run
+the tagged router's `--version` and fixture check from an isolated checkout.
+Verify native skill discovery with installed clients; report unavailable clients
+explicitly.
 
 ## 4. Write notes and publish
 
@@ -66,8 +67,9 @@ Read the draft back with `gh release view TAG --json name,body,isDraft,targetCom
 Confirm its title is exactly the tag, its body matches the reviewed notes and it
 is still a draft. With publication authorized, publish that existing draft with
 `gh release edit TAG --draft=false`, then read it back and verify the published
-tag, title, body and source version. Do not create a replacement tag or release
-to work around a failed check.
+tag, title, body and source version. Then wait for the Publish run to finish and
+confirm the version on npm. Do not create a replacement tag or release to work
+around a failed check.
 
 Report the release link, exact tag/SHA, version, executed checks and publication
 state separately. Stop only when the authorized work is complete or a concrete

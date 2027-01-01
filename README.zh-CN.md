@@ -95,6 +95,12 @@ bundle 注册后，`dsh --profile web --dump-config` 会显示 `agents-context-r
 Pi 通过 `package.json` 直接加载 skill，不需要 extension 或启动 hook。
 
 ```bash
+pi install npm:agents-context-router
+```
+
+此命令跟随已发布的版本更新，下一条命令则跟随默认分支更新。
+
+```bash
 pi install git:github.com/runkids/agents-context-router
 ```
 
