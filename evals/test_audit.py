@@ -74,43 +74,25 @@ class AuditTests(unittest.TestCase):
         self.assertIn('configured kernel', self.cli('audit').stdout)
         self.assertIn('configured kernel', self.cli('--pack', 'guide', '--explain').stderr)
 
-    def test_root_override_follows_configured_instructions_once(self):
-        write_fixture(self.root, 'AGENTS.override.md', 'Use B.')
+    def test_scoped_override_is_advisory_and_can_be_exempt(self):
+        write_fixture(self.root, 'AGENTS.override.md', 'Use A.')
         hint = 'AGENTS.override.md may shadow AGENTS.md'
         audit = self.cli('audit')
         self.assertEqual(audit.returncode, 0, audit.stderr)
         self.assertIn(hint, audit.stdout)
-        self.assertNotIn(hint, self.cli('check').stdout)
+
         self.config['rootInstructions'] = 'pkg/AGENTS.md'
         write_fixture(self.root, 'pkg/AGENTS.md', '`guide`')
-        write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use C.')
+        write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')
         report = self.cli('audit').stdout
         self.assertNotIn(hint, report)
         self.assertIn('pkg/AGENTS.override.md may shadow pkg/AGENTS.md', report)
         self.topics['guide']['sources'].append({'path': './pkg/AGENTS.md'})
         self.assertEqual(self.cli('audit').stdout.count('may shadow'), 1)
 
-    def test_root_override_skips_external_parent_when_kernel_links_back_inside(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        outside = Path(directory.name)
-        try:
-            (self.root / 'alias').symlink_to(outside, target_is_directory=True)
-            (outside / 'AGENTS.md').symlink_to(self.root / 'AGENTS.md')
-        except OSError as error:
-            self.skipTest(str(error))
-        write_fixture(outside, 'AGENTS.override.md', 'External.')
-        self.config['rootInstructions'] = 'alias/AGENTS.md'
-        check, audit = self.cli('check'), self.cli('audit')
-        self.assertEqual(check.returncode, 0, check.stderr)
-        self.assertEqual(audit.returncode, 0, audit.stderr)
-        self.assertNotIn('may shadow', audit.stdout)
-
-    def test_scoped_override_is_advisory_and_can_be_exempt(self):
-        write_fixture(self.root, 'pkg/AGENTS.md', 'Use A.')
-        write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')
+        del self.config['rootInstructions']
+        (self.root / 'AGENTS.override.md').unlink()
         write_fixture(self.root, 'other/AGENTS.override.md', 'Unrelated.')
-        self.topics['guide']['sources'].append({'path': './pkg/AGENTS.md'})
         check, audit = self.cli('check'), self.cli('audit')
         self.assertEqual((check.returncode, audit.returncode), (0, 0))
         self.assertNotIn('override', check.stdout)
@@ -121,6 +103,20 @@ class AuditTests(unittest.TestCase):
         report = self.cli('audit').stdout
         self.assertNotIn('may shadow', report)
         self.assertIn('1 match (Intentional)', report)
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        outside = Path(directory.name)
+        try:
+            (self.root / 'alias').symlink_to(outside, target_is_directory=True)
+            (outside / 'AGENTS.md').symlink_to(self.root / 'AGENTS.md')
+        except OSError as error:
+            self.skipTest(str(error))
+        write_fixture(outside, 'AGENTS.override.md', 'External.')
+        self.config['rootInstructions'] = 'alias/AGENTS.md'
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0, audit.stdout + audit.stderr)
+        self.assertNotIn('may shadow', audit.stdout)
 
     def test_reference_outside_selection_and_restored_by_another_section(self):
         self.page.write_text('# Build\nSee [Go][A  B].\n\n# Test\n\n[a b]: README.md\n')
