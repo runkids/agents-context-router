@@ -840,25 +840,45 @@ def mentions_path(text, path):
     return False
 
 
+def history_indexed(rel, short, links, plain):
+    if rel in links or mentions_path(plain, short) or mentions_path(plain, rel):
+        return True
+
+    nfc = functools.partial(unicodedata.normalize, 'NFC')
+    composed = nfc(rel)
+    if composed not in map(nfc, links):
+        text = nfc(plain)
+        if not mentions_path(text, nfc(short)) and not mentions_path(text, composed):
+            return False
+    try:
+        return os.path.samestat(os.lstat(Path(ROOT) / composed),
+                                os.lstat(Path(ROOT) / unicodedata.normalize('NFD', rel)))
+    except OSError:
+        return False
+
+
 def disk_path_resolver():
     """Share canonical on-disk spellings for one validation run."""
+    nfd = functools.partial(unicodedata.normalize, 'NFD')
+
     @functools.lru_cache(maxsize=None)
     def entries(directory):
         return set(os.listdir(directory))
 
     @functools.lru_cache(maxsize=None)
     def disk_path(name):
-        # resolve() may retain the caller's case while os.walk reports the disk spelling.
-        path = resolve(name)
-        parent = Path(ROOT)
+        # resolve() may retain the caller's spelling while os.walk reports the disk spelling.
+        path, parent = resolve(name), Path(ROOT)
         for part in path.relative_to(ROOT).parts:
             child = parent / part
             names = entries(parent)
             if part not in names:
                 if not child.exists():
                     return path
-                child = next((parent / n for n in names if n.casefold() == part.casefold()
-                              and child.samefile(parent / n)), child)
+                key = nfd(part)
+                child = next((parent / n for n in sorted(names, key=lambda n: nfd(n) != key)
+                              if nfd(n).casefold() == key.casefold()
+                              and os.path.samestat(child.lstat(), (parent / n).lstat())), child)
             parent = child
         return parent
 
@@ -892,7 +912,7 @@ def orphans(cfg, disk_path, exceptions=None):
     for topic in cfg['topics'].values():
         for src in topic['sources']:
             try:
-                routed.add(disk_path(src['path']))
+                routed.update((resolve(src['path']), disk_path(src['path'])))
             except (OSError, ValueError, RuntimeError):
                 continue  # Rendering reports the invalid source.
     allowed = {key: relative_pattern(key) for key in cfg.get('unrouted', {})}
@@ -935,7 +955,7 @@ def orphans(cfg, disk_path, exceptions=None):
                 continue
             if history in path.parents:
                 short = os.path.relpath(path, wiki).replace(os.sep, '/')
-                if rel not in links and not mentions_path(plain, short) and not mentions_path(plain, rel):
+                if not history_indexed(rel, short, links, plain):
                     yield f'{rel}: history file not indexed in {router}'
             elif resolve(rel) not in routed:
                 kind = 'wiki page' if wiki in path.parents else 'scoped instructions'
