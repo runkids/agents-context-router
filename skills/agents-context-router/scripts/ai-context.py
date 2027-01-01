@@ -1117,6 +1117,7 @@ def audit_notes(cfg, topics, exceptions, read, disk_path):
 
     allowed = {key: relative_pattern(key) for key in exceptions}
     today = date.today()
+    pages.setdefault(disk_path(cfg.get('rootInstructions', 'AGENTS.md')), [])
     for path, selections in pages.items():
         rel = path.relative_to(ROOT).as_posix()
         if path.name == 'AGENTS.md':
@@ -1125,6 +1126,8 @@ def audit_notes(cfg, topics, exceptions, read, disk_path):
             if (not override.is_symlink() and override.is_file()
                     and not excluded(sibling, allowed, exceptions)):
                 yield f'{sibling} may shadow {rel}'
+        if not selections:
+            continue
         lines = read(selections[0][0]['path']).split('\n')
         stripped = any(src.get('stripFrontmatter', cfg.get('stripFrontmatter')) for src, *_ in selections)
         for note in page_notes(lines, stripped, today):

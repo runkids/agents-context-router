@@ -74,6 +74,22 @@ class AuditTests(unittest.TestCase):
         self.assertIn('configured kernel', self.cli('audit').stdout)
         self.assertIn('configured kernel', self.cli('--pack', 'guide', '--explain').stderr)
 
+    def test_root_override_follows_configured_instructions_once(self):
+        write_fixture(self.root, 'AGENTS.override.md', 'Use B.')
+        hint = 'AGENTS.override.md may shadow AGENTS.md'
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0, audit.stderr)
+        self.assertIn(hint, audit.stdout)
+        self.assertNotIn(hint, self.cli('check').stdout)
+        self.config['rootInstructions'] = 'pkg/AGENTS.md'
+        write_fixture(self.root, 'pkg/AGENTS.md', '`guide`')
+        write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use C.')
+        report = self.cli('audit').stdout
+        self.assertNotIn(hint, report)
+        self.assertIn('pkg/AGENTS.override.md may shadow pkg/AGENTS.md', report)
+        self.topics['guide']['sources'].append({'path': './pkg/AGENTS.md'})
+        self.assertEqual(self.cli('audit').stdout.count('may shadow'), 1)
+
     def test_scoped_override_is_advisory_and_can_be_exempt(self):
         write_fixture(self.root, 'pkg/AGENTS.md', 'Use A.')
         write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')
