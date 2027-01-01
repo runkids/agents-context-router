@@ -81,6 +81,13 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(audit.returncode, 0, audit.stderr)
         self.assertIn(hint, audit.stdout)
 
+        self.config['rootInstructions'] = 'low/agents.md'
+        root_page = write_fixture(self.root, 'low/agents.md', '`guide`')
+        override = write_fixture(self.root, 'low/AGENTS.override.md', 'Use lowercase.')
+        self.assertIn('low/AGENTS.override.md may shadow low/agents.md', self.cli('audit').stdout)
+        root_page.unlink()
+        override.unlink()
+
         self.config['rootInstructions'] = 'pkg/AGENTS.md'
         write_fixture(self.root, 'pkg/AGENTS.md', '`guide`')
         write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')
