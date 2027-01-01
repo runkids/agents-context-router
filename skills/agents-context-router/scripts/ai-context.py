@@ -842,8 +842,7 @@ def mentions_path(text, path):
 
 def disk_path_resolver():
     """Share canonical on-disk spellings for one validation run."""
-    def spelling_key(name):
-        return unicodedata.normalize('NFD', name).casefold()
+    nfd = functools.partial(unicodedata.normalize, 'NFD')
 
     @functools.lru_cache(maxsize=None)
     def entries(directory):
@@ -852,16 +851,16 @@ def disk_path_resolver():
     @functools.lru_cache(maxsize=None)
     def disk_path(name):
         # resolve() may retain the caller's spelling while os.walk reports the disk spelling.
-        path = resolve(name)
-        parent = Path(ROOT)
+        path, parent = resolve(name), Path(ROOT)
         for part in path.relative_to(ROOT).parts:
             child = parent / part
-            if not child.exists():
-                return path
             names = entries(parent)
             if part not in names:
-                key = spelling_key(part)
-                child = next((parent / n for n in names if spelling_key(n) == key
+                if not child.exists():
+                    return path
+                key = nfd(part)
+                child = next((parent / n for n in sorted(names, key=lambda n: nfd(n) != key)
+                              if nfd(n).casefold() == key.casefold()
                               and os.path.samestat(child.lstat(), (parent / n).lstat())), child)
             parent = child
         return parent
@@ -896,7 +895,7 @@ def orphans(cfg, disk_path, exceptions=None):
     for topic in cfg['topics'].values():
         for src in topic['sources']:
             try:
-                routed.add(disk_path(src['path']))
+                routed.update((resolve(src['path']), disk_path(src['path'])))
             except (OSError, ValueError, RuntimeError):
                 continue  # Rendering reports the invalid source.
     allowed = {key: relative_pattern(key) for key in cfg.get('unrouted', {})}
@@ -941,7 +940,7 @@ def orphans(cfg, disk_path, exceptions=None):
                 short = os.path.relpath(path, wiki).replace(os.sep, '/')
                 if rel not in links and not mentions_path(plain, short) and not mentions_path(plain, rel):
                     yield f'{rel}: history file not indexed in {router}'
-            elif disk_path(rel) not in routed:
+            elif resolve(rel) not in routed:
                 kind = 'wiki page' if wiki in path.parents else 'scoped instructions'
                 yield f'{rel}: {kind} no topic loads'
 

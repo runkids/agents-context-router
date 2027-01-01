@@ -97,12 +97,51 @@ class PathSpellingTests(unittest.TestCase):
             result = self.check()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_symlink_under_a_file_is_reported_as_an_orphan(self):
+    def test_normalization_preserves_case_of_hard_linked_pages(self):
+        wiki = self.root / 'wiki'
+        page = (wiki / 'guide.md').rename(wiki / 'Cafe\u0301.md')
+        if not (wiki / 'Café.md').exists() or (wiki / 'café.md').exists():
+            self.skipTest('requires case-sensitive, normalization-insensitive volume')
         try:
-            (self.root / 'wiki/old.md').symlink_to('guide.md/section.md')
+            os.link(page, wiki / 'cafe\u0301.md')
         except OSError as error:
             self.skipTest(str(error))
-        result = self.check()
+        for source, orphan in [('Café.md', 'cafe\u0301.md'), ('café.md', 'Cafe\u0301.md')]:
+            with self.subTest(source=source), patch.dict(os.environ, PYTHONHASHSEED='5'):
+                result = self.check(source=f'wiki/{source}')
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'wiki/{orphan}: wiki page no topic loads', result.stdout)
+                self.assertIn('1 problem(s)', result.stdout)
+
+    def test_unrouted_symlinks_are_reported_as_orphans(self):
+        with self.subTest(target='under a file'):
+            self.assert_symlink_orphan('guide.md/section.md')
+        with self.subTest(target='overlong component'):
+            self.assert_symlink_orphan('x' * 256)
+        with self.subTest(target='execute-only directory'):
+            self.make_execute_only(write_fixture(self.root, 'build/page.md', '# Page\n').parent)
+            self.assert_symlink_orphan('../build/page.md')
+
+    def make_execute_only(self, directory):
+        mode = directory.stat().st_mode
+        try:
+            directory.chmod(0o111)
+        except OSError as error:
+            self.skipTest(str(error))
+        self.addCleanup(directory.chmod, mode)
+        if os.access(directory, os.R_OK):
+            self.skipTest('directory remains readable')
+
+    def assert_symlink_orphan(self, target):
+        link = self.root / 'wiki/old.md'
+        try:
+            link.symlink_to(target)
+        except OSError as error:
+            self.skipTest(str(error))
+        try:
+            result = self.check(skipDirs=['build'])
+        finally:
+            link.unlink()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('wiki/old.md: wiki page no topic loads', result.stdout)
 
