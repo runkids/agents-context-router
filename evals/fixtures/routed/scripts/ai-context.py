@@ -843,7 +843,7 @@ def mentions_path(text, path):
 def disk_path_resolver():
     """Share canonical on-disk spellings for one validation run."""
     def spelling_key(name):
-        return unicodedata.normalize('NFC', name).casefold()
+        return unicodedata.normalize('NFD', name).casefold()
 
     @functools.lru_cache(maxsize=None)
     def entries(directory):
@@ -862,7 +862,7 @@ def disk_path_resolver():
                     return path
                 key = spelling_key(part)
                 child = next((parent / n for n in names if spelling_key(n) == key
-                              and child.samefile(parent / n)), child)
+                              and os.path.samestat(child.lstat(), (parent / n).lstat())), child)
             parent = child
         return parent
 
@@ -941,7 +941,7 @@ def orphans(cfg, disk_path, exceptions=None):
                 short = os.path.relpath(path, wiki).replace(os.sep, '/')
                 if rel not in links and not mentions_path(plain, short) and not mentions_path(plain, rel):
                     yield f'{rel}: history file not indexed in {router}'
-            elif resolve(rel) not in routed:
+            elif disk_path(rel) not in routed:
                 kind = 'wiki page' if wiki in path.parents else 'scoped instructions'
                 yield f'{rel}: {kind} no topic loads'
 

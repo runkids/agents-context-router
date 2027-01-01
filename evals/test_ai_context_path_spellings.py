@@ -50,10 +50,42 @@ class PathSpellingTests(unittest.TestCase):
         result = self.check(source='wiki/café.md')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_case_and_normalization_keep_greek_page_covered(self):
+        (self.root / 'wiki/guide.md').rename(self.root / 'wiki/\u0390.md')
+        source = 'wiki/\u0399\u0308\u0301.md'
+        if not (self.root / source).exists():
+            self.skipTest('case-sensitive or normalization-sensitive volume')
+        result = self.check(source=source)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_unicode_normalization_keeps_routed_symlink_covered(self):
+        guide = self.root / 'wiki/guide.md'
+        guide.rename(self.root / 'cafe\u0301.md')
+        if not (self.root / 'café.md').exists():
+            self.skipTest('normalization-sensitive volume')
+        try:
+            guide.symlink_to('../café.md')
+        except OSError as error:
+            self.skipTest(str(error))
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_unicode_normalization_keeps_wiki_orphan_scan(self):
         write_fixture(self.root, 'wiki\u0301/orphan.md', '# Orphan\n')
         if not (self.root / 'wikí').exists():
             self.skipTest('normalization-sensitive volume')
+        result = self.check(wikiDir='wikí', routerFile='wiki/README.md')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('orphan.md: wiki page no topic loads', result.stdout)
+
+    def test_case_variant_symlink_cannot_hide_wiki_orphans(self):
+        write_fixture(self.root, 'wiki\u0301/orphan.md', '# Orphan\n')
+        if not (self.root / 'wikí').exists() or (self.root / 'Wikí').exists():
+            self.skipTest('requires case-sensitive, normalization-insensitive volume')
+        try:
+            (self.root / 'Wikí').symlink_to('wikí', target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
         result = self.check(wikiDir='wikí', routerFile='wiki/README.md')
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('orphan.md: wiki page no topic loads', result.stdout)
