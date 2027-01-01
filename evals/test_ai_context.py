@@ -333,6 +333,36 @@ class CheckTests(unittest.TestCase):
             (self.root / 'extra.md').symlink_to('AGENTS.md')
             self.assertIn('extra.md: wiki page no topic loads', self.check(1))
 
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX directory permissions')
+    def test_unrouted_agents_link_to_inaccessible_target(self):
+        self.cfg.update(rootInstructions='CLAUDE.md', unrouted={'AGENTS.md': 'Unused'})
+        agents = self.root / 'AGENTS.md'
+        agents.rename(self.root / 'CLAUDE.md')
+        self.write('.private/notes.md', 'Private')
+        private = self.root / '.private'
+        try:
+            agents.symlink_to(private / 'notes.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest('symlink capability unavailable: ' + str(error))
+        self.addCleanup(private.chmod, private.stat().st_mode)
+        private.chmod(0)
+        if os.path.exists(agents):
+            self.skipTest('directory permissions do not prevent access')
+        self.check(0)
+
+    def test_agents_link_to_external_hard_link_of_root_instructions(self):
+        self.cfg['rootInstructions'] = 'CLAUDE.md'
+        agents = self.root / 'AGENTS.md'
+        kernel = agents.rename(self.root / 'CLAUDE.md')
+        with tempfile.TemporaryDirectory() as outside:
+            alias = Path(outside) / 'alias.md'
+            try:
+                os.link(kernel, alias)
+                agents.symlink_to(alias)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest('link capability unavailable: ' + str(error))
+            self.assertIn('AGENTS.md: outside repo', self.check(1))
+
     def test_existing_orphan_rules(self):
         for path, detail in [('wiki/extra.md', 'wiki page no topic loads'),
                              ('wiki/history/m1.md', 'history file not indexed'),

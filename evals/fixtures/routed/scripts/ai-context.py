@@ -932,7 +932,7 @@ def orphans(cfg, disk_path, exceptions=None):
             if wiki not in path.parents and history not in path.parents and name.lower() != 'agents.md':
                 continue
             if (base == Path(ROOT) and name.lower() == 'agents.md'
-                    and path.exists() and path.samefile(disk_path(kernel))):
+                    and os.path.exists(path) and path.samefile(disk_path(kernel)) and resolve(name)):
                 continue
             rel = path.relative_to(ROOT).as_posix()
             if excluded(rel, allowed, exceptions):
