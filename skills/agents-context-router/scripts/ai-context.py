@@ -840,6 +840,23 @@ def mentions_path(text, path):
     return False
 
 
+def history_indexed(rel, short, links, plain):
+    if rel in links or mentions_path(plain, short) or mentions_path(plain, rel):
+        return True
+
+    nfc = functools.partial(unicodedata.normalize, 'NFC')
+    composed = nfc(rel)
+    if composed not in map(nfc, links):
+        text = nfc(plain)
+        if not mentions_path(text, nfc(short)) and not mentions_path(text, composed):
+            return False
+    try:
+        return os.path.samestat(os.lstat(Path(ROOT) / composed),
+                                os.lstat(Path(ROOT) / unicodedata.normalize('NFD', rel)))
+    except OSError:
+        return False
+
+
 def disk_path_resolver():
     """Share canonical on-disk spellings for one validation run."""
     nfd = functools.partial(unicodedata.normalize, 'NFD')
@@ -938,7 +955,7 @@ def orphans(cfg, disk_path, exceptions=None):
                 continue
             if history in path.parents:
                 short = os.path.relpath(path, wiki).replace(os.sep, '/')
-                if rel not in links and not mentions_path(plain, short) and not mentions_path(plain, rel):
+                if not history_indexed(rel, short, links, plain):
                     yield f'{rel}: history file not indexed in {router}'
             elif resolve(rel) not in routed:
                 kind = 'wiki page' if wiki in path.parents else 'scoped instructions'

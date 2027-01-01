@@ -97,6 +97,29 @@ class PathSpellingTests(unittest.TestCase):
             result = self.check()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_history_index_accepts_equivalent_spellings(self):
+        history = (self.root / 'wiki/history').rename(self.root / 'wiki/histo\u0301ry')
+        (history / 'm1.md').rename(history / 'cafe\u0301.md')
+        if not (self.root / 'wiki/históry/café.md').exists():
+            self.skipTest('normalization-sensitive volume')
+        for entry in ('[note](históry/caf%C3%A9.md)', 'históry/café.md', 'wiki/históry/café.md'):
+            with self.subTest(entry=entry):
+                write_fixture(self.root, 'wiki/README.md', entry + '\n')
+                result = self.check(historyDir='wiki/históry')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_distinct_history_files_need_separate_index_entries(self):
+        history = self.root / 'wiki/history'
+        (history / 'm1.md').rename(history / 'café.md')
+        if (history / 'cafe\u0301.md').exists():
+            self.skipTest('normalization-insensitive volume')
+        write_fixture(history, 'cafe\u0301.md', '# Another note\n')
+        write_fixture(self.root, 'wiki/README.md', '[note](history/café.md)\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('wiki/history/cafe\u0301.md: history file not indexed', result.stdout)
+        self.assertIn('1 problem(s)', result.stdout)
+
     def test_normalization_preserves_case_of_hard_linked_pages(self):
         wiki = self.root / 'wiki'
         page = (wiki / 'guide.md').rename(wiki / 'Cafe\u0301.md')
