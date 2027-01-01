@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/runkids/agents-context-router/compare/v1.2.0...v1.3.0) (2027-01-01)
+
+
+### Features
+
+* **router:** flag heading-only topics and kernel overlap ([#177](https://github.com/runkids/agents-context-router/issues/177)) ([9af9e22](https://github.com/runkids/agents-context-router/commit/9af9e2281b40693b10df1d7d81017dd499e05035))
+
 ## [1.2.0](https://github.com/runkids/agents-context-router/compare/v1.1.0...v1.2.0) (2027-01-01)
 
 
