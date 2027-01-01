@@ -887,7 +887,11 @@ def orphans(cfg, disk_path, exceptions=None):
     router = cfg.get('routerFile', str(wiki / 'README.md'))
     index_path = disk_path(router)
     links, plain = history_index(read_text(router), index_path.parent.relative_to(ROOT).as_posix())
-    exempt = {index_path, disk_path(cfg.get('rootInstructions', 'AGENTS.md'))}
+    kernel = cfg.get('rootInstructions', 'AGENTS.md')
+    exempt = {index_path, disk_path(kernel)}
+    # os.walk also sees the configured link itself, distinct from other links to its target.
+    entry = Path(ROOT, kernel.replace('\\', '/'))
+    kernel_link = entry.lstat() if entry.is_symlink() else None
     routed = set()
     for topic in cfg['topics'].values():
         for src in topic['sources']:
@@ -929,6 +933,8 @@ def orphans(cfg, disk_path, exceptions=None):
             if path in exempt:
                 continue
             if wiki not in path.parents and history not in path.parents and name.lower() != 'agents.md':
+                continue
+            if kernel_link is not None and os.path.samestat(kernel_link, path.lstat()):
                 continue
             rel = path.relative_to(ROOT).as_posix()
             if excluded(rel, allowed, exceptions):

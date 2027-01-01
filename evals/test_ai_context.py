@@ -304,6 +304,18 @@ class CheckTests(unittest.TestCase):
         topic.update(sources=[source, source], maxBytes=2 * size + 2)
         self.check(0)
 
+    def test_symlinked_root_instructions_are_not_scoped(self):
+        kernel = self.root / 'AGENTS.md'
+        kernel.rename(self.root / 'CLAUDE.md')
+        try:
+            kernel.symlink_to('CLAUDE.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest('symlink capability unavailable: ' + str(error))
+        self.assertEqual(self.check(0).splitlines()[-1], 'ok')
+        (self.root / 'pkg').mkdir()
+        (self.root / 'pkg/AGENTS.md').symlink_to('../CLAUDE.md')
+        self.assertIn('pkg/AGENTS.md: scoped instructions no topic loads', self.check(1))
+
     def test_existing_orphan_rules(self):
         for path, detail in [('wiki/extra.md', 'wiki page no topic loads'),
                              ('wiki/history/m1.md', 'history file not indexed'),
