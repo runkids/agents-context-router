@@ -2,9 +2,11 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 sys.dont_write_bytecode = True
@@ -70,25 +72,39 @@ class PathSpellingTests(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_unicode_normalization_keeps_wiki_orphan_scan(self):
+    def test_symlink_under_a_file_is_reported_as_an_orphan(self):
+        try:
+            (self.root / 'wiki/old.md').symlink_to('guide.md/section.md')
+        except OSError as error:
+            self.skipTest(str(error))
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('wiki/old.md: wiki page no topic loads', result.stdout)
+
+    def make_unicode_wiki(self):
         write_fixture(self.root, 'wiki\u0301/orphan.md', '# Orphan\n')
         if not (self.root / 'wikí').exists():
             self.skipTest('normalization-sensitive volume')
+        return self.root / 'wiki\u0301'
+
+    def test_unicode_normalization_keeps_wiki_orphan_scan(self):
+        self.make_unicode_wiki()
         result = self.check(wikiDir='wikí', routerFile='wiki/README.md')
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('orphan.md: wiki page no topic loads', result.stdout)
 
-    def test_case_variant_symlink_cannot_hide_wiki_orphans(self):
-        write_fixture(self.root, 'wiki\u0301/orphan.md', '# Orphan\n')
-        if not (self.root / 'wikí').exists() or (self.root / 'Wikí').exists():
-            self.skipTest('requires case-sensitive, normalization-insensitive volume')
+    def test_case_variant_symlink_cannot_replace_wiki_directory(self):
+        wiki = self.make_unicode_wiki()
+        if (self.root / 'Wikí').exists():
+            self.skipTest('case-insensitive volume')
         try:
             (self.root / 'Wikí').symlink_to('wikí', target_is_directory=True)
         except OSError as error:
             self.skipTest(str(error))
-        result = self.check(wikiDir='wikí', routerFile='wiki/README.md')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('orphan.md: wiki page no topic loads', result.stdout)
+        # Visit the uppercase alias first regardless of the hash seed.
+        with patch.dict(os.environ, AI_CONTEXT_ROOT=str(self.root)):
+            router = runpy.run_path(str(SCRIPT), init_globals={'set': sorted})
+        self.assertEqual(router['disk_path_resolver']()('wikí'), wiki)
 
     def test_alternate_root_case_requires_the_same_directory(self):
         alias = self.root.with_name(self.root.name.upper())

@@ -856,10 +856,10 @@ def disk_path_resolver():
         parent = Path(ROOT)
         for part in path.relative_to(ROOT).parts:
             child = parent / part
+            if not child.exists():
+                return path
             names = entries(parent)
             if part not in names:
-                if not child.exists():
-                    return path
                 key = spelling_key(part)
                 child = next((parent / n for n in names if spelling_key(n) == key
                               and os.path.samestat(child.lstat(), (parent / n).lstat())), child)
