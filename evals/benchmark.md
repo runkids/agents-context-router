@@ -29,7 +29,7 @@ These are local macOS medians across three repetitions. The synthetic kernel con
 ## Optional model trials
 
 ```sh
-python3 evals/benchmark.py --repeats 3 --agent python3 "$PWD/evals/local_model.py" gemma-4-E4B-it-MLX-4bit
+python3 evals/benchmark.py --repeats 1 --agent python3 "$PWD/evals/local_model.py" gemma-4-E4B-it-MLX-4bit
 ```
 
 The example adapter expects a running OpenAI-compatible server on loopback port 8000. It uses temperature 0 and a 512-token output limit. No model is started or downloaded by the benchmark. Without an adapter, `agent_success` is null.
@@ -41,7 +41,7 @@ Compare full context, fixed routes, packed fixed routes and suggested packed rou
 ## Agent coding trials
 
 ```sh
-python3 evals/agent_e2e.py gemma-4-E4B-it-MLX-4bit --repeats 1
+python3 evals/agent_e2e.py gemma-4-E4B-it-MLX-4bit --repeats 3
 ```
 
 Each [task](agent_e2e.py) asks the model to implement one Python function by replacing its return expression. Tasks cover port limits, heartbeat freshness, production recovery and cross-topic incident handling. The full baseline supplies both operational guides in one call. The autonomous agent first chooses topics from the kernel. The suggested agent also sees the router's ranking for the exact task. Both can choose no topics. The harness packs the actual choices before asking for a code edit. Invalid choices and invalid edits fail the trial.
@@ -54,18 +54,32 @@ Both evaluation scripts report `tokens_per_success`. Divide total usage for ever
 
 ### Local development results
 
-One pass per task with `gemma-4-E4B-it-MLX-4bit`, temperature 0. These tasks were used to improve the router. They are not a held-out evaluation.
+The commands above use `gemma-4-E4B-it-MLX-4bit` at temperature 0. These are development tasks used to improve the router. Repeats measure consistency on the same inputs.
 
-| Strategy | Exact answers | Coding tasks | Coding tokens |
+**Coding** · Four tasks, three attempts each. All three repetitions produced the same pass counts and token totals per strategy.
+
+| Strategy | Passed | Calls | Total tokens | Tokens per success |
+| --- | ---: | ---: | ---: | ---: |
+| Full operational guides | 12/12 | 12 | 14,352 | 1,196.00 |
+| Autonomous choice | 9/12 | 24 | 22,425 | 2,491.67 |
+| Autonomous choice with suggestions | 12/12 | 24 | 22,281 | 1,856.75 |
+| Direct local routing | 12/12 | 12 | 12,189 | 1,015.75 |
+
+Direct routing used 15.1% fewer tokens per success than full context and 45.3% fewer than two-stage selection with suggestions. The autonomous agent selected only the deployment guide for heartbeat freshness and used 60 seconds. With suggestions it chose debugging and used 120 seconds.
+
+Each strategy repeats the task before and after the guides. In two earlier placement trials with just one copy, direct routing passed 3/4 instead of 4/4.
+
+**Exact answers** · Fourteen questions, one attempt each. All strategies made 14 model calls.
+
+| Strategy | Passed | Total tokens | Tokens per success |
 | --- | ---: | ---: | ---: |
-| Full operational guides | 11/14 | 4/4 | 4,784 |
-| Fixed routes | 12/14 | — | — |
-| Packed fixed routes | 12/14 | — | — |
-| Suggested routes supplied directly | 12/14 | — | — |
-| Autonomous choice | — | 3/4 | 7,475 |
-| Autonomous choice with suggestions | — | 4/4 | 7,427 |
-| Direct local routing | — | 4/4 | 4,063 |
+| Full operational guides | 11/14 | 15,571 | 1,415.55 |
+| Fixed routes | 12/14 | 13,046 | 1,087.17 |
+| Packed fixed routes | 12/14 | 13,046 | 1,087.17 |
+| Suggested routes supplied directly | 12/14 | 13,046 | 1,087.17 |
 
-Direct routing used four calls, saving 15.1% of total tokens relative to the full baseline and 45.3% relative to the eight-call suggested agent. Each strategy repeats the task before and after the guides. In two placement trials with just one copy, direct routing passed 3/4 instead of 4/4. The server reports input and output tokens combined. Actual billing depends on the model, rates and caching.
+Supplying suggested routes directly reduced total tokens by 16.2% and tokens per success by 23.2% relative to full context. The selected guides have no overlap in these questions. All three routed strategies used the same number of tokens.
 
-The autonomous agent selected only the deployment guide for heartbeat freshness and used 60 seconds. With suggestions it chose debugging and used 120 seconds. Both agents unnecessarily loaded deployment for the port task. The extra selection call cost more tokens than supplying both short guides. On the Chinese incident question every answer strategy omitted the heartbeat command despite its presence in context.
+For `修復部署失敗並準備 rollback`, the directly supplied suggestions included `make worker-status`, but the model omitted that command. For `除錯 heartbeat`, the model gave the correct threshold in a longer sentence and failed the exact-string check. Both failures count toward total usage.
+
+The server reports input and output tokens combined. Actual billing depends on the model, rates and caching.

@@ -29,6 +29,51 @@ class AuditTests(unittest.TestCase):
         write_fixture(self.root, 'wiki/ai-context.json', json.dumps(self.config))
         return run_router(SCRIPT, *args, overrides={'AI_CONTEXT_ROOT': str(self.root)})
 
+    def test_heading_only_topic_hint_uses_all_selected_sources(self):
+        self.topics['guide']['sources'] = [{'path': 'wiki/a.md'}]
+        self.page.write_text('\ufeff# Build\n\n  ## Steps\n', encoding='utf-8')
+        hint = 'guide: only headings'
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0, audit.stderr)
+        self.assertIn(hint, audit.stdout)
+        self.assertNotIn(hint, self.cli('check').stdout)
+        self.topics['guide']['sources'] = [self.source]
+        self.page.write_text('# Build\n## Steps\n# Test\nRun.\n')
+        self.assertIn(hint, self.cli('audit').stdout)
+        self.topics['guide']['sources'].append(dict(self.source, heading='Test'))
+        self.assertNotIn(hint, self.cli('audit').stdout)
+        self.topics['guide']['sources'] = [{'path': 'wiki/a.md'}]
+        for text in ('Go.', '#hashtag', '    # shell comment'):
+            self.page.write_text(text)
+            self.assertNotIn(hint, self.cli('audit').stdout)
+
+    def test_kernel_hint_uses_configured_path_and_preserves_packed_bytes(self):
+        self.topics['guide']['sources'].append({'path': './AGENTS.md'})
+        hint = 'configured kernel'
+        self.assertIn(hint, self.cli('audit').stdout)
+        self.assertNotIn(hint, self.cli('check').stdout)
+        self.config['rootInstructions'] = 'missing.md'
+        self.assertEqual(self.cli('--pack', 'guide', '--explain').returncode, 0)
+        self.config['rootInstructions'] = 'rules.md'
+        write_fixture(self.root, 'rules.md', '# Rules\n`guide`\n')
+        self.assertNotIn(hint, self.cli('audit').stdout)
+        self.topics['guide']['sources'].append({'path': './rules.md', 'heading': 'Rules'})
+        self.assertIn('guide: ./rules.md', self.cli('audit').stdout)
+        plain = self.cli('--pack', 'guide')
+        self.assertNotIn(hint, plain.stderr)
+        report = self.cli('--pack', 'guide', '--explain')
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertEqual(report.stdout, plain.stdout)
+        self.assertIn('# Rules', report.stdout)
+        self.assertIn(hint, report.stderr)
+        self.assertIn(hint, self.cli('--pack', 'guide', '--budget', '1', '--explain').stderr)
+
+    def test_kernel_hint_agrees_for_hard_links(self):
+        os.link(self.root / 'AGENTS.md', self.root / 'alias.md')
+        self.topics['guide']['sources'].append({'path': 'alias.md'})
+        self.assertIn('configured kernel', self.cli('audit').stdout)
+        self.assertIn('configured kernel', self.cli('--pack', 'guide', '--explain').stderr)
+
     def test_scoped_override_is_advisory_and_can_be_exempt(self):
         write_fixture(self.root, 'pkg/AGENTS.md', 'Use A.')
         write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')
