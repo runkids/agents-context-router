@@ -312,9 +312,22 @@ class CheckTests(unittest.TestCase):
         except (OSError, NotImplementedError) as error:
             self.skipTest('symlink capability unavailable: ' + str(error))
         self.assertEqual(self.check(0).splitlines()[-1], 'ok')
+        with self.subTest(rootInstructions='CLAUDE.md'):
+            self.cfg['rootInstructions'] = 'CLAUDE.md'
+            self.assertEqual(self.check(0).splitlines()[-1], 'ok')
+        del self.cfg['rootInstructions']
         (self.root / 'pkg').mkdir()
-        (self.root / 'pkg/AGENTS.md').symlink_to('../CLAUDE.md')
+        scoped = self.root / 'pkg/AGENTS.md'
+        scoped.symlink_to('../CLAUDE.md')
         self.assertIn('pkg/AGENTS.md: scoped instructions no topic loads', self.check(1))
+        with self.subTest(link='hard link to root symlink'):
+            scoped.unlink()
+            self.write('pkg/CLAUDE.md', '# Scoped\n')
+            try:
+                os.link(kernel, scoped, follow_symlinks=False)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest('hard link capability unavailable: ' + str(error))
+            self.assertIn('pkg/AGENTS.md: scoped instructions no topic loads', self.check(1))
 
     def test_existing_orphan_rules(self):
         for path, detail in [('wiki/extra.md', 'wiki page no topic loads'),
