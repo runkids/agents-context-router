@@ -220,6 +220,8 @@ python3 scripts/ai-context.py check
 
 在 topic 的 `sources` 旁加入 `"required": ["make rollback ENV=prod"]`，讓 `check` 和 `--pack` 驗證必要文字。用 `--diff HEAD` 比對其他變動。詳見[評測方法](evals/benchmark.md)。
 
+`audit` 沿用 `check` 的退出碼，另列出未涵蓋的標題、每條例外命中的路徑、剩餘預算和文件複查提示。在 `--find`、`--suggest` 或 `--pack` 指令最後加上 `--explain`，即可從 stderr 查看所有命中位置、推薦依據或每個來源的實際成本。推薦會做 Unicode NFC 正規化，精確搜尋仍比對原文。
+
 ## 專案裡會有哪些檔案
 
 **已經有 `docs/` 了嗎？** 原有文件留在原處，新指南預設放在 `wiki/`。例如只需要部署手冊的回滾步驟，在 topic 的 `sources` 加入 `{"path": "docs/deploy.md", "heading": "Rollback"}`，就能直接讀取該章節。

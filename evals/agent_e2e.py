@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-from benchmark import route
+from benchmark import route, tokens_per_success
 from fixture_helpers import ROUTED, SCRIPT, run_router
 from local_model import complete, unfence
 
@@ -123,6 +123,8 @@ if __name__ == '__main__':
         trials = [dict(task=task[0], **run_task(task, strategy, lambda prompt: complete(args.model, prompt)))
                   for task in TASKS for _ in range(args.repeats)]
         usage = [tokens for t in trials for tokens in t['tokens']]
-        results[strategy] = {'passed': sum(t['success'] for t in trials), 'calls': len(usage),
+        passed = sum(t['success'] for t in trials)
+        results[strategy] = {'passed': passed, 'calls': len(usage),
+                             'tokens_per_success': tokens_per_success(usage, passed),
                              'total_tokens': None if None in usage else sum(usage), 'trials': trials}
     print(json.dumps({'model': args.model, 'results': results}, indent=2))

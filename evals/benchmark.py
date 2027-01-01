@@ -112,6 +112,11 @@ def regression_rate():
         return detected / len(mutations)
 
 
+def tokens_per_success(usage, passed):
+    """Include failed attempts. Incomplete usage or zero successes have no ratio."""
+    return sum(usage) / passed if passed and None not in usage else None
+
+
 def benchmark(repeats, agent=None):
     kernel = (ROUTED / 'AGENTS.md').read_text(encoding='utf-8')
     full = kernel + route('debugging', 'build-deploy')
@@ -153,10 +158,14 @@ def benchmark(repeats, agent=None):
     def total(key):
         return sum(t['bytes'][key] for t in tasks)
 
-    success = None
+    success = costs = None
     if agent:
-        success = {key: statistics.mean(run['success'] for t in tasks for run in t['trials'][key])
-                   for key in tasks[0]['trials']}
+        success, costs = {}, {}
+        for key in tasks[0]['trials']:
+            trials = [run for task in tasks for run in task['trials'][key]]
+            passed = sum(run['success'] for run in trials)
+            success[key] = passed / len(trials)
+            costs[key] = tokens_per_success([run['tokens'] for run in trials], passed)
     return {
         'tasks': tasks,
         'regression_detection': regression_rate(),
@@ -168,6 +177,7 @@ def benchmark(repeats, agent=None):
         'suggest_ms': {'samples': len(timings), 'p50': statistics.median(timings),
                        'p95': sorted(timings)[math.ceil(.95 * len(timings)) - 1]},
         'agent_success': success,
+        'tokens_per_success': costs,
     }
 
 
