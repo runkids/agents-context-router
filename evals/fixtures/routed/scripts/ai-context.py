@@ -931,11 +931,11 @@ def orphans(cfg, disk_path, exceptions=None):
                 continue
             if wiki not in path.parents and history not in path.parents and name.lower() != 'agents.md':
                 continue
+            if (base == Path(ROOT) and name.lower() == 'agents.md'
+                    and path.exists() and path.samefile(disk_path(kernel))):
+                continue
             rel = path.relative_to(ROOT).as_posix()
             if excluded(rel, allowed, exceptions):
-                continue
-            if ((base == Path(ROOT) or path == Path(ROOT, kernel.replace('\\', '/')))
-                    and disk_path(rel) == disk_path(kernel)):
                 continue
             if history in path.parents:
                 short = os.path.relpath(path, wiki).replace(os.sep, '/')

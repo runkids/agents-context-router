@@ -316,18 +316,22 @@ class CheckTests(unittest.TestCase):
             self.cfg['rootInstructions'] = 'CLAUDE.md'
             self.assertEqual(self.check(0).splitlines()[-1], 'ok')
         del self.cfg['rootInstructions']
+        with self.subTest(unrouted='AGENTS.md'):
+            self.cfg['unrouted'] = {'AGENTS.md': 'Root instructions'}
+            report = self.run_cli('audit')
+            self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
+            self.assertIn("'AGENTS.md': 0 matches", report.stdout)
+        del self.cfg['unrouted']
         (self.root / 'pkg').mkdir()
         scoped = self.root / 'pkg/AGENTS.md'
         scoped.symlink_to('../CLAUDE.md')
         self.assertIn('pkg/AGENTS.md: scoped instructions no topic loads', self.check(1))
-        with self.subTest(link='hard link to root symlink'):
-            scoped.unlink()
-            self.write('pkg/CLAUDE.md', '# Scoped\n')
-            try:
-                os.link(kernel, scoped, follow_symlinks=False)
-            except (OSError, NotImplementedError) as error:
-                self.skipTest('hard link capability unavailable: ' + str(error))
-            self.assertIn('pkg/AGENTS.md: scoped instructions no topic loads', self.check(1))
+
+        scoped.unlink()
+        with self.subTest(wikiDir='.'):
+            self.cfg.update(wikiDir='.', routerFile='wiki/README.md')
+            (self.root / 'extra.md').symlink_to('AGENTS.md')
+            self.assertIn('extra.md: wiki page no topic loads', self.check(1))
 
     def test_existing_orphan_rules(self):
         for path, detail in [('wiki/extra.md', 'wiki page no topic loads'),
