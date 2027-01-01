@@ -15,6 +15,9 @@ from fixture_helpers import SCRIPT, run_router, write_fixture
 
 class PathSpellingTests(unittest.TestCase):
     def setUp(self):
+        self.make_fixture()
+
+    def make_fixture(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
@@ -23,54 +26,76 @@ class PathSpellingTests(unittest.TestCase):
         write_fixture(self.root, 'wiki/guide.md', '# Guide\n')
         write_fixture(self.root, 'wiki/history/m1.md', '# M1\n')
 
-    def check(self, source='wiki/guide.md', **fields):
-        write_fixture(self.root, 'wiki/ai-context.json', json.dumps(
+    def check(self, source='wiki/guide.md', config_dir='wiki', **fields):
+        config = write_fixture(self.root, f'{config_dir}/ai-context.json', json.dumps(
             dict(fields, topics={'guide': {'sources': [{'path': source}]}})))
-        return run_router(SCRIPT, 'check', overrides={'AI_CONTEXT_ROOT': str(self.root)})
+        overrides = {'AI_CONTEXT_ROOT': str(self.root)}
+        if config_dir != 'wiki':
+            overrides['AI_CONTEXT_CONFIG'] = str(config)
+        return run_router(SCRIPT, 'check', overrides=overrides)
 
     CASES = [{'wikiDir': 'wiki/'}, {'wikiDir': './wiki'}, {'wikiDir': '.\\wiki\\'},
              {'historyDir': './wiki/history/'}, {'rootInstructions': './AGENTS.md'},
              {'routerFile': './wiki/README.md'}, {'source': './wiki/guide.md'}]
 
-    def test_case_only_wiki_rename_keeps_coverage_on_insensitive_volumes(self):
-        wiki = self.root / 'wiki'
-        if not (self.root / 'Wiki').exists():
-            self.skipTest('case-sensitive volume')
-        wiki.rename(self.root / 'Wiki')
-        write_fixture(self.root, 'Wiki/orphan.md', '# Orphan\n')
-        write_fixture(self.root, 'Wiki/history/m2.md', '# M2\n')
-        result = self.check(skipDirs=['*'])
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('Wiki/orphan.md: wiki page no topic loads', result.stdout)
-        self.assertIn('Wiki/history/m2.md: history file not indexed', result.stdout)
-        self.assertIn('2 problem(s)', result.stdout)
+    def test_wiki_rename_keeps_coverage_on_insensitive_volumes(self):
+        with self.subTest(rename='case'):
+            if not (self.root / 'Wiki').exists():
+                self.skipTest('case-sensitive volume')
+            (self.root / 'wiki').rename(self.root / 'Wiki')
+            write_fixture(self.root, 'Wiki/orphan.md', '# Orphan\n')
+            write_fixture(self.root, 'Wiki/history/m2.md', '# M2\n')
+            result = self.check(skipDirs=['*'])
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn('Wiki/orphan.md: wiki page no topic loads', result.stdout)
+            self.assertIn('Wiki/history/m2.md: history file not indexed', result.stdout)
+            self.assertIn('2 problem(s)', result.stdout)
+
+        with self.subTest(rename='normalization'):
+            self.make_fixture()
+            wiki = (self.root / 'wiki').rename(self.root / 'wiki\u0301')
+            if not (self.root / 'wikí').exists():
+                self.skipTest('normalization-sensitive volume')
+            write_fixture(wiki, 'orphan.md', '# Orphan\n')
+            result = self.check(source='wikí/guide.md', config_dir='wikí', wikiDir='wikí')
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn('orphan.md: wiki page no topic loads', result.stdout)
+
+            with self.subTest(alias='Wikí'):
+                if (self.root / 'Wikí').exists():
+                    self.skipTest('case-insensitive volume')
+                try:
+                    (self.root / 'Wikí').symlink_to('wikí', target_is_directory=True)
+                except OSError as error:
+                    self.skipTest(str(error))
+                # Visit the uppercase alias first regardless of the hash seed.
+                with patch.dict(os.environ, AI_CONTEXT_ROOT=str(self.root)):
+                    router = runpy.run_path(str(SCRIPT), init_globals={'set': sorted})
+                self.assertEqual(router['disk_path_resolver']()('wikí'), wiki)
 
     def test_unicode_normalization_keeps_routed_page_covered(self):
-        (self.root / 'wiki/guide.md').rename(self.root / 'wiki/cafe\u0301.md')
-        if not (self.root / 'wiki/café.md').exists():
-            self.skipTest('normalization-sensitive volume')
-        result = self.check(source='wiki/café.md')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for disk, configured in [('cafe\u0301.md', 'café.md'),
+                                 ('\u0390.md', '\u0399\u0308\u0301.md')]:
+            with self.subTest(page=configured):
+                wiki = self.root / 'wiki'
+                (wiki / 'guide.md').rename(wiki / disk)
+                if not (wiki / configured).exists():
+                    self.skipTest('volume distinguishes these spellings')
+                result = self.check(source=f'wiki/{configured}')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.make_fixture()
 
-    def test_case_and_normalization_keep_greek_page_covered(self):
-        (self.root / 'wiki/guide.md').rename(self.root / 'wiki/\u0390.md')
-        source = 'wiki/\u0399\u0308\u0301.md'
-        if not (self.root / source).exists():
-            self.skipTest('case-sensitive or normalization-sensitive volume')
-        result = self.check(source=source)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_unicode_normalization_keeps_routed_symlink_covered(self):
-        guide = self.root / 'wiki/guide.md'
-        guide.rename(self.root / 'cafe\u0301.md')
-        if not (self.root / 'café.md').exists():
-            self.skipTest('normalization-sensitive volume')
-        try:
-            guide.symlink_to('../café.md')
-        except OSError as error:
-            self.skipTest(str(error))
-        result = self.check()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with self.subTest(page='symlink'):
+            guide = self.root / 'wiki/guide.md'
+            guide.rename(self.root / 'cafe\u0301.md')
+            if not (self.root / 'café.md').exists():
+                self.skipTest('normalization-sensitive volume')
+            try:
+                guide.symlink_to('../café.md')
+            except OSError as error:
+                self.skipTest(str(error))
+            result = self.check()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_symlink_under_a_file_is_reported_as_an_orphan(self):
         try:
@@ -80,31 +105,6 @@ class PathSpellingTests(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('wiki/old.md: wiki page no topic loads', result.stdout)
-
-    def make_unicode_wiki(self):
-        write_fixture(self.root, 'wiki\u0301/orphan.md', '# Orphan\n')
-        if not (self.root / 'wikí').exists():
-            self.skipTest('normalization-sensitive volume')
-        return self.root / 'wiki\u0301'
-
-    def test_unicode_normalization_keeps_wiki_orphan_scan(self):
-        self.make_unicode_wiki()
-        result = self.check(wikiDir='wikí', routerFile='wiki/README.md')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('orphan.md: wiki page no topic loads', result.stdout)
-
-    def test_case_variant_symlink_cannot_replace_wiki_directory(self):
-        wiki = self.make_unicode_wiki()
-        if (self.root / 'Wikí').exists():
-            self.skipTest('case-insensitive volume')
-        try:
-            (self.root / 'Wikí').symlink_to('wikí', target_is_directory=True)
-        except OSError as error:
-            self.skipTest(str(error))
-        # Visit the uppercase alias first regardless of the hash seed.
-        with patch.dict(os.environ, AI_CONTEXT_ROOT=str(self.root)):
-            router = runpy.run_path(str(SCRIPT), init_globals={'set': sorted})
-        self.assertEqual(router['disk_path_resolver']()('wikí'), wiki)
 
     def test_alternate_root_case_requires_the_same_directory(self):
         alias = self.root.with_name(self.root.name.upper())
