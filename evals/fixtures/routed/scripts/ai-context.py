@@ -1095,6 +1095,15 @@ def page_notes(lines, stripped, today):
             yield f'last_verified is in the future ({day})'
 
 
+def add_root_page(pages, cfg, disk_path):
+    root = Path(cfg.get('rootInstructions', 'AGENTS.md').replace('\\', '/'))
+    try:
+        path = disk_path(str(root.parent)) / root.name
+        pages.setdefault(path if path.is_symlink() else disk_path(str(root)), [])
+    except ValueError:
+        pass  # Its parent links outside the repository, so nothing there is inspected.
+
+
 def audit_notes(cfg, topics, exceptions, read, disk_path):
     pages, descriptions = {}, {}
     is_kernel = kernel_matcher(cfg)
@@ -1117,14 +1126,21 @@ def audit_notes(cfg, topics, exceptions, read, disk_path):
 
     allowed = {key: relative_pattern(key) for key in exceptions}
     today = date.today()
+    add_root_page(pages, cfg, disk_path)
     for path, selections in pages.items():
         rel = path.relative_to(ROOT).as_posix()
-        if path.name == 'AGENTS.md':
+        if path.name.casefold() == 'agents.md':
+            agents = path.with_name('AGENTS.md')
             override = path.with_name('AGENTS.override.md')
             sibling = override.relative_to(ROOT).as_posix()
             if (not override.is_symlink() and override.is_file()
+                    and (path == agents or agents not in pages)
+                    and agents.is_file() and agents.samefile(path)
+                    and not override.samefile(path)
                     and not excluded(sibling, allowed, exceptions)):
                 yield f'{sibling} may shadow {rel}'
+        if not selections:
+            continue
         lines = read(selections[0][0]['path']).split('\n')
         stripped = any(src.get('stripFrontmatter', cfg.get('stripFrontmatter')) for src, *_ in selections)
         for note in page_notes(lines, stripped, today):
