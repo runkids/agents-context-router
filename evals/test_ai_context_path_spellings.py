@@ -43,6 +43,21 @@ class PathSpellingTests(unittest.TestCase):
         self.assertIn('Wiki/history/m2.md: history file not indexed', result.stdout)
         self.assertIn('2 problem(s)', result.stdout)
 
+    def test_unicode_normalization_keeps_routed_page_covered(self):
+        (self.root / 'wiki/guide.md').rename(self.root / 'wiki/cafe\u0301.md')
+        if not (self.root / 'wiki/café.md').exists():
+            self.skipTest('normalization-sensitive volume')
+        result = self.check(source='wiki/café.md')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_unicode_normalization_keeps_wiki_orphan_scan(self):
+        write_fixture(self.root, 'wiki\u0301/orphan.md', '# Orphan\n')
+        if not (self.root / 'wikí').exists():
+            self.skipTest('normalization-sensitive volume')
+        result = self.check(wikiDir='wikí', routerFile='wiki/README.md')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('orphan.md: wiki page no topic loads', result.stdout)
+
     def test_alternate_root_case_requires_the_same_directory(self):
         alias = self.root.with_name(self.root.name.upper())
         if alias.exists() and alias.samefile(self.root):

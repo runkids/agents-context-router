@@ -842,13 +842,16 @@ def mentions_path(text, path):
 
 def disk_path_resolver():
     """Share canonical on-disk spellings for one validation run."""
+    def spelling_key(name):
+        return unicodedata.normalize('NFC', name).casefold()
+
     @functools.lru_cache(maxsize=None)
     def entries(directory):
         return set(os.listdir(directory))
 
     @functools.lru_cache(maxsize=None)
     def disk_path(name):
-        # resolve() may retain the caller's case while os.walk reports the disk spelling.
+        # resolve() may retain the caller's spelling while os.walk reports the disk spelling.
         path = resolve(name)
         parent = Path(ROOT)
         for part in path.relative_to(ROOT).parts:
@@ -857,7 +860,8 @@ def disk_path_resolver():
             if part not in names:
                 if not child.exists():
                     return path
-                child = next((parent / n for n in names if n.casefold() == part.casefold()
+                key = spelling_key(part)
+                child = next((parent / n for n in names if spelling_key(n) == key
                               and child.samefile(parent / n)), child)
             parent = child
         return parent
