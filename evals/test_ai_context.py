@@ -304,6 +304,65 @@ class CheckTests(unittest.TestCase):
         topic.update(sources=[source, source], maxBytes=2 * size + 2)
         self.check(0)
 
+    def test_symlinked_root_instructions_are_not_scoped(self):
+        kernel = self.root / 'AGENTS.md'
+        kernel.rename(self.root / 'CLAUDE.md')
+        try:
+            kernel.symlink_to('CLAUDE.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest('symlink capability unavailable: ' + str(error))
+        self.assertEqual(self.check(0).splitlines()[-1], 'ok')
+        with self.subTest(rootInstructions='CLAUDE.md'):
+            self.cfg['rootInstructions'] = 'CLAUDE.md'
+            self.assertEqual(self.check(0).splitlines()[-1], 'ok')
+        del self.cfg['rootInstructions']
+        with self.subTest(unrouted='AGENTS.md'):
+            self.cfg['unrouted'] = {'AGENTS.md': 'Root instructions'}
+            report = self.run_cli('audit')
+            self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
+            self.assertIn("'AGENTS.md': 0 matches", report.stdout)
+        del self.cfg['unrouted']
+        (self.root / 'pkg').mkdir()
+        scoped = self.root / 'pkg/AGENTS.md'
+        scoped.symlink_to('../CLAUDE.md')
+        self.assertIn('pkg/AGENTS.md: scoped instructions no topic loads', self.check(1))
+
+        scoped.unlink()
+        with self.subTest(wikiDir='.'):
+            self.cfg.update(wikiDir='.', routerFile='wiki/README.md')
+            (self.root / 'extra.md').symlink_to('AGENTS.md')
+            self.assertIn('extra.md: wiki page no topic loads', self.check(1))
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX directory permissions')
+    def test_unrouted_agents_link_to_inaccessible_target(self):
+        self.cfg.update(rootInstructions='CLAUDE.md', unrouted={'AGENTS.md': 'Unused'})
+        agents = self.root / 'AGENTS.md'
+        agents.rename(self.root / 'CLAUDE.md')
+        self.write('.private/notes.md', 'Private')
+        private = self.root / '.private'
+        try:
+            agents.symlink_to(private / 'notes.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest('symlink capability unavailable: ' + str(error))
+        self.addCleanup(private.chmod, private.stat().st_mode)
+        private.chmod(0)
+        if os.path.exists(agents):
+            self.skipTest('directory permissions do not prevent access')
+        self.check(0)
+
+    def test_agents_link_to_external_hard_link_of_root_instructions(self):
+        self.cfg['rootInstructions'] = 'CLAUDE.md'
+        agents = self.root / 'AGENTS.md'
+        kernel = agents.rename(self.root / 'CLAUDE.md')
+        with tempfile.TemporaryDirectory() as outside:
+            alias = Path(outside) / 'alias.md'
+            try:
+                os.link(kernel, alias)
+                agents.symlink_to(alias)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest('link capability unavailable: ' + str(error))
+            self.assertIn('AGENTS.md: outside repo', self.check(1))
+
     def test_existing_orphan_rules(self):
         for path, detail in [('wiki/extra.md', 'wiki page no topic loads'),
                              ('wiki/history/m1.md', 'history file not indexed'),
