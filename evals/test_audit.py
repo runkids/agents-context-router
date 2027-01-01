@@ -120,10 +120,13 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(audit.stdout.count('may shadow'), 1, audit.stdout)
             self.topics['guide']['sources'].pop()
 
+        self.config['unrouted'] = {'AGENTS.md': 'Former root'}
         self.config['rootInstructions'] = 'low/agents.md'
         root_page = write_fixture(self.root, 'low/agents.md', '`guide`')
         override = write_fixture(self.root, 'low/AGENTS.override.md', 'Use lowercase.')
-        report = self.cli('audit').stdout
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0, audit.stdout + audit.stderr)
+        report = audit.stdout
         if (self.root / 'low/AGENTS.md').exists():
             self.assertIn('low/AGENTS.override.md may shadow low/agents.md', report)
         else:
@@ -134,13 +137,18 @@ class AuditTests(unittest.TestCase):
         self.config['rootInstructions'] = 'pkg/AGENTS.md'
         write_fixture(self.root, 'pkg/AGENTS.md', '`guide`')
         write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')
-        report = self.cli('audit').stdout
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0, audit.stdout + audit.stderr)
+        report = audit.stdout
         self.assertNotIn(hint, report)
         self.assertIn('pkg/AGENTS.override.md may shadow pkg/AGENTS.md', report)
         self.topics['guide']['sources'].append({'path': './pkg/AGENTS.md'})
-        self.assertEqual(self.cli('audit').stdout.count('may shadow'), 1)
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0, audit.stdout + audit.stderr)
+        self.assertEqual(audit.stdout.count('may shadow'), 1)
 
         del self.config['rootInstructions']
+        del self.config['unrouted']
         (self.root / 'AGENTS.override.md').unlink()
         write_fixture(self.root, 'other/AGENTS.override.md', 'Unrelated.')
         check, audit = self.cli('check'), self.cli('audit')
