@@ -90,6 +90,22 @@ class AuditTests(unittest.TestCase):
         self.topics['guide']['sources'].append({'path': './pkg/AGENTS.md'})
         self.assertEqual(self.cli('audit').stdout.count('may shadow'), 1)
 
+    def test_root_override_skips_external_parent_when_kernel_links_back_inside(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        outside = Path(directory.name)
+        try:
+            (self.root / 'alias').symlink_to(outside, target_is_directory=True)
+            (outside / 'AGENTS.md').symlink_to(self.root / 'AGENTS.md')
+        except OSError as error:
+            self.skipTest(str(error))
+        write_fixture(outside, 'AGENTS.override.md', 'External.')
+        self.config['rootInstructions'] = 'alias/AGENTS.md'
+        check, audit = self.cli('check'), self.cli('audit')
+        self.assertEqual(check.returncode, 0, check.stderr)
+        self.assertEqual(audit.returncode, 0, audit.stderr)
+        self.assertNotIn('may shadow', audit.stdout)
+
     def test_scoped_override_is_advisory_and_can_be_exempt(self):
         write_fixture(self.root, 'pkg/AGENTS.md', 'Use A.')
         write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')

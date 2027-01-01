@@ -1095,6 +1095,15 @@ def page_notes(lines, stripped, today):
             yield f'last_verified is in the future ({day})'
 
 
+def add_root_page(pages, cfg, disk_path):
+    """List the root instructions for override advice, keeping a final symlink."""
+    root = Path(cfg.get('rootInstructions', 'AGENTS.md').replace('\\', '/'))
+    try:
+        pages.setdefault(disk_path(str(root.parent)) / root.name, [])
+    except ValueError:
+        pass  # Its parent links outside the repository, so nothing there is inspected.
+
+
 def audit_notes(cfg, topics, exceptions, read, disk_path):
     pages, descriptions = {}, {}
     is_kernel = kernel_matcher(cfg)
@@ -1117,8 +1126,7 @@ def audit_notes(cfg, topics, exceptions, read, disk_path):
 
     allowed = {key: relative_pattern(key) for key in exceptions}
     today = date.today()
-    root = Path(cfg.get('rootInstructions', 'AGENTS.md').replace('\\', '/'))
-    pages.setdefault(disk_path(str(root.parent)) / root.name, [])
+    add_root_page(pages, cfg, disk_path)
     for path, selections in pages.items():
         rel = path.relative_to(ROOT).as_posix()
         if path.name.casefold() == 'agents.md':
