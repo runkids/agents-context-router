@@ -220,7 +220,7 @@ python3 scripts/ai-context.py check
 
 在 topic 的 `sources` 旁加入 `"required": ["make rollback ENV=prod"]`，讓 `check` 和 `--pack` 驗證必要文字。用 `--diff HEAD` 比對其他變動。詳見[評測方法](evals/benchmark.md)。
 
-`audit` 沿用 `check` 的退出碼，另列出只有標題的主題、重複載入核心指令的來源、未涵蓋的標題、每條例外命中的路徑、剩餘預算和文件複查提示。在 `--find`、`--suggest` 或 `--pack` 指令最後加上 `--explain`，即可從 stderr 查看所有命中位置、推薦依據或每個來源的實際成本。推薦會做 Unicode NFC 正規化，精確搜尋仍比對原文。也會提示所設定的根 `AGENTS.md` 或已路由的 `AGENTS.md` 旁的覆寫檔，以及合併段落時可能失效或改變目標的參照連結。
+`audit` 沿用 `check` 的退出碼，另列出只有標題的主題、重複載入核心指令的來源、未涵蓋的標題、每條例外命中的路徑、剩餘預算和文件複查提示。在 `--find`、`--suggest` 或 `--pack` 指令最後加上 `--explain`，即可從 stderr 查看所有命中位置、推薦依據或每個來源的實際成本。推薦會做 Unicode NFC 正規化，精確搜尋仍比對原文。`audit` 還會提示所設定的根 `AGENTS.md` 或已路由的 `AGENTS.md` 旁的 `AGENTS.override.md`。它也會提示合併段落時可能失效或改變目標的參照連結。
 
 ## 專案裡會有哪些檔案
 

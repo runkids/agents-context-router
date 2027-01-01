@@ -244,7 +244,7 @@ python3 scripts/ai-context.py --find E_TIMEOUT --explain
 python3 scripts/ai-context.py --pack --suggest "worker failure rollback" --budget 8000 --explain
 ```
 
-`audit` runs the same checks as `check`. It also lists topics containing only headings, sources that repeat the kernel, uncovered headings, paths matched by each exception, remaining bytes, ambiguous descriptions and maintenance hints. Intentional omissions and overdue reviews are advisory. The [manual](skills/agents-context-router/assets/wiki-ai-context.md) describes optional frontmatter fields. It flags sibling overrides of the configured root `AGENTS.md` and routed `AGENTS.md` files and potential reference link changes when sections are joined.
+`audit` runs the same checks as `check`. It also lists topics containing only headings, sources that repeat the kernel, uncovered headings, paths matched by each exception, remaining bytes, ambiguous descriptions and maintenance hints. Intentional omissions and overdue reviews are advisory. The [manual](skills/agents-context-router/assets/wiki-ai-context.md) describes optional frontmatter fields. `audit` also flags an `AGENTS.override.md` beside the configured root `AGENTS.md` or a routed one. It also flags reference links that may break or change target when sections are joined.
 
 Append `--explain` to see all literal hits and standalone costs for `--find`, matching fields for `--suggest`, or the final source ranges, byte costs and reuse decisions for `--pack`. Explanations go to stderr and leave stdout unchanged. Recommendations normalize Unicode to NFC and boost exact identifier spelling. Literal search still compares the original text.
 
