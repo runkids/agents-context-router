@@ -1117,7 +1117,8 @@ def audit_notes(cfg, topics, exceptions, read, disk_path):
 
     allowed = {key: relative_pattern(key) for key in exceptions}
     today = date.today()
-    pages.setdefault(disk_path(cfg.get('rootInstructions', 'AGENTS.md')), [])
+    root = Path(cfg.get('rootInstructions', 'AGENTS.md').replace('\\', '/'))
+    pages.setdefault(disk_path(str(root.parent)) / root.name, [])
     for path, selections in pages.items():
         rel = path.relative_to(ROOT).as_posix()
         if path.name == 'AGENTS.md':
