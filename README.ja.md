@@ -98,7 +98,7 @@ Pi は `package.json` からスキルを直接読み込みます。拡張機能�
 pi install npm:agents-context-router
 ```
 
-このコマンドでは公開済みのリリースに沿って更新され、次のコマンドではデフォルトブランチに沿って更新されます。
+このコマンドでは公開済みのリリースに沿って更新され、次のコマンドではデフォルトブランチに沿って更新されます。インストールするのはどちらか一方だけにしてください。Git から切り替える場合は、先に `pi remove git:github.com/runkids/agents-context-router` を実行します。
 
 ```bash
 pi install git:github.com/runkids/agents-context-router

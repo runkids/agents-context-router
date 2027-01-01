@@ -63,8 +63,10 @@ Repository setup requires **Settings → Actions → General → Workflow permis
 Allow GitHub Actions to create and approve pull requests**. The workflows declare
 their own permissions; no PAT is required. If repository rules require PR checks,
 make sure the manually dispatched Check run on the Release PR branch satisfies
-those rules before merging. The npm package must list this repository and
-`publish.yml` as a trusted publisher allowed to run `npm publish`.
+those rules before merging. npm accepts a trusted publisher only for an existing
+package, so first run `npm publish` once by hand from a checkout of the latest
+release tag. The npm package must list this repository and `publish.yml` as a
+trusted publisher allowed to run `npm publish`.
 
 ## Local checks
 
