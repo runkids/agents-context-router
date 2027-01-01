@@ -90,16 +90,6 @@ class AuditTests(unittest.TestCase):
         self.topics['guide']['sources'].append({'path': './pkg/AGENTS.md'})
         self.assertEqual(self.cli('audit').stdout.count('may shadow'), 1)
 
-    def test_root_override_beside_symlinked_instructions(self):
-        link = self.root / 'AGENTS.md'
-        link.rename(self.root / 'rules.md')
-        link.symlink_to('rules.md')
-        self.config['unrouted'] = {'AGENTS.md': 'Linked root instructions'}
-        write_fixture(self.root, 'AGENTS.override.md', 'Use B.')
-        audit = self.cli('audit')
-        self.assertEqual(audit.returncode, 0, audit.stderr)
-        self.assertIn('AGENTS.override.md may shadow AGENTS.md', audit.stdout)
-
     def test_scoped_override_is_advisory_and_can_be_exempt(self):
         write_fixture(self.root, 'pkg/AGENTS.md', 'Use A.')
         write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')

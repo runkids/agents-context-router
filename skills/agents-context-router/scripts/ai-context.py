@@ -1121,7 +1121,7 @@ def audit_notes(cfg, topics, exceptions, read, disk_path):
     pages.setdefault(disk_path(str(root.parent)) / root.name, [])
     for path, selections in pages.items():
         rel = path.relative_to(ROOT).as_posix()
-        if path.name == 'AGENTS.md':
+        if path.name.casefold() == 'agents.md':
             override = path.with_name('AGENTS.override.md')
             sibling = override.relative_to(ROOT).as_posix()
             if (not override.is_symlink() and override.is_file()
