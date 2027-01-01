@@ -107,7 +107,7 @@ Pi 會透過 `package.json` 直接載入 skill，不需要 extension 或啟動 h
 pi install npm:agents-context-router
 ```
 
-這個指令會跟著已發布的版本更新，下一個指令則會跟著預設分支更新。兩者只安裝一個；若要從 Git 切換，請先執行 `pi remove git:github.com/runkids/agents-context-router`。
+這個指令會跟著已發布的版本更新，下一個指令則會跟著預設分支更新。請只安裝其中一個。
 
 ```bash
 pi install git:github.com/runkids/agents-context-router

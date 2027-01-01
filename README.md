@@ -107,7 +107,7 @@ Pi loads the skill directly from `package.json` without an extension or startup 
 pi install npm:agents-context-router
 ```
 
-This follows published releases, while the next command follows the default branch. Install only one; to switch from Git, first run `pi remove git:github.com/runkids/agents-context-router`.
+This follows published releases, while the next command follows the default branch. Install only one.
 
 ```bash
 pi install git:github.com/runkids/agents-context-router
