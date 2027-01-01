@@ -74,6 +74,37 @@ class AuditTests(unittest.TestCase):
         self.assertIn('configured kernel', self.cli('audit').stdout)
         self.assertIn('configured kernel', self.cli('--pack', 'guide', '--explain').stderr)
 
+    def test_root_link_to_override_does_not_shadow_itself(self):
+        root = self.root / 'AGENTS.md'
+        override = write_fixture(self.root, 'AGENTS.override.md', '`guide`')
+        root.unlink()
+        try:
+            root.symlink_to(override)
+        except OSError as error:
+            self.skipTest(str(error))
+        self.config['unrouted'] = {'AGENTS.md': 'Root link'}
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0, audit.stdout + audit.stderr)
+        self.assertNotIn('may shadow', audit.stdout)
+        target = 'rules.md' if (self.root / 'agents.md').exists() else 'agents.md'
+        root.unlink()
+        root.symlink_to(write_fixture(self.root, target, '`guide`'))
+        self.topics['guide']['sources'].append({'path': target})
+        report = self.cli('audit').stdout
+        self.assertIn('AGENTS.override.md may shadow AGENTS.md', report)
+        self.assertEqual(report.count('may shadow'), 1, report)
+
+    def test_distinct_lowercase_topic_is_not_shadowed(self):
+        if (self.root / 'agents.md').exists():
+            self.skipTest('Case-insensitive filesystem')
+        write_fixture(self.root, 'agents.md', 'Other page.')
+        write_fixture(self.root, 'AGENTS.override.md', 'Use A.')
+        self.topics['guide']['sources'].append({'path': 'agents.md'})
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0, audit.stdout + audit.stderr)
+        self.assertIn('may shadow AGENTS.md', audit.stdout)
+        self.assertNotIn('may shadow agents.md', audit.stdout)
+
     def test_scoped_override_is_advisory_and_can_be_exempt(self):
         write_fixture(self.root, 'AGENTS.override.md', 'Use A.')
         hint = 'AGENTS.override.md may shadow AGENTS.md'
@@ -92,7 +123,11 @@ class AuditTests(unittest.TestCase):
         self.config['rootInstructions'] = 'low/agents.md'
         root_page = write_fixture(self.root, 'low/agents.md', '`guide`')
         override = write_fixture(self.root, 'low/AGENTS.override.md', 'Use lowercase.')
-        self.assertIn('low/AGENTS.override.md may shadow low/agents.md', self.cli('audit').stdout)
+        report = self.cli('audit').stdout
+        if (self.root / 'low/AGENTS.md').exists():
+            self.assertIn('low/AGENTS.override.md may shadow low/agents.md', report)
+        else:
+            self.assertNotIn('may shadow', report)
         root_page.unlink()
         override.unlink()
 
@@ -119,6 +154,7 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn('may shadow', report)
         self.assertIn('1 match (Intentional)', report)
 
+    def test_override_outside_repository_is_ignored(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         outside = Path(directory.name)

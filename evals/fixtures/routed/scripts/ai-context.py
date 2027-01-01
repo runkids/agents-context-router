@@ -1130,9 +1130,13 @@ def audit_notes(cfg, topics, exceptions, read, disk_path):
     for path, selections in pages.items():
         rel = path.relative_to(ROOT).as_posix()
         if path.name.casefold() == 'agents.md':
+            agents = path.with_name('AGENTS.md')
             override = path.with_name('AGENTS.override.md')
             sibling = override.relative_to(ROOT).as_posix()
             if (not override.is_symlink() and override.is_file()
+                    and (path == agents or agents not in pages)
+                    and agents.is_file() and agents.samefile(path)
+                    and not override.samefile(path)
                     and not excluded(sibling, allowed, exceptions)):
                 yield f'{sibling} may shadow {rel}'
         if not selections:
