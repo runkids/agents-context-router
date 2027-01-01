@@ -81,6 +81,14 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(audit.returncode, 0, audit.stderr)
         self.assertIn(hint, audit.stdout)
 
+        if (self.root / 'agents.md').exists():
+            self.config['rootInstructions'] = 'agents.md'
+            self.topics['guide']['sources'].append({'path': 'AGENTS.md'})
+            audit = self.cli('audit')
+            self.assertEqual(audit.returncode, 0, audit.stderr)
+            self.assertEqual(audit.stdout.count('may shadow'), 1, audit.stdout)
+            self.topics['guide']['sources'].pop()
+
         self.config['rootInstructions'] = 'low/agents.md'
         root_page = write_fixture(self.root, 'low/agents.md', '`guide`')
         override = write_fixture(self.root, 'low/AGENTS.override.md', 'Use lowercase.')

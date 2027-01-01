@@ -1096,10 +1096,10 @@ def page_notes(lines, stripped, today):
 
 
 def add_root_page(pages, cfg, disk_path):
-    """List the root instructions for override advice, keeping a final symlink."""
     root = Path(cfg.get('rootInstructions', 'AGENTS.md').replace('\\', '/'))
     try:
-        pages.setdefault(disk_path(str(root.parent)) / root.name, [])
+        path = disk_path(str(root.parent)) / root.name
+        pages.setdefault(path if path.is_symlink() else disk_path(str(root)), [])
     except ValueError:
         pass  # Its parent links outside the repository, so nothing there is inspected.
 
