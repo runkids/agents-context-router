@@ -116,7 +116,7 @@ Report in the user's language:
 - Moved verbatim to <archive path>: <n> files (link paths updated: <n>; dead links removed: <list>)
 - Content kept: <total before> B → <total after> B (<explain any drop>)
 - Adapters updated: <skills/CLAUDE.md/etc>
-- Self-maintenance: kernel rule ✓, wiki/ai-context.md ✓, check in <CI/test/pre-commit> ✓
+- Self-maintenance: kernel rule <yes/no> | wiki/ai-context.md <yes/no> | check wired into <CI/test/pre-commit, or "not wired" and why>
 - Follow-ups: <e.g. translate zh pages, split topic X if it grows>
 ```
 
