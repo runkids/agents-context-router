@@ -279,7 +279,7 @@ def page_headings(text, frontmatter):
     return tuple(scan_headings(lines, start))
 
 
-def scan_headings(lines, start, unclosed=None):
+def scan_headings(lines, start, unclosed=None, definitions=None):
     """Only top-level ATX headings can start or end a routed section."""
     fence = html_end = None
     list_indent = 0
@@ -330,6 +330,10 @@ def scan_headings(lines, start, unclosed=None):
                     html_end = None
                 paragraph = False
                 continue
+        if definitions is not None and (definition := REFERENCE_DEF.match(line)):
+            label = ' '.join(definition[1].casefold().split())
+            target = definition[2]
+            definitions.append((i, label, target[1:-1] if target.startswith('<') else target))
         heading = HEAD.match(line)
         paragraph = not heading
         if paragraph and not line.lstrip().startswith('>'):
@@ -585,7 +589,7 @@ def suggest(cfg, args, explain=False):
 Request = namedtuple('Request', 'number topic section part')
 
 
-def packing_notes(packed):
+def packing_notes(packed, read):
     sections = []
     for _, _, _, group in packed:
         owner = group[0]
@@ -598,7 +602,7 @@ def packing_notes(packed):
                     f'0 B (covered by {owner.topic} #{owner.number})')
             yield f'#{request.number} {request.topic}  {source_label(src)}  lines {span}  {cost}'
     yield f'Separators and final newline: {2*len(packed)-1} B'
-    yield from boundary_notes(sections)
+    yield from boundary_notes(sections, read)
 
 
 def pack(cfg, args, explain=False):
@@ -665,7 +669,7 @@ def pack(cfg, args, explain=False):
                 packed.append((path, start, end, [request]))
             cursor, offset = i, start
     if explain:
-        explain_lines(packing_notes(packed))
+        explain_lines(packing_notes(packed, read))
     output = ('\n\n'.join(group[0].part for _, _, _, group in packed) + '\n').encode('utf-8')
     size = len(output)
     if budget is not None and size > budget:
@@ -843,6 +847,21 @@ def disk_path_resolver():
     return disk_path
 
 
+def matches(name, pattern):
+    return name == pattern or fnmatch.fnmatchcase(name, pattern)
+
+
+def excluded(name, allowed, exceptions):
+    matched = False
+    for key, pattern in allowed.items():
+        if matches(name, pattern):
+            if exceptions is None:
+                return True
+            exceptions[key].add(name)
+            matched = True
+    return matched
+
+
 def orphans(cfg, disk_path, exceptions=None):
     """Find wiki pages, historical records and nested instructions with no route."""
     wiki = disk_path(cfg.get('wikiDir', 'wiki'))
@@ -864,19 +883,6 @@ def orphans(cfg, disk_path, exceptions=None):
         raise ValueError('skipDirs: expected a list of strings')
     patterns = [relative_pattern(p).rstrip('/') for p in skip]
     ignored = {'node_modules', 'dist', 'build', 'vendor', 'target'}
-
-    def matches(name, pattern):
-        return name == pattern or fnmatch.fnmatchcase(name, pattern)
-
-    def excluded(name):
-        matched = False
-        for key, pattern in allowed.items():
-            if matches(name, pattern):
-                if exceptions is None:
-                    return True
-                exceptions[key].append(name)
-                matched = True
-        return matched
 
     def skipped(path):
         if wiki == path or wiki in path.parents:
@@ -907,7 +913,7 @@ def orphans(cfg, disk_path, exceptions=None):
             if wiki not in path.parents and history not in path.parents and name.lower() != 'agents.md':
                 continue
             rel = path.relative_to(ROOT).as_posix()
-            if excluded(rel):
+            if excluded(rel, allowed, exceptions):
                 continue
             if history in path.parents:
                 short = os.path.relpath(path, wiki).replace(os.sep, '/')
@@ -916,7 +922,6 @@ def orphans(cfg, disk_path, exceptions=None):
             elif resolve(rel) not in routed:
                 kind = 'wiki page' if wiki in path.parents else 'scoped instructions'
                 yield f'{rel}: {kind} no topic loads'
-
 
 # Equal-length backtick runs can span lines within a paragraph.
 CODE_OR_COMMENT = re.compile(r'\\[\\`<]|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--', re.S)
@@ -996,18 +1001,53 @@ def budget_advice(sources, parts, excess):
     return 'split the content'
 
 
-def boundary_notes(sections):
+REFERENCE_DEF = re.compile(r'^ {0,3}\[([^\[\]]+)\]:[ \t]*(<[^>]*>|\S+)')
+REFERENCE_USE = re.compile(r'(?<!\\)\[([^\[\]]*)\]\[([^\[\]]*)\]')
+
+
+def reference_labels(lines):
+    """Reuse the kernel scanner for prose, including list continuations."""
+    if not any('][' in line for line in lines):
+        return
+    for text in kernel_listings('\n'.join(lines)):
+        text = CODE_OR_COMMENT.sub(lambda m: ' ' if m[1] else m[0], text)
+        for line in text.split('\n'):
+            if line.startswith(('    ', '\t')):
+                continue
+            for match in REFERENCE_USE.finditer(line):
+                yield ' '.join((match[2] or match[1]).casefold().split())
+
+
+def boundary_notes(sections, read):
     """Check the rendered order, including boundaries created by packing."""
+    used, definitions, partial = set(), {}, {}
     for index, (src, start, lines, _) in enumerate(sections):
+        path = src['path']
         if lines and lines[0].startswith('\ufeff'):
-            yield f"{src['path']}: BOM after source marker"
-        if index + 1 == len(sections):
-            break
-        unclosed = []
-        tuple(scan_headings(lines, 0, unclosed))
-        if unclosed:
+            yield f'{path}: BOM after source marker'
+        unclosed, found = [], []
+        tuple(scan_headings(lines, 0, unclosed, found))
+        if unclosed and index + 1 < len(sections):
             following = sections[index + 1][0]['path']
-            yield f"{src['path']}:{start + unclosed[0] + 1}: open fence before {following}"
+            yield f'{path}:{start + unclosed[0] + 1}: open fence before {following}'
+        for i, label, target in found:
+            definitions.setdefault(label, {}).setdefault(target, f'{path}:{start+i+1}')
+        labels = set(reference_labels(lines))
+        used.update(labels)
+        if labels and 'heading' in src:
+            partial.setdefault(path, set()).update(labels)
+
+    for label, targets in definitions.items():
+        if label in used and len(targets) > 1:
+            first, second, *_ = targets.values()
+            yield f'{second}: conflicting reference [{label}] with {first}. Rename a label.'
+    for path, labels in partial.items():
+        found = []
+        tuple(scan_headings(read(path).split('\n'), 0, definitions=found))
+        for i, label, target in found:
+            if label in labels and target not in definitions.get(label, {}):
+                yield (f'{path}:{i+1}: reference [{label}] defined outside selection. '
+                       'Move the definition or use an inline link.')
 
 
 def page_notes(lines, stripped, today):
@@ -1044,14 +1084,21 @@ def audit_notes(cfg, topics, exceptions, read, disk_path):
         label = description_for(topic, read).strip().casefold()
         if label:
             descriptions.setdefault(label, []).append(name)
-        for note in boundary_notes(sections):
+        for note in boundary_notes(sections, read):
             yield f'{name}: {note}'
         for section in sections:
             pages.setdefault(disk_path(section[0]['path']), []).append(section)
 
+    allowed = {key: relative_pattern(key) for key in exceptions}
     today = date.today()
     for path, selections in pages.items():
         rel = path.relative_to(ROOT).as_posix()
+        if path.name == 'AGENTS.md':
+            override = path.with_name('AGENTS.override.md')
+            sibling = override.relative_to(ROOT).as_posix()
+            if (not override.is_symlink() and override.is_file()
+                    and not excluded(sibling, allowed, exceptions)):
+                yield f'{sibling} may shadow {rel}'
         lines = read(selections[0][0]['path']).split('\n')
         stripped = any(src.get('stripFrontmatter', cfg.get('stripFrontmatter')) for src, *_ in selections)
         for note in page_notes(lines, stripped, today):
@@ -1112,7 +1159,7 @@ def check(cfg, audit=False):
             continue
         cap = topic.get('maxBytes', budgets.get('defaultTopicMaxBytes', 16384))
         measure(name, parts, cap, topic['sources'])
-    exceptions = {key: [] for key in cfg.get('unrouted', {})} if audit else None
+    exceptions = {key: set() for key in cfg.get('unrouted', {})} if audit else None
     disk_path = disk_path_resolver()
     errors.extend(orphans(cfg, disk_path, exceptions))
     if audit:

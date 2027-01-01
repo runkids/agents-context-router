@@ -29,6 +29,60 @@ class AuditTests(unittest.TestCase):
         write_fixture(self.root, 'wiki/ai-context.json', json.dumps(self.config))
         return run_router(SCRIPT, *args, overrides={'AI_CONTEXT_ROOT': str(self.root)})
 
+    def test_scoped_override_is_advisory_and_can_be_exempt(self):
+        write_fixture(self.root, 'pkg/AGENTS.md', 'Use A.')
+        write_fixture(self.root, 'pkg/AGENTS.override.md', 'Use B.')
+        write_fixture(self.root, 'other/AGENTS.override.md', 'Unrelated.')
+        self.topics['guide']['sources'].append({'path': './pkg/AGENTS.md'})
+        check, audit = self.cli('check'), self.cli('audit')
+        self.assertEqual((check.returncode, audit.returncode), (0, 0))
+        self.assertNotIn('override', check.stdout)
+        self.assertIn('pkg/AGENTS.override.md may shadow pkg/AGENTS.md', audit.stdout)
+        self.assertNotIn('other/', audit.stdout)
+        self.assertNotIn('Use B.', self.cli('guide').stdout)
+        self.config['unrouted'] = {'pkg/AGENTS.override.md': 'Intentional'}
+        report = self.cli('audit').stdout
+        self.assertNotIn('may shadow', report)
+        self.assertIn('1 match (Intentional)', report)
+
+    def test_reference_outside_selection_and_restored_by_another_section(self):
+        self.page.write_text('# Build\nSee [Go][A  B].\n\n# Test\n\n[a b]: README.md\n')
+        self.assertNotIn('outside selection', self.cli('check').stdout)
+        audit = self.cli('audit')
+        self.assertEqual(audit.returncode, 0)
+        self.assertIn('wiki/a.md:6: reference [a b] defined outside selection', audit.stdout)
+        self.assertNotIn('README.md', self.cli('guide').stdout)
+        self.topics['guide']['sources'].append(dict(self.source, heading='Test'))
+        self.assertNotIn('outside selection', self.cli('audit').stdout)
+
+    def test_reference_conflict_depends_on_rendered_group(self):
+        self.page.write_text('# Build\n[One][ref]\n\n[ref]: README.md\n')
+        other = write_fixture(self.root, 'wiki/b.md', '[Ref][]\n\n[ref]: a.md\n')
+        second = {'path': 'wiki/b.md'}
+        self.topics['other'] = {'sources': [second]}
+        self.assertNotIn('conflicting', self.cli('audit').stdout)
+        args = ('--pack', 'guide', 'other')
+        packed = self.cli(*args, '--explain')
+        self.assertEqual(packed.returncode, 0, packed.stderr)
+        self.assertEqual(packed.stdout, self.cli(*args).stdout)
+        self.assertIn('wiki/b.md:3: conflicting reference [ref]', packed.stderr)
+        self.topics['guide']['sources'].append(second)
+        self.assertIn('conflicting reference [ref]', self.cli('audit').stdout)
+        other.write_text('[ref]: <README.md> "another title"\n')
+        self.assertNotIn('conflicting', self.cli('audit').stdout)
+
+    def test_list_reference_continuation_and_fenced_example(self):
+        for body in ('- One\n  See [Go][ref].', '- One\n  - See [Go][ref].'):
+            self.page.write_text('# Build\n' + body + '\n# Test\n[ref]: README.md\n')
+            self.assertIn('outside selection', self.cli('audit').stdout)
+        self.page.write_text('# Build\n- One\n  ~~~\n  [Go][ref]\n  ~~~\n# Test\n[ref]: README.md\n')
+        self.assertNotIn('outside selection', self.cli('audit').stdout)
+
+    def test_reference_examples_do_not_count(self):
+        self.page.write_text('# Build\n`[a][ref]` <!-- [b][ref] -->\n'
+                             '\\[c][ref]\n~~~\n[d][ref]\n~~~\n# Test\n[ref]: README.md\n')
+        self.assertNotIn('outside selection', self.cli('audit').stdout)
+
     def test_section_union_across_topics(self):
         check = self.cli('check')
         audit = self.cli('audit')
