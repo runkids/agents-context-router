@@ -18,7 +18,7 @@ import sys
 import unicodedata
 from urllib.parse import unquote
 
-VERSION = '1.1.0'  # x-release-please-version
+VERSION = '1.2.0'  # x-release-please-version
 RESERVED = ('check', 'list', '--version')
 
 
