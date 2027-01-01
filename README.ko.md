@@ -98,7 +98,7 @@ Pi는 `package.json`에서 skill을 직접 불러옵니다. extension이나 시�
 pi install npm:agents-context-router
 ```
 
-이 명령으로 설치하면 공개된 릴리스를 따라 업데이트되고, 다음 명령으로 설치하면 기본 브랜치를 따라 업데이트됩니다. 둘 중 하나만 설치하세요.
+이 명령으로 설치하면 공개된 릴리스를 따라 업데이트되고, 다음 명령으로 설치하면 기본 브랜치를 따라 업데이트됩니다. 둘 중 하나만 설치된 상태로 유지하세요. Git에서 전환하려면 먼저 위의 npm 명령을 실행하고, 성공한 뒤에 `pi remove git:github.com/runkids/agents-context-router`를 실행하세요.
 
 ```bash
 pi install git:github.com/runkids/agents-context-router
