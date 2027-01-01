@@ -209,7 +209,7 @@ python3 scripts/ai-context.py check
 
 在 topic 的 `sources` 旁加入 `"required": ["make rollback ENV=prod"]`，让 `check` 和 `--pack` 验证必要文本。用 `--diff HEAD` 比较其他变化。详见[评测方法](evals/benchmark.md)。
 
-`audit` 沿用 `check` 的退出码，另列出未覆盖的标题、每条例外命中的路径、剩余预算和文档复查提示。在 `--find`、`--suggest` 或 `--pack` 命令末尾加上 `--explain`，即可从 stderr 查看所有命中位置、推荐依据或每个来源的实际成本。推荐会做 Unicode NFC 规范化，精确搜索仍匹配原文。
+`audit` 沿用 `check` 的退出码，另列出未覆盖的标题、每条例外命中的路径、剩余预算和文档复查提示。在 `--find`、`--suggest` 或 `--pack` 命令末尾加上 `--explain`，即可从 stderr 查看所有命中位置、推荐依据或每个来源的实际成本。推荐会做 Unicode NFC 规范化，精确搜索仍匹配原文。还会提示已路由的 `AGENTS.md` 旁的覆盖文件，以及合并段落时可能失效或改变目标的引用链接。
 
 空 topic 会导致检查和加载失败。移动章节前后要比较实际输出。例如，将回滚步骤从 `## Deploy` 移到同级的 `## Recovery` 后，只选择 `Deploy` 的 topic 会漏掉这些步骤，`check` 仍可能通过。
 
