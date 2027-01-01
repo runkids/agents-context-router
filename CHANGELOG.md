@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/runkids/agents-context-router/compare/v1.1.0...v1.2.0) (2027-01-01)
+
+
+### Features
+
+* **router:** audit coverage and explain search and packing decisions ([#174](https://github.com/runkids/agents-context-router/issues/174)) ([305b5b6](https://github.com/runkids/agents-context-router/commit/305b5b6b92a32dfe6d718fc58ddbe9339e6659b4))
+* **router:** audit scoped overrides and reference links across routed sections ([#176](https://github.com/runkids/agents-context-router/issues/176)) ([e6c9ea6](https://github.com/runkids/agents-context-router/commit/e6c9ea60db2619a321efbbfe361beac88cb2124d))
+
 ## [1.1.0](https://github.com/runkids/agents-context-router/compare/v1.0.2...v1.1.0) (2026-12-31)
 
 
