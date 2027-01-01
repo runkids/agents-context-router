@@ -104,6 +104,12 @@ dsh plugin --profile web add github:runkids/agents-context-router
 Pi loads the skill directly from `package.json` without an extension or startup hook.
 
 ```bash
+pi install npm:agents-context-router
+```
+
+This follows published releases, while the next command follows the default branch. Keep only one installed. To switch from Git, run the npm command above first. Once it succeeds, run `pi remove git:github.com/runkids/agents-context-router`.
+
+```bash
 pi install git:github.com/runkids/agents-context-router
 ```
 
